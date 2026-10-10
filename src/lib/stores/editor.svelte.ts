@@ -1,0 +1,281 @@
+import type { GuiScale, ResolutionPreset, UINode } from '../types/schema';
+import { PRESET_TEMPLATES } from '../templates/presets';
+
+class EditorState {
+  nodes = $state<UINode[]>([]);
+  selectedId = $state<string | null>(null);
+
+  // Canvas Viewport State
+  zoom = $state<number>(1);
+  panX = $state<number>(80);
+  panY = $state<number>(60);
+  guiScale = $state<GuiScale>(2);
+  resolution = $state<ResolutionPreset>({ name: 'Full HD (1920x1080)', width: 1920, height: 1080 });
+  showGrid = $state<boolean>(true);
+  snapToGrid = $state<boolean>(true);
+  gridSize = $state<number>(10);
+
+  // History for Undo/Redo
+  historyPast = $state<string[]>([]);
+  historyFuture = $state<string[]>([]);
+
+  constructor() {
+    // Load default template on start
+    const defaultTemplate = PRESET_TEMPLATES[0];
+    if (defaultTemplate) {
+      this.nodes = JSON.parse(JSON.stringify(defaultTemplate.nodes));
+      this.selectedId = this.nodes[0]?.id || null;
+    }
+  }
+
+  // Find node recursively
+  findNode(id: string, list: UINode[] = this.nodes): UINode | null {
+    for (const node of list) {
+      if (node.id === id) return node;
+      const found = this.findNode(id, node.children);
+      if (found) return found;
+    }
+    return null;
+  }
+
+  // Find parent of node recursively
+  findParent(id: string, list: UINode[] = this.nodes): { parent: UINode | null; index: number } | null {
+    for (let i = 0; i < list.length; i++) {
+      if (list[i].id === id) {
+        return { parent: null, index: i };
+      }
+    }
+    for (const node of list) {
+      for (let i = 0; i < node.children.length; i++) {
+        if (node.children[i].id === id) {
+          return { parent: node, index: i };
+        }
+      }
+      const found = this.findParent(id, node.children);
+      if (found) return found;
+    }
+    return null;
+  }
+
+  get selectedNode(): UINode | null {
+    if (!this.selectedId) return null;
+    return this.findNode(this.selectedId);
+  }
+
+  // Snapshot for Undo
+  private recordHistory() {
+    this.historyPast.push(JSON.stringify(this.nodes));
+    if (this.historyPast.length > 50) this.historyPast.shift();
+    this.historyFuture = [];
+  }
+
+  undo() {
+    if (this.historyPast.length === 0) return;
+    this.historyFuture.push(JSON.stringify(this.nodes));
+    const previous = this.historyPast.pop()!;
+    this.nodes = JSON.parse(previous);
+  }
+
+  redo() {
+    if (this.historyFuture.length === 0) return;
+    this.historyPast.push(JSON.stringify(this.nodes));
+    const next = this.historyFuture.pop()!;
+    this.nodes = JSON.parse(next);
+  }
+
+  selectNode(id: string | null) {
+    this.selectedId = id;
+  }
+
+  updateNode(id: string, updater: (node: UINode) => void) {
+    this.recordHistory();
+    const target = this.findNode(id);
+    if (target) {
+      updater(target);
+    }
+  }
+
+  addNode(type: UINode['type'], parentId?: string) {
+    this.recordHistory();
+    const id = `node-${Date.now().toString(36)}-${Math.random().toString(36).substring(2, 6)}`;
+    let newNode: UINode;
+
+    const baseStyle = {
+      fillType: 'solid' as const,
+      fillColor: '#1e1f2b',
+      radius: [6, 6, 6, 6] as [number, number, number, number],
+      opacity: 1,
+    };
+
+    switch (type) {
+      case 'text':
+        newNode = {
+          id,
+          name: 'Label Text',
+          type: 'text',
+          visible: true,
+          locked: false,
+          transform: { x: 50, y: 50, width: 120, height: 18 },
+          anchors: { horizontal: 'left', vertical: 'top' },
+          style: { fillType: 'none', fillColor: 'transparent', radius: [0, 0, 0, 0], opacity: 1 },
+          textProps: {
+            content: '§fMinecraft Text',
+            fontSize: 14,
+            fontFamily: 'Inter',
+            fontWeight: 'normal',
+            textColor: '#ffffff',
+            textAlign: 'left',
+            hasShadow: true,
+          },
+          children: [],
+        };
+        break;
+
+      case 'panel':
+      case 'frame':
+        newNode = {
+          id,
+          name: 'Panel Container',
+          type: 'panel',
+          visible: true,
+          locked: false,
+          transform: { x: 40, y: 40, width: 200, height: 120 },
+          anchors: { horizontal: 'left', vertical: 'top' },
+          style: {
+            ...baseStyle,
+            fillColor: '#151620fa',
+            radius: [8, 8, 8, 8],
+            border: { enabled: true, width: 1, color: '#2d2e40' },
+            shadow: { enabled: true, color: '#00000088', blur: 16, spread: 2, offsetX: 0, offsetY: 4 },
+          },
+          children: [],
+        };
+        break;
+
+      case 'button':
+        newNode = {
+          id,
+          name: 'Action Button',
+          type: 'button',
+          visible: true,
+          locked: false,
+          transform: { x: 50, y: 50, width: 110, height: 32 },
+          anchors: { horizontal: 'left', vertical: 'top' },
+          style: {
+            ...baseStyle,
+            fillColor: '#7c3aed',
+            radius: [6, 6, 6, 6],
+            shadow: { enabled: true, color: '#7c3aed66', blur: 8, spread: 1, offsetX: 0, offsetY: 2 },
+          },
+          buttonProps: {
+            label: 'Click Me',
+            variant: 'default',
+          },
+          children: [
+            {
+              id: `${id}-label`,
+              name: 'Button Text',
+              type: 'text',
+              visible: true,
+              locked: true,
+              transform: { x: 50, y: 56, width: 110, height: 20 },
+              anchors: { horizontal: 'center', vertical: 'center' },
+              style: { fillType: 'none', fillColor: 'transparent', radius: [0, 0, 0, 0], opacity: 1 },
+              textProps: {
+                content: 'Click Me',
+                fontSize: 13,
+                fontFamily: 'Inter',
+                fontWeight: 'bold',
+                textColor: '#ffffff',
+                textAlign: 'center',
+              },
+              children: [],
+            },
+          ],
+        };
+        break;
+
+      default:
+        newNode = {
+          id,
+          name: `Rounded Rect`,
+          type: 'rect',
+          visible: true,
+          locked: false,
+          transform: { x: 50, y: 50, width: 100, height: 60 },
+          anchors: { horizontal: 'left', vertical: 'top' },
+          style: { ...baseStyle, fillColor: '#2a2b3d' },
+          children: [],
+        };
+    }
+
+    if (parentId) {
+      const parent = this.findNode(parentId);
+      if (parent) {
+        parent.children.push(newNode);
+        this.selectedId = id;
+        return;
+      }
+    }
+
+    this.nodes.push(newNode);
+    this.selectedId = id;
+  }
+
+  removeNode(id: string) {
+    this.recordHistory();
+    const removeRecursive = (list: UINode[]): boolean => {
+      const index = list.findIndex((n) => n.id === id);
+      if (index !== -1) {
+        list.splice(index, 1);
+        return true;
+      }
+      for (const node of list) {
+        if (removeRecursive(node.children)) return true;
+      }
+      return false;
+    };
+    removeRecursive(this.nodes);
+    if (this.selectedId === id) this.selectedId = null;
+  }
+
+  duplicateNode(id: string) {
+    this.recordHistory();
+    const node = this.findNode(id);
+    if (!node) return;
+
+    const copy = JSON.parse(JSON.stringify(node)) as UINode;
+    const renewIds = (n: UINode) => {
+      n.id = `node-${Date.now().toString(36)}-${Math.random().toString(36).substring(2, 6)}`;
+      n.name = `${n.name} (Copy)`;
+      n.transform.x += 15;
+      n.transform.y += 15;
+      n.children.forEach(renewIds);
+    };
+    renewIds(copy);
+
+    const location = this.findParent(id);
+    if (location?.parent) {
+      location.parent.children.push(copy);
+    } else {
+      this.nodes.push(copy);
+    }
+    this.selectedId = copy.id;
+  }
+
+  loadTemplate(templateId: string) {
+    const template = PRESET_TEMPLATES.find((t) => t.id === templateId);
+    if (!template) return;
+    this.recordHistory();
+    this.nodes = JSON.parse(JSON.stringify(template.nodes));
+    this.selectedId = this.nodes[0]?.id || null;
+  }
+
+  resetCanvas() {
+    this.recordHistory();
+    this.nodes = [];
+    this.selectedId = null;
+  }
+}
+
+export const editor = new EditorState();
