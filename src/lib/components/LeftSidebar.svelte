@@ -1,14 +1,13 @@
 <script lang="ts">
   import { editor } from '$lib/stores/editor.svelte';
-  import type { NodeType, UINode } from '$lib/types/schema';
+  import type { NodeType } from '$lib/types/schema';
   import { PRESET_TEMPLATES } from '$lib/templates/presets';
   import Button from '$lib/components/ui/button/button.svelte';
   import Badge from '$lib/components/ui/badge/badge.svelte';
+  import { Tabs, TabsContent, TabsList, TabsTrigger } from '$lib/components/ui/tabs';
   import {
     Square,
     Type,
-    SlidersHorizontal,
-    ToggleLeft,
     PanelTop,
     Eye,
     EyeOff,
@@ -17,19 +16,20 @@
     Trash2,
     Copy,
     Layers,
+    Plus,
     PlusCircle,
     LayoutTemplate,
-    Sparkles,
     Box,
+    Info,
   } from 'lucide-svelte';
 
-  let activeTab = $state<'elements' | 'layers' | 'presets'>('elements');
+  let activeTab = $state('elements');
 
   const elementPalette: { type: NodeType; label: string; desc: string; icon: any }[] = [
-    { type: 'panel', label: 'Window / Panel', desc: 'Container with shadow & border', icon: PanelTop },
-    { type: 'rect', label: 'Rounded Rect', desc: 'Shape with custom radius & fill', icon: Square },
-    { type: 'text', label: 'Minecraft Text', desc: 'Text label with § colors & shadow', icon: Type },
-    { type: 'button', label: 'Action Button', desc: 'Interactive clickable button', icon: Box },
+    { type: 'panel', label: 'Window / Panel', desc: 'Container with border and shadow', icon: PanelTop },
+    { type: 'rect', label: 'Rounded rect', desc: 'Shape with custom radius and fill', icon: Square },
+    { type: 'text', label: 'Minecraft text', desc: 'Label with § color codes', icon: Type },
+    { type: 'button', label: 'Action button', desc: 'Clickable button with a label', icon: Box },
   ];
 
   function addElement(type: NodeType) {
@@ -37,92 +37,83 @@
   }
 </script>
 
-<aside class="w-68 bg-card border-r border-border flex flex-col select-none shrink-0 z-10">
-  <!-- Sidebar Navigation Tabs -->
-  <div class="flex border-b border-border bg-secondary/30 p-1 gap-1">
-    <button
-      onclick={() => (activeTab = 'elements')}
-      class="flex-1 py-1.5 px-2 rounded-md text-xs font-medium flex items-center justify-center gap-1.5 transition-all {activeTab === 'elements' ? 'bg-secondary text-foreground shadow-xs font-semibold' : 'text-muted-foreground hover:text-foreground'}"
-    >
-      <PlusCircle class="w-3.5 h-3.5" />
-      Elements
-    </button>
-    <button
-      onclick={() => (activeTab = 'layers')}
-      class="flex-1 py-1.5 px-2 rounded-md text-xs font-medium flex items-center justify-center gap-1.5 transition-all {activeTab === 'layers' ? 'bg-secondary text-foreground shadow-xs font-semibold' : 'text-muted-foreground hover:text-foreground'}"
-    >
-      <Layers class="w-3.5 h-3.5" />
-      Layers
-      {#if editor.nodes.length > 0}
-        <span class="w-4 h-4 rounded-full bg-primary/20 text-primary text-[10px] flex items-center justify-center font-bold">
-          {editor.nodes.length}
-        </span>
-      {/if}
-    </button>
-    <button
-      onclick={() => (activeTab = 'presets')}
-      class="flex-1 py-1.5 px-2 rounded-md text-xs font-medium flex items-center justify-center gap-1.5 transition-all {activeTab === 'presets' ? 'bg-secondary text-foreground shadow-xs font-semibold' : 'text-muted-foreground hover:text-foreground'}"
-    >
-      <LayoutTemplate class="w-3.5 h-3.5" />
-      Presets
-    </button>
-  </div>
+<aside class="z-10 flex w-60 shrink-0 select-none flex-col border-r border-border bg-muted/30">
+  <Tabs bind:value={activeTab} class="flex h-full min-h-0 flex-col gap-0">
+    <div class="border-b border-border p-2">
+      <TabsList class="w-full">
+        <TabsTrigger value="elements" class="gap-1.5 px-1.5 text-xs">
+          <PlusCircle class="size-3.5" />
+          Elements
+        </TabsTrigger>
+        <TabsTrigger value="layers" class="gap-1.5 px-1.5 text-xs">
+          <Layers class="size-3.5" />
+          Layers
+        </TabsTrigger>
+        <TabsTrigger value="presets" class="gap-1.5 px-1.5 text-xs">
+          <LayoutTemplate class="size-3.5" />
+          Presets
+        </TabsTrigger>
+      </TabsList>
+    </div>
 
-  <!-- Tab Contents -->
-  <div class="flex-1 overflow-y-auto p-3">
-    <!-- 1. ELEMENTS PALETTE -->
-    {#if activeTab === 'elements'}
-      <div class="space-y-3">
-        <div class="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground px-1">
-          Primitives & Controls
-        </div>
-
-        <div class="grid grid-cols-1 gap-2">
-          {#each elementPalette as item}
-            <button
-              onclick={() => addElement(item.type)}
-              class="w-full flex items-center gap-3 p-2.5 rounded-lg border border-border/80 bg-secondary/40 hover:bg-secondary/90 hover:border-primary/50 text-left transition-all group cursor-pointer"
-            >
-              <div class="w-8 h-8 rounded-md bg-secondary flex items-center justify-center group-hover:scale-105 transition-transform text-muted-foreground group-hover:text-primary">
-                <item.icon class="w-4.5 h-4.5" />
-              </div>
-              <div class="flex-1 min-w-0">
-                <div class="text-xs font-medium text-foreground group-hover:text-primary transition-colors">
-                  {item.label}
-                </div>
-                <div class="text-[10px] text-muted-foreground truncate">
-                  {item.desc}
-                </div>
-              </div>
-            </button>
-          {/each}
-        </div>
-
-        <div class="pt-2 border-t border-border/60">
-          <div class="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground px-1 mb-2">
-            Tip for MC Devs
+    <div class="min-h-0 flex-1 overflow-y-auto">
+      <!-- Elements -->
+      <TabsContent value="elements" class="m-0 space-y-5 p-3">
+        <div class="space-y-2">
+          <div class="flex items-center justify-between px-1">
+            <h2 class="text-xs font-medium text-foreground">Insert element</h2>
+            <span class="text-[10px] text-muted-foreground">Click to add</span>
           </div>
-          <div class="p-2.5 rounded-lg bg-purple-950/20 border border-purple-500/20 text-[11px] text-purple-200/90 leading-relaxed">
-            Drag elements directly on canvas or use <span class="font-bold text-white">Arrow keys</span> to nudge by 1px (<span class="font-bold text-white">Shift+Arrow</span> for 5px).
+
+          <div class="space-y-1">
+            {#each elementPalette as item}
+              <button
+                onclick={() => addElement(item.type)}
+                class="group flex w-full items-center gap-2.5 rounded-md border border-transparent p-2 text-left transition-colors hover:border-border hover:bg-accent"
+              >
+                <div class="flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-background text-muted-foreground transition-colors group-hover:text-foreground">
+                  <item.icon class="size-4" />
+                </div>
+                <div class="min-w-0 flex-1">
+                  <div class="truncate text-xs font-medium text-foreground">{item.label}</div>
+                  <div class="truncate text-[11px] text-muted-foreground">{item.desc}</div>
+                </div>
+                <Plus class="size-3.5 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" />
+              </button>
+            {/each}
           </div>
         </div>
-      </div>
 
-    <!-- 2. LAYERS TREE -->
-    {:else if activeTab === 'layers'}
-      <div class="space-y-2">
+        <div class="space-y-2 border-t border-border pt-4">
+          <div class="flex items-start gap-2.5 rounded-md border border-border bg-background p-3">
+            <Info class="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
+            <p class="text-[11px] leading-relaxed text-muted-foreground">
+              Drag elements on the canvas. Nudge by 1px with
+              <span class="font-medium text-foreground">Arrow keys</span>, or 5px with
+              <span class="font-medium text-foreground">Shift</span>.
+            </p>
+          </div>
+        </div>
+      </TabsContent>
+
+      <!-- Layers -->
+      <TabsContent value="layers" class="m-0 space-y-3 p-3">
         <div class="flex items-center justify-between px-1">
-          <span class="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-            Document Tree
-          </span>
-          <span class="text-[10px] text-muted-foreground">
-            {editor.nodes.length} root items
+          <h2 class="text-xs font-medium text-foreground">Layers</h2>
+          <span class="text-[10px] tabular-nums text-muted-foreground">
+            {editor.nodes.length} {editor.nodes.length === 1 ? 'item' : 'items'}
           </span>
         </div>
 
         {#if editor.nodes.length === 0}
-          <div class="py-8 text-center text-xs text-muted-foreground">
-            No layers yet. Add elements from the palette!
+          <div class="flex flex-col items-center gap-2 rounded-lg border border-dashed border-border px-4 py-8 text-center">
+            <Layers class="size-5 text-muted-foreground" />
+            <div>
+              <p class="text-xs font-medium text-foreground">No layers yet</p>
+              <p class="mt-1 text-[11px] leading-relaxed text-muted-foreground">
+                Add an element from the Elements tab.
+              </p>
+            </div>
           </div>
         {:else}
           <div class="space-y-1">
@@ -130,115 +121,115 @@
               <div
                 role="button"
                 tabindex="0"
-                class="group flex items-center justify-between p-1.5 rounded-md border text-xs transition-colors cursor-pointer {editor.selectedId === node.id ? 'bg-primary/15 border-primary/60 text-primary' : 'bg-secondary/30 border-transparent hover:bg-secondary/60 text-foreground'}"
+                class="group flex items-center justify-between rounded-md border px-2 py-1.5 text-xs transition-colors {editor.selectedId === node.id
+                  ? 'border-border bg-accent text-accent-foreground'
+                  : 'border-transparent text-foreground hover:bg-accent/60'}"
                 onclick={() => editor.selectNode(node.id)}
-                onkeydown={(e) => { if (e.key === 'Enter') editor.selectNode(node.id); }}
+                onkeydown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') editor.selectNode(node.id);
+                }}
               >
-                <div class="flex items-center gap-2 min-w-0 flex-1">
+                <div class="flex min-w-0 flex-1 items-center gap-2">
                   {#if node.type === 'panel'}
-                    <PanelTop class="w-3.5 h-3.5 shrink-0 opacity-70" />
+                    <PanelTop class="size-3.5 shrink-0 text-muted-foreground" />
                   {:else if node.type === 'text'}
-                    <Type class="w-3.5 h-3.5 shrink-0 opacity-70" />
+                    <Type class="size-3.5 shrink-0 text-muted-foreground" />
                   {:else if node.type === 'button'}
-                    <Box class="w-3.5 h-3.5 shrink-0 opacity-70" />
+                    <Box class="size-3.5 shrink-0 text-muted-foreground" />
                   {:else}
-                    <Square class="w-3.5 h-3.5 shrink-0 opacity-70" />
+                    <Square class="size-3.5 shrink-0 text-muted-foreground" />
                   {/if}
                   <span class="truncate font-medium">{node.name}</span>
                 </div>
 
-                <!-- Layer Actions -->
-                <div class="flex items-center gap-1 opacity-70 group-hover:opacity-100 transition-opacity">
-                  <!-- Visibility -->
+                <div class="flex items-center opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
                   <button
                     onclick={(e) => {
                       e.stopPropagation();
                       editor.updateNode(node.id, (n) => (n.visible = !n.visible));
                     }}
-                    class="p-1 hover:text-foreground text-muted-foreground transition-colors"
-                    title={node.visible ? 'Hide' : 'Show'}
+                    class="flex size-6 items-center justify-center rounded-sm text-muted-foreground transition-colors hover:bg-background hover:text-foreground"
+                    title={node.visible ? 'Hide layer' : 'Show layer'}
                   >
                     {#if node.visible}
-                      <Eye class="w-3 h-3" />
+                      <Eye class="size-3" />
                     {:else}
-                      <EyeOff class="w-3 h-3 text-destructive" />
+                      <EyeOff class="size-3 text-destructive" />
                     {/if}
                   </button>
 
-                  <!-- Lock -->
                   <button
                     onclick={(e) => {
                       e.stopPropagation();
                       editor.updateNode(node.id, (n) => (n.locked = !n.locked));
                     }}
-                    class="p-1 hover:text-foreground text-muted-foreground transition-colors"
-                    title={node.locked ? 'Unlock' : 'Lock'}
+                    class="flex size-6 items-center justify-center rounded-sm text-muted-foreground transition-colors hover:bg-background hover:text-foreground"
+                    title={node.locked ? 'Unlock layer' : 'Lock layer'}
                   >
                     {#if node.locked}
-                      <Lock class="w-3 h-3 text-amber-400" />
+                      <Lock class="size-3" />
                     {:else}
-                      <Unlock class="w-3 h-3" />
+                      <Unlock class="size-3" />
                     {/if}
                   </button>
 
-                  <!-- Duplicate -->
                   <button
                     onclick={(e) => {
                       e.stopPropagation();
                       editor.duplicateNode(node.id);
                     }}
-                    class="p-1 hover:text-foreground text-muted-foreground transition-colors"
-                    title="Duplicate"
+                    class="flex size-6 items-center justify-center rounded-sm text-muted-foreground transition-colors hover:bg-background hover:text-foreground"
+                    title="Duplicate layer"
                   >
-                    <Copy class="w-3 h-3" />
+                    <Copy class="size-3" />
                   </button>
 
-                  <!-- Delete -->
                   <button
                     onclick={(e) => {
                       e.stopPropagation();
                       editor.removeNode(node.id);
                     }}
-                    class="p-1 hover:text-destructive text-muted-foreground transition-colors"
-                    title="Delete"
+                    class="flex size-6 items-center justify-center rounded-sm text-muted-foreground transition-colors hover:bg-background hover:text-destructive"
+                    title="Delete layer"
                   >
-                    <Trash2 class="w-3 h-3" />
+                    <Trash2 class="size-3" />
                   </button>
                 </div>
               </div>
 
-              <!-- Children layers if any -->
               {#if node.children.length > 0}
-                <div class="pl-4 space-y-1 border-l border-border/50 ml-2">
+                <div class="ml-4 space-y-1 border-l border-border pl-2">
                   {#each node.children as child (child.id)}
                     <div
                       role="button"
                       tabindex="0"
-                      class="group flex items-center justify-between p-1.5 rounded-md border text-xs transition-colors cursor-pointer {editor.selectedId === child.id ? 'bg-primary/15 border-primary/60 text-primary' : 'bg-secondary/20 border-transparent hover:bg-secondary/50 text-foreground'}"
+                      class="group flex items-center justify-between rounded-md border px-2 py-1.5 text-xs transition-colors {editor.selectedId === child.id
+                        ? 'border-border bg-accent text-accent-foreground'
+                        : 'border-transparent text-foreground hover:bg-accent/60'}"
                       onclick={() => editor.selectNode(child.id)}
-                      onkeydown={(e) => { if (e.key === 'Enter') editor.selectNode(child.id); }}
+                      onkeydown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') editor.selectNode(child.id);
+                      }}
                     >
-                      <div class="flex items-center gap-1.5 min-w-0 flex-1">
+                      <div class="flex min-w-0 flex-1 items-center gap-1.5">
                         {#if child.type === 'text'}
-                          <Type class="w-3 h-3 shrink-0 opacity-70" />
+                          <Type class="size-3 shrink-0 text-muted-foreground" />
                         {:else}
-                          <Square class="w-3 h-3 shrink-0 opacity-70" />
+                          <Square class="size-3 shrink-0 text-muted-foreground" />
                         {/if}
                         <span class="truncate text-[11px]">{child.name}</span>
                       </div>
 
-                      <div class="flex items-center gap-0.5 opacity-60 group-hover:opacity-100">
-                        <button
-                          onclick={(e) => {
-                            e.stopPropagation();
-                            editor.removeNode(child.id);
-                          }}
-                          class="p-1 hover:text-destructive text-muted-foreground"
-                          title="Delete"
-                        >
-                          <Trash2 class="w-2.5 h-2.5" />
-                        </button>
-                      </div>
+                      <button
+                        onclick={(e) => {
+                          e.stopPropagation();
+                          editor.removeNode(child.id);
+                        }}
+                        class="flex size-5 items-center justify-center rounded-sm text-muted-foreground opacity-0 transition-opacity hover:text-destructive group-hover:opacity-100"
+                        title="Delete layer"
+                      >
+                        <Trash2 class="size-2.5" />
+                      </button>
                     </div>
                   {/each}
                 </div>
@@ -246,39 +237,39 @@
             {/each}
           </div>
         {/if}
-      </div>
+      </TabsContent>
 
-    <!-- 3. PRESETS GALLERY -->
-    {:else if activeTab === 'presets'}
-      <div class="space-y-3">
-        <div class="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground px-1">
-          Minecraft UI Templates
+      <!-- Presets -->
+      <TabsContent value="presets" class="m-0 space-y-3 p-3">
+        <div class="flex items-center justify-between px-1">
+          <h2 class="text-xs font-medium text-foreground">Templates</h2>
+          <span class="text-[10px] text-muted-foreground">{PRESET_TEMPLATES.length} available</span>
         </div>
 
         <div class="space-y-2">
           {#each PRESET_TEMPLATES as template}
-            <div class="p-3 rounded-lg border border-border bg-secondary/30 hover:bg-secondary/60 transition-all space-y-2">
-              <div class="flex items-center justify-between">
-                <span class="font-semibold text-xs text-foreground">{template.name}</span>
-                <Badge variant="outline" class="text-[9px] px-1.5 py-0 border-purple-500/30 text-purple-300">
+            <div class="space-y-2.5 rounded-lg border border-border bg-card p-3 transition-colors hover:border-foreground/20">
+              <div class="flex items-start justify-between gap-2">
+                <span class="text-xs font-medium leading-5 text-card-foreground">{template.name}</span>
+                <Badge variant="outline" class="h-5 shrink-0 px-1.5 text-[10px] text-muted-foreground">
                   {template.category}
                 </Badge>
               </div>
-              <p class="text-[11px] text-muted-foreground leading-relaxed">
+              <p class="text-[11px] leading-relaxed text-muted-foreground">
                 {template.description}
               </p>
               <Button
-                variant="secondary"
+                variant="outline"
                 size="sm"
                 onclick={() => editor.loadTemplate(template.id)}
-                class="w-full text-xs h-7 font-medium hover:bg-primary hover:text-primary-foreground transition-colors"
+                class="h-7 w-full text-xs"
               >
-                Apply Preset
+                Apply template
               </Button>
             </div>
           {/each}
         </div>
-      </div>
-    {/if}
-  </div>
+      </TabsContent>
+    </div>
+  </Tabs>
 </aside>

@@ -2,11 +2,49 @@ import type { UINode } from '../types/schema';
 import { MC_COLOR_CODES } from '../types/schema';
 
 export type HandleType = 'tl' | 'tr' | 'bl' | 'br' | 't' | 'b' | 'l' | 'r';
+export type CanvasTheme = 'dark' | 'light';
 
 export interface HitResult {
   node: UINode | null;
   handle: HandleType | null;
 }
+
+interface CanvasPalette {
+  workspace: string;
+  screen: string;
+  screenBorder: string;
+  screenShadow: string;
+  grid: string;
+  selection: string;
+  badgeFill: string;
+  badgeText: string;
+  handleFill: string;
+}
+
+const PALETTES: Record<CanvasTheme, CanvasPalette> = {
+  dark: {
+    workspace: '#0a0a0a',
+    screen: '#141414',
+    screenBorder: '#2a2a2a',
+    screenShadow: 'rgba(0, 0, 0, 0.6)',
+    grid: 'rgba(255, 255, 255, 0.05)',
+    selection: '#fafafa',
+    badgeFill: '#fafafa',
+    badgeText: '#171717',
+    handleFill: '#171717',
+  },
+  light: {
+    workspace: '#f4f4f5',
+    screen: '#ffffff',
+    screenBorder: '#e4e4e7',
+    screenShadow: 'rgba(0, 0, 0, 0.08)',
+    grid: 'rgba(0, 0, 0, 0.06)',
+    selection: '#18181b',
+    badgeFill: '#18181b',
+    badgeText: '#fafafa',
+    handleFill: '#ffffff',
+  },
+};
 
 const HANDLE_SIZE = 7;
 
@@ -28,16 +66,18 @@ export class CanvasRenderer {
       screenHeight: number;
       guiScale: number | string;
       showGrid: boolean;
+      theme: CanvasTheme;
     }
   ) {
     const { ctx } = this;
     const canvas = ctx.canvas;
+    const palette = PALETTES[viewport.theme];
 
     ctx.save();
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-    // 1. Draw outer viewport background (deep space dark)
-    ctx.fillStyle = '#09090d';
+    // 1. Draw outer viewport background
+    ctx.fillStyle = palette.workspace;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
     // Apply pan & zoom
@@ -52,21 +92,21 @@ export class CanvasRenderer {
 
     // Draw Screen drop shadow & frame
     ctx.save();
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.7)';
+    ctx.shadowColor = palette.screenShadow;
     ctx.shadowBlur = 30;
     ctx.shadowOffsetY = 10;
-    ctx.fillStyle = '#0f1015'; // Minecraft dark background
+    ctx.fillStyle = palette.screen;
     ctx.fillRect(0, 0, mcScaledWidth, mcScaledHeight);
     ctx.restore();
 
     // Screen border
-    ctx.strokeStyle = '#272838';
+    ctx.strokeStyle = palette.screenBorder;
     ctx.lineWidth = 1 / viewport.zoom;
     ctx.strokeRect(0, 0, mcScaledWidth, mcScaledHeight);
 
     // 3. Draw Grid inside screen if enabled
     if (viewport.showGrid) {
-      this.drawGrid(mcScaledWidth, mcScaledHeight, 10, viewport.zoom);
+      this.drawGrid(mcScaledWidth, mcScaledHeight, 10, viewport.zoom, palette.grid);
     }
 
     // 4. Render all UI Nodes recursively
@@ -78,18 +118,18 @@ export class CanvasRenderer {
     if (selectedId) {
       const selected = this.findNode(selectedId, nodes);
       if (selected && selected.visible) {
-        this.renderGizmo(selected, viewport.zoom);
+        this.renderGizmo(selected, viewport.zoom, palette);
       }
     }
 
     ctx.restore();
   }
 
-  private drawGrid(w: number, h: number, size: number, zoom: number) {
+  private drawGrid(w: number, h: number, size: number, zoom: number, color: string) {
     const { ctx } = this;
     ctx.save();
     ctx.beginPath();
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.04)';
+    ctx.strokeStyle = color;
     ctx.lineWidth = 1 / zoom;
 
     for (let x = 0; x <= w; x += size) {
@@ -253,14 +293,14 @@ export class CanvasRenderer {
     }
   }
 
-  private renderGizmo(node: UINode, zoom: number) {
+  private renderGizmo(node: UINode, zoom: number, palette: CanvasPalette) {
     const { ctx } = this;
     const { x, y, width, height } = node.transform;
     const pad = 1;
 
     ctx.save();
     // Selection outline
-    ctx.strokeStyle = '#a855f7'; // Purple accent
+    ctx.strokeStyle = palette.selection;
     ctx.lineWidth = 1.5 / zoom;
     ctx.strokeRect(x - pad, y - pad, width + pad * 2, height + pad * 2);
 
@@ -271,13 +311,10 @@ export class CanvasRenderer {
     const badgeX = x + width / 2 - textW / 2 - 4;
     const badgeY = y + height + 6;
 
-    ctx.fillStyle = '#1e1b4b';
+    ctx.fillStyle = palette.badgeFill;
     ctx.fillRect(badgeX, badgeY, textW + 8, 16);
-    ctx.strokeStyle = '#a855f7';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(badgeX, badgeY, textW + 8, 16);
 
-    ctx.fillStyle = '#e9d5ff';
+    ctx.fillStyle = palette.badgeText;
     ctx.textBaseline = 'middle';
     ctx.fillText(badgeText, badgeX + 4, badgeY + 8);
 
@@ -295,9 +332,9 @@ export class CanvasRenderer {
 
     const hs = HANDLE_SIZE / zoom;
     for (const h of handles) {
-      ctx.fillStyle = '#ffffff';
+      ctx.fillStyle = palette.handleFill;
       ctx.fillRect(h.cx - hs / 2, h.cy - hs / 2, hs, hs);
-      ctx.strokeStyle = '#7c3aed';
+      ctx.strokeStyle = palette.selection;
       ctx.lineWidth = 1.2 / zoom;
       ctx.strokeRect(h.cx - hs / 2, h.cy - hs / 2, hs, hs);
     }

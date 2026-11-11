@@ -1,7 +1,10 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { editor } from '$lib/stores/editor.svelte';
+  import { theme } from '$lib/stores/theme.svelte';
   import { CanvasRenderer, type HandleType } from '$lib/canvas/renderer';
+  import Button from '$lib/components/ui/button/button.svelte';
+  import Separator from '$lib/components/ui/separator/separator.svelte';
   import { ZoomIn, ZoomOut, Maximize2, MousePointer } from 'lucide-svelte';
 
   let canvasEl: HTMLCanvasElement;
@@ -48,6 +51,7 @@
       screenHeight: editor.resolution.height,
       guiScale: editor.guiScale,
       showGrid: editor.showGrid,
+      theme: theme.current,
     });
   }
 
@@ -64,6 +68,7 @@
       editor.guiScale,
       editor.showGrid,
       editor.snapToGrid,
+      theme.current,
     ];
     requestDraw();
   });
@@ -92,8 +97,8 @@
     startMouseX = e.clientX;
     startMouseY = e.clientY;
 
-    // Pan with Middle Click or Space Key
-    if (e.button === 1 || e.spaceKey || (e.button === 0 && e.altKey)) {
+    // Pan with Middle Click or Alt + Drag
+    if (e.button === 1 || (e.button === 0 && e.altKey)) {
       isPanning = true;
       return;
     }
@@ -253,7 +258,7 @@
 
 <div
   bind:this={containerEl}
-  class="flex-1 h-full relative overflow-hidden bg-[#07070a] select-none"
+  class="relative h-full flex-1 select-none overflow-hidden bg-muted/20"
 >
   <canvas
     bind:this={canvasEl}
@@ -261,51 +266,58 @@
     onmousemove={handleMouseMove}
     onmouseup={handleMouseUp}
     onwheel={handleWheel}
-    class="w-full h-full block cursor-default"
+    class="block h-full w-full {isPanning ? 'cursor-grabbing' : 'cursor-default'}"
   ></canvas>
 
-  <!-- Bottom Floating Viewport Controls -->
-  <div class="absolute bottom-3 left-4 flex items-center gap-2 bg-card/90 backdrop-blur-md px-3 py-1.5 rounded-lg border border-border shadow-lg text-xs z-10">
-    <div class="flex items-center gap-1.5 text-muted-foreground pr-2 border-r border-border">
-      <MousePointer class="w-3.5 h-3.5" />
-      <span class="font-mono text-[11px] text-foreground">
-        X: {mcMouseX}, Y: {mcMouseY}
+  <!-- Viewport status -->
+  <div
+    class="absolute bottom-3 left-3 z-10 flex h-8 items-center rounded-md border border-border bg-background/90 px-1 shadow-sm backdrop-blur"
+  >
+    <div class="flex items-center gap-1.5 px-2 text-muted-foreground">
+      <MousePointer class="size-3" />
+      <span class="font-mono text-[11px] tabular-nums text-foreground">
+        {mcMouseX}, {mcMouseY}
       </span>
     </div>
 
-    <div class="text-[11px] text-muted-foreground pr-2 border-r border-border">
-      Scaled: <span class="font-mono text-foreground font-medium">{Math.round(editor.resolution.width / (typeof editor.guiScale === 'number' ? editor.guiScale : 2))}×{Math.round(editor.resolution.height / (typeof editor.guiScale === 'number' ? editor.guiScale : 2))}</span>
+    <Separator orientation="vertical" class="mx-0.5 h-4 self-center" />
+
+    <div class="px-2 text-[11px] text-muted-foreground">
+      Scaled
+      <span class="ml-1 font-mono tabular-nums text-foreground">
+        {Math.round(editor.resolution.width / (typeof editor.guiScale === 'number' ? editor.guiScale : 2))}×{Math.round(editor.resolution.height / (typeof editor.guiScale === 'number' ? editor.guiScale : 2))}
+      </span>
     </div>
 
-    <!-- Zoom Controls -->
-    <div class="flex items-center gap-1">
-      <button
-        onclick={() => (editor.zoom = Math.max(0.2, editor.zoom - 0.1))}
-        class="p-1 hover:bg-secondary rounded text-muted-foreground hover:text-foreground transition-colors"
-        title="Zoom Out"
-      >
-        <ZoomOut class="w-3.5 h-3.5" />
-      </button>
+    <Separator orientation="vertical" class="mx-0.5 h-4 self-center" />
 
-      <span class="font-mono text-[11px] font-semibold w-11 text-center text-foreground">
+    <div class="flex items-center gap-0.5 pl-0.5">
+      <Button
+        variant="ghost"
+        size="icon-xs"
+        onclick={() => (editor.zoom = Math.max(0.2, editor.zoom - 0.1))}
+        title="Zoom out"
+      >
+        <ZoomOut class="size-3.5" />
+      </Button>
+
+      <span class="w-10 text-center font-mono text-[11px] tabular-nums text-foreground">
         {Math.round(editor.zoom * 100)}%
       </span>
 
-      <button
+      <Button
+        variant="ghost"
+        size="icon-xs"
         onclick={() => (editor.zoom = Math.min(4.0, editor.zoom + 0.1))}
-        class="p-1 hover:bg-secondary rounded text-muted-foreground hover:text-foreground transition-colors"
-        title="Zoom In"
+        title="Zoom in"
       >
-        <ZoomIn class="w-3.5 h-3.5" />
-      </button>
+        <ZoomIn class="size-3.5" />
+      </Button>
 
-      <button
-        onclick={resetView}
-        class="p-1 hover:bg-secondary rounded text-muted-foreground hover:text-foreground ml-1 transition-colors"
-        title="Reset View"
-      >
-        <Maximize2 class="w-3.5 h-3.5" />
-      </button>
+      <Button variant="ghost" size="icon-xs" onclick={resetView} title="Reset view">
+        <Maximize2 class="size-3.5" />
+      </Button>
     </div>
   </div>
 </div>
+

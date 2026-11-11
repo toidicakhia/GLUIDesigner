@@ -1,29 +1,25 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import Topbar from '$lib/components/Topbar.svelte';
   import LeftSidebar from '$lib/components/LeftSidebar.svelte';
   import CanvasArea from '$lib/components/CanvasArea.svelte';
   import RightSidebar from '$lib/components/RightSidebar.svelte';
   import ExportModal from '$lib/components/ExportModal.svelte';
+  import { theme } from '$lib/stores/theme.svelte';
 
   let isExportOpen = $state(false);
+
+  onMount(() => theme.init());
 </script>
 
-<div class="h-screen w-screen flex flex-col bg-background text-foreground overflow-hidden font-sans">
-  <!-- Top Navigation Bar -->
+<div class="flex h-screen w-screen flex-col overflow-hidden bg-background font-sans text-foreground">
   <Topbar onExportClick={() => (isExportOpen = true)} />
 
-  <!-- Workspace Body -->
-  <main class="flex-1 flex overflow-hidden relative">
-    <!-- Left Panel: Elements Palette, Layers, Presets -->
+  <main class="relative flex flex-1 overflow-hidden">
     <LeftSidebar />
-
-    <!-- Center Canvas: Interactive Viewport -->
     <CanvasArea />
-
-    <!-- Right Panel: Inspector Properties & Live Code Generator -->
     <RightSidebar />
   </main>
 
-  <!-- Export Code Dialog Modal -->
   <ExportModal open={isExportOpen} onClose={() => (isExportOpen = false)} />
 </div>

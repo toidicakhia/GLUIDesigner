@@ -3,8 +3,8 @@
   import { generateKotlinNanoVG } from '$lib/codegen/kotlinNanoVG';
   import { generateVanillaMinecraft } from '$lib/codegen/vanillaOpenGL';
   import Button from '$lib/components/ui/button/button.svelte';
-  import Badge from '$lib/components/ui/badge/badge.svelte';
-  import { X, Download, Copy, Check, FileCode, Sparkles } from 'lucide-svelte';
+  import * as Dialog from '$lib/components/ui/dialog';
+  import { Download, Copy, Check, FileCode } from 'lucide-svelte';
 
   interface Props {
     open: boolean;
@@ -53,93 +53,64 @@
   }
 </script>
 
-{#if open}
-  <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
-    <div class="bg-card border border-border rounded-xl shadow-2xl w-full max-w-3xl flex flex-col max-h-[85vh] overflow-hidden">
-      <!-- Modal Header -->
-      <div class="flex items-center justify-between px-5 py-4 border-b border-border bg-secondary/20">
-        <div class="flex items-center gap-2.5">
-          <div class="w-8 h-8 rounded-lg bg-primary/20 flex items-center justify-center text-primary">
-            <FileCode class="w-4.5 h-4.5" />
-          </div>
-          <div>
-            <h2 class="text-sm font-bold text-foreground">Export Generated Code</h2>
-            <p class="text-xs text-muted-foreground">Download or copy ready-to-run Minecraft 1.8.9 code</p>
-          </div>
-        </div>
+<Dialog.Root {open} onOpenChange={(next) => !next && onClose()}>
+  <Dialog.Content class="max-h-[85vh] max-w-3xl gap-0 overflow-hidden p-0 sm:max-w-3xl">
+    <Dialog.Header class="gap-1 border-b border-border px-5 py-4 pr-12">
+      <Dialog.Title class="flex items-center gap-2 text-sm font-medium">
+        <FileCode class="size-4 text-muted-foreground" />
+        Export code
+      </Dialog.Title>
+      <Dialog.Description class="text-xs text-muted-foreground">
+        Copy or download ready-to-run Minecraft 1.8.9 code.
+      </Dialog.Description>
+    </Dialog.Header>
 
-        <button
-          onclick={onClose}
-          class="p-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors"
-        >
-          <X class="w-5 h-5" />
-        </button>
-      </div>
-
-      <!-- Format Switcher & Details -->
-      <div class="px-5 py-3 border-b border-border bg-secondary/10 flex items-center justify-between">
-        <div class="flex bg-secondary/60 p-1 rounded-lg border border-border text-xs">
+    <div class="flex items-center justify-between gap-3 border-b border-border px-5 py-3">
+      <div class="grid grid-cols-3 gap-0.5 rounded-md bg-muted p-0.5">
+        {#each [
+          { id: 'kotlin', label: 'Kotlin / NanoVG' },
+          { id: 'vanilla', label: 'Java / OpenGL' },
+          { id: 'json', label: 'JSON' },
+        ] as format}
           <button
-            onclick={() => (exportFormat = 'kotlin')}
-            class="px-3 py-1 rounded-md font-semibold transition-all {exportFormat === 'kotlin' ? 'bg-primary text-primary-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'}"
+            onclick={() => (exportFormat = format.id as 'kotlin' | 'vanilla' | 'json')}
+            class="h-7 rounded-[5px] px-2.5 text-[11px] font-medium transition-colors {exportFormat === format.id
+              ? 'bg-background text-foreground shadow-xs dark:bg-input/70'
+              : 'text-muted-foreground hover:text-foreground'}"
           >
-            Kotlin (NanoVG)
+            {format.label}
           </button>
-          <button
-            onclick={() => (exportFormat = 'vanilla')}
-            class="px-3 py-1 rounded-md font-semibold transition-all {exportFormat === 'vanilla' ? 'bg-primary text-primary-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'}"
-          >
-            Vanilla MC 1.8.9
-          </button>
-          <button
-            onclick={() => (exportFormat = 'json')}
-            class="px-3 py-1 rounded-md font-semibold transition-all {exportFormat === 'json' ? 'bg-primary text-primary-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'}"
-          >
-            JSON Schema
-          </button>
-        </div>
-
-        <span class="text-xs font-mono text-muted-foreground">{fileName}</span>
+        {/each}
       </div>
 
-      <!-- Code Preview Area -->
-      <div class="flex-1 overflow-auto p-4 bg-[#08090d] font-mono text-xs text-indigo-100 leading-relaxed">
-        <pre class="whitespace-pre">{codeContent}</pre>
-      </div>
-
-      <!-- Footer Buttons -->
-      <div class="px-5 py-3 border-t border-border bg-secondary/20 flex items-center justify-between">
-        <span class="text-xs text-muted-foreground">
-          {editor.nodes.length} elements converted to OpenGL / NanoVG draw calls
-        </span>
-
-        <div class="flex items-center gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            onclick={copyToClipboard}
-            class="gap-1.5 text-xs font-medium"
-          >
-            {#if copied}
-              <Check class="w-3.5 h-3.5 text-green-400" />
-              Copied!
-            {:else}
-              <Copy class="w-3.5 h-3.5" />
-              Copy Code
-            {/if}
-          </Button>
-
-          <Button
-            variant="default"
-            size="sm"
-            onclick={downloadFile}
-            class="bg-primary hover:bg-primary/90 text-primary-foreground gap-1.5 text-xs font-medium"
-          >
-            <Download class="w-3.5 h-3.5" />
-            Download {fileName}
-          </Button>
-        </div>
-      </div>
+      <span class="hidden font-mono text-[11px] text-muted-foreground sm:block">{fileName}</span>
     </div>
-  </div>
-{/if}
+
+    <div class="code-surface max-h-[52vh] min-h-[280px] overflow-auto p-4">
+      <pre class="whitespace-pre">{codeContent}</pre>
+    </div>
+
+    <Dialog.Footer class="mx-0 mb-0 flex-col-reverse gap-2 rounded-b-xl border-t bg-muted/40 px-5 py-3 sm:flex-row sm:items-center sm:justify-between">
+      <span class="text-[11px] text-muted-foreground">
+        {editor.nodes.length} {editor.nodes.length === 1 ? 'element' : 'elements'} converted to draw calls
+      </span>
+
+      <div class="flex items-center gap-2">
+        <Button variant="outline" size="sm" onclick={copyToClipboard} class="h-8 gap-1.5 text-xs">
+          {#if copied}
+            <Check class="size-3.5" />
+            Copied
+          {:else}
+            <Copy class="size-3.5" />
+            Copy code
+          {/if}
+        </Button>
+
+        <Button size="sm" onclick={downloadFile} class="h-8 gap-1.5 text-xs">
+          <Download class="size-3.5" />
+          Download
+        </Button>
+      </div>
+    </Dialog.Footer>
+  </Dialog.Content>
+</Dialog.Root>

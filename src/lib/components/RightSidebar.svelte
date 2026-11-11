@@ -5,30 +5,28 @@
   import { generateVanillaMinecraft } from '$lib/codegen/vanillaOpenGL';
   import Button from '$lib/components/ui/button/button.svelte';
   import Badge from '$lib/components/ui/badge/badge.svelte';
+  import Input from '$lib/components/ui/input/input.svelte';
+  import Switch from '$lib/components/ui/switch/switch.svelte';
+  import Slider from '$lib/components/ui/slider/slider.svelte';
+  import { Tabs, TabsContent, TabsList, TabsTrigger } from '$lib/components/ui/tabs';
   import {
     Sliders,
-    Code,
+    Code2,
     Check,
     Copy,
     Type,
-    Layers,
-    Paintbrush,
-    CornerUpRight,
     Move,
-    Sparkles,
-    SunMedium,
-    AlignLeft,
-    AlignCenter,
-    AlignRight,
+    Paintbrush,
+    MousePointer2,
+    ChevronDown,
   } from 'lucide-svelte';
 
-  let activeTab = $state<'inspector' | 'code'>('inspector');
+  let activeTab = $state('inspector');
   let codeTarget = $state<'kotlin' | 'vanilla' | 'json'>('kotlin');
   let copyFeedback = $state(false);
 
   const selected = $derived(editor.selectedNode);
 
-  // Computed generated code
   const generatedCode = $derived.by(() => {
     if (codeTarget === 'kotlin') {
       return generateKotlinNanoVG(editor.nodes);
@@ -57,550 +55,535 @@
       }
     });
   }
+
+  type TransformKey = 'x' | 'y' | 'width' | 'height';
+
+  function updateTransform(key: TransformKey, raw: string) {
+    if (!selected) return;
+    const value = parseFloat(raw);
+    if (Number.isNaN(value)) return;
+
+    editor.updateNode(selected.id, (n) => {
+      if (key === 'width' || key === 'height') {
+        n.transform[key] = Math.max(5, value);
+      } else {
+        n.transform[key] = value;
+      }
+    });
+  }
+
+  function setFillType(type: 'solid' | 'gradient' | 'none') {
+    if (!selected) return;
+    editor.updateNode(selected.id, (n) => {
+      n.style.fillType = type;
+      if (type === 'gradient' && !n.style.gradient) {
+        n.style.gradient = {
+          type: 'linear',
+          startColor: '#a1a1aa',
+          endColor: '#52525b',
+          angle: 90,
+        };
+      }
+    });
+  }
 </script>
 
-<aside class="w-80 bg-card border-l border-border flex flex-col select-none shrink-0 z-10">
-  <!-- Right Sidebar Tabs -->
-  <div class="flex border-b border-border bg-secondary/30 p-1 gap-1">
-    <button
-      onclick={() => (activeTab = 'inspector')}
-      class="flex-1 py-1.5 px-2 rounded-md text-xs font-medium flex items-center justify-center gap-1.5 transition-all {activeTab === 'inspector' ? 'bg-secondary text-foreground shadow-xs font-semibold' : 'text-muted-foreground hover:text-foreground'}"
-    >
-      <Sliders class="w-3.5 h-3.5" />
-      Inspector
-    </button>
-    <button
-      onclick={() => (activeTab = 'code')}
-      class="flex-1 py-1.5 px-2 rounded-md text-xs font-medium flex items-center justify-center gap-1.5 transition-all {activeTab === 'code' ? 'bg-secondary text-foreground shadow-xs font-semibold' : 'text-muted-foreground hover:text-foreground'}"
-    >
-      <Code class="w-3.5 h-3.5" />
-      Live Code
-    </button>
-  </div>
+<aside class="z-10 flex w-80 shrink-0 select-none flex-col border-l border-border bg-muted/30">
+  <Tabs bind:value={activeTab} class="flex h-full min-h-0 flex-col gap-0">
+    <div class="border-b border-border p-2">
+      <TabsList class="w-full">
+        <TabsTrigger value="inspector" class="gap-1.5 px-1.5 text-xs">
+          <Sliders class="size-3.5" />
+          Inspector
+        </TabsTrigger>
+        <TabsTrigger value="code" class="gap-1.5 px-1.5 text-xs">
+          <Code2 class="size-3.5" />
+          Code
+        </TabsTrigger>
+      </TabsList>
+    </div>
 
-  <div class="flex-1 overflow-y-auto p-3">
-    <!-- TAB 1: INSPECTOR -->
-    {#if activeTab === 'inspector'}
+    <!-- Inspector -->
+    <TabsContent value="inspector" class="m-0 min-h-0 flex-1 overflow-y-auto">
       {#if !selected}
-        <div class="h-full flex flex-col items-center justify-center text-center p-6 text-muted-foreground space-y-3">
-          <div class="w-12 h-12 rounded-full bg-secondary flex items-center justify-center text-muted-foreground/60">
-            <Move class="w-6 h-6" />
+        <div class="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
+          <div class="flex size-9 items-center justify-center rounded-lg border border-border bg-card">
+            <MousePointer2 class="size-4 text-muted-foreground" />
           </div>
           <div>
-            <div class="text-xs font-semibold text-foreground">No Element Selected</div>
-            <div class="text-[11px] text-muted-foreground mt-1 leading-relaxed">
-              Click an element on the canvas or pick one from the Layers panel to edit properties.
-            </div>
+            <p class="text-xs font-medium text-foreground">No selection</p>
+            <p class="mt-1 text-[11px] leading-relaxed text-muted-foreground">
+              Select an element on the canvas or from the layers panel to edit its properties.
+            </p>
           </div>
         </div>
       {:else}
-        <div class="space-y-4">
-          <!-- Node Header & Name -->
-          <div class="space-y-1.5 pb-3 border-b border-border">
-            <div class="flex items-center justify-between">
-              <span class="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-                Element Name
-              </span>
-              <Badge variant="secondary" class="text-[10px] px-1.5 py-0 capitalize">
-                {selected.type}
-              </Badge>
-            </div>
-            <input
-              type="text"
-              value={selected.name}
-              oninput={(e) => {
-                const val = (e.target as HTMLInputElement).value;
-                editor.updateNode(selected.id, (n) => (n.name = val));
-              }}
-              class="w-full bg-secondary/50 rounded-md px-2.5 py-1 text-xs border border-border focus:border-primary outline-none text-foreground font-medium"
-            />
+        <!-- Element identity -->
+        <section class="flex items-center gap-2 border-b border-border px-4 py-3">
+          <Input
+            type="text"
+            value={selected.name}
+            oninput={(e) => {
+              const val = e.currentTarget.value;
+              editor.updateNode(selected.id, (n) => (n.name = val));
+            }}
+            class="h-8 flex-1 text-xs font-medium"
+            aria-label="Element name"
+          />
+          <Badge variant="secondary" class="h-5 shrink-0 px-1.5 text-[10px] capitalize text-muted-foreground">
+            {selected.type}
+          </Badge>
+        </section>
+
+        <!-- Layout -->
+        <section class="space-y-3 border-b border-border px-4 py-4">
+          <div class="flex items-center gap-2">
+            <Move class="size-3.5 text-muted-foreground" />
+            <h2 class="text-xs font-medium text-foreground">Position & size</h2>
           </div>
 
-          <!-- 1. TRANSFORM SECTION -->
-          <div class="space-y-2 pb-3 border-b border-border">
-            <div class="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-              <Move class="w-3.5 h-3.5" />
-              Transform (Bounds)
+          <div class="grid grid-cols-2 gap-2">
+            <div class="relative">
+              <span class="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 font-mono text-[10px] text-muted-foreground">X</span>
+              <Input
+                type="number"
+                value={Math.round(selected.transform.x)}
+                oninput={(e) => updateTransform('x', e.currentTarget.value)}
+                class="h-8 pl-6 font-mono text-xs tabular-nums"
+              />
             </div>
-
-            <div class="grid grid-cols-2 gap-2 text-xs">
-              <div class="flex items-center bg-secondary/40 rounded-md border border-border px-2 py-1">
-                <span class="text-muted-foreground text-[11px] w-5">X:</span>
-                <input
-                  type="number"
-                  value={Math.round(selected.transform.x)}
-                  oninput={(e) => {
-                    const v = parseFloat((e.target as HTMLInputElement).value) || 0;
-                    editor.updateNode(selected.id, (n) => (n.transform.x = v));
-                  }}
-                  class="w-full bg-transparent outline-none font-mono text-xs text-foreground"
-                />
-              </div>
-
-              <div class="flex items-center bg-secondary/40 rounded-md border border-border px-2 py-1">
-                <span class="text-muted-foreground text-[11px] w-5">Y:</span>
-                <input
-                  type="number"
-                  value={Math.round(selected.transform.y)}
-                  oninput={(e) => {
-                    const v = parseFloat((e.target as HTMLInputElement).value) || 0;
-                    editor.updateNode(selected.id, (n) => (n.transform.y = v));
-                  }}
-                  class="w-full bg-transparent outline-none font-mono text-xs text-foreground"
-                />
-              </div>
-
-              <div class="flex items-center bg-secondary/40 rounded-md border border-border px-2 py-1">
-                <span class="text-muted-foreground text-[11px] w-5">W:</span>
-                <input
-                  type="number"
-                  value={Math.round(selected.transform.width)}
-                  oninput={(e) => {
-                    const v = Math.max(5, parseFloat((e.target as HTMLInputElement).value) || 5);
-                    editor.updateNode(selected.id, (n) => (n.transform.width = v));
-                  }}
-                  class="w-full bg-transparent outline-none font-mono text-xs text-foreground"
-                />
-              </div>
-
-              <div class="flex items-center bg-secondary/40 rounded-md border border-border px-2 py-1">
-                <span class="text-muted-foreground text-[11px] w-5">H:</span>
-                <input
-                  type="number"
-                  value={Math.round(selected.transform.height)}
-                  oninput={(e) => {
-                    const v = Math.max(5, parseFloat((e.target as HTMLInputElement).value) || 5);
-                    editor.updateNode(selected.id, (n) => (n.transform.height = v));
-                  }}
-                  class="w-full bg-transparent outline-none font-mono text-xs text-foreground"
-                />
-              </div>
+            <div class="relative">
+              <span class="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 font-mono text-[10px] text-muted-foreground">Y</span>
+              <Input
+                type="number"
+                value={Math.round(selected.transform.y)}
+                oninput={(e) => updateTransform('y', e.currentTarget.value)}
+                class="h-8 pl-6 font-mono text-xs tabular-nums"
+              />
             </div>
+            <div class="relative">
+              <span class="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 font-mono text-[10px] text-muted-foreground">W</span>
+              <Input
+                type="number"
+                value={Math.round(selected.transform.width)}
+                oninput={(e) => updateTransform('width', e.currentTarget.value)}
+                class="h-8 pl-6 font-mono text-xs tabular-nums"
+              />
+            </div>
+            <div class="relative">
+              <span class="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 font-mono text-[10px] text-muted-foreground">H</span>
+              <Input
+                type="number"
+                value={Math.round(selected.transform.height)}
+                oninput={(e) => updateTransform('height', e.currentTarget.value)}
+                class="h-8 pl-6 font-mono text-xs tabular-nums"
+              />
+            </div>
+          </div>
 
-            <!-- Anchors -->
-            <div class="pt-1">
-              <div class="text-[10px] text-muted-foreground mb-1">Anchor (Responsive pin):</div>
-              <div class="grid grid-cols-2 gap-1.5 text-xs">
+          <div class="grid grid-cols-2 gap-2">
+            <label class="space-y-1">
+              <span class="block text-[10px] font-medium text-muted-foreground">Horizontal anchor</span>
+              <div class="relative">
                 <select
                   value={selected.anchors.horizontal}
                   onchange={(e) => {
-                    const val = (e.target as HTMLSelectElement).value as any;
+                    const val = e.currentTarget.value as any;
                     editor.updateNode(selected.id, (n) => (n.anchors.horizontal = val));
                   }}
-                  class="bg-secondary/40 border border-border rounded-md px-2 py-1 text-xs text-foreground outline-none"
+                  class="select-field"
                 >
-                  <option value="left">H: Left</option>
-                  <option value="center">H: Center</option>
-                  <option value="right">H: Right</option>
-                  <option value="stretch">H: Stretch</option>
+                  <option value="left">Left</option>
+                  <option value="center">Center</option>
+                  <option value="right">Right</option>
+                  <option value="stretch">Stretch</option>
                 </select>
+                <ChevronDown class="pointer-events-none absolute right-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+              </div>
+            </label>
 
+            <label class="space-y-1">
+              <span class="block text-[10px] font-medium text-muted-foreground">Vertical anchor</span>
+              <div class="relative">
                 <select
                   value={selected.anchors.vertical}
                   onchange={(e) => {
-                    const val = (e.target as HTMLSelectElement).value as any;
+                    const val = e.currentTarget.value as any;
                     editor.updateNode(selected.id, (n) => (n.anchors.vertical = val));
                   }}
-                  class="bg-secondary/40 border border-border rounded-md px-2 py-1 text-xs text-foreground outline-none"
+                  class="select-field"
                 >
-                  <option value="top">V: Top</option>
-                  <option value="center">V: Center</option>
-                  <option value="bottom">V: Bottom</option>
-                  <option value="stretch">V: Stretch</option>
+                  <option value="top">Top</option>
+                  <option value="center">Center</option>
+                  <option value="bottom">Bottom</option>
+                  <option value="stretch">Stretch</option>
                 </select>
+                <ChevronDown class="pointer-events-none absolute right-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
               </div>
+            </label>
+          </div>
+        </section>
+
+        <!-- Appearance -->
+        <section class="space-y-3 border-b border-border px-4 py-4">
+          <div class="flex items-center gap-2">
+            <Paintbrush class="size-3.5 text-muted-foreground" />
+            <h2 class="text-xs font-medium text-foreground">Appearance</h2>
+          </div>
+
+          <div class="space-y-1.5">
+            <span class="block text-[10px] font-medium text-muted-foreground">Fill</span>
+            <div class="grid grid-cols-3 gap-0.5 rounded-md bg-muted p-0.5">
+              {#each ['solid', 'gradient', 'none'] as type}
+                <button
+                  onclick={() => setFillType(type as 'solid' | 'gradient' | 'none')}
+                  class="h-6 rounded-[5px] text-[11px] font-medium capitalize transition-colors {selected.style.fillType === type
+                    ? 'bg-background text-foreground shadow-xs dark:bg-input/70'
+                    : 'text-muted-foreground hover:text-foreground'}"
+                >
+                  {type}
+                </button>
+              {/each}
             </div>
           </div>
 
-          <!-- 2. APPEARANCE SECTION -->
-          <div class="space-y-3 pb-3 border-b border-border">
-            <div class="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-              <Paintbrush class="w-3.5 h-3.5" />
-              Appearance & Styles
+          {#if selected.style.fillType === 'solid'}
+            <div class="flex items-center gap-2">
+              <input
+                type="color"
+                value={selected.style.fillColor.substring(0, 7)}
+                oninput={(e) => {
+                  const hex = e.currentTarget.value;
+                  editor.updateNode(selected.id, (n) => (n.style.fillColor = hex));
+                }}
+                class="color-input"
+                aria-label="Fill color"
+              />
+              <Input
+                type="text"
+                value={selected.style.fillColor}
+                oninput={(e) => {
+                  const hex = e.currentTarget.value;
+                  editor.updateNode(selected.id, (n) => (n.style.fillColor = hex));
+                }}
+                class="h-8 flex-1 font-mono text-xs"
+                placeholder="#RRGGBBAA"
+                aria-label="Fill color hex"
+              />
             </div>
-
-            <!-- Fill Type -->
-            <div class="space-y-1.5">
-              <div class="text-[10px] text-muted-foreground">Fill Type:</div>
-              <div class="flex bg-secondary/40 p-0.5 rounded-md border border-border text-xs">
-                {#each ['solid', 'gradient', 'none'] as type}
-                  <button
-                    onclick={() => {
-                      editor.updateNode(selected.id, (n) => {
-                        n.style.fillType = type as any;
-                        if (type === 'gradient' && !n.style.gradient) {
-                          n.style.gradient = {
-                            type: 'linear',
-                            startColor: '#7c3aed',
-                            endColor: '#3b82f6',
-                            angle: 90,
-                          };
-                        }
-                      });
-                    }}
-                    class="flex-1 py-1 rounded text-[11px] capitalize font-medium transition-all {selected.style.fillType === type ? 'bg-primary text-primary-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'}"
-                  >
-                    {type}
-                  </button>
-                {/each}
-              </div>
-            </div>
-
-            <!-- Fill Color -->
-            {#if selected.style.fillType === 'solid'}
+          {:else if selected.style.fillType === 'gradient' && selected.style.gradient}
+            <div class="space-y-3 rounded-md border border-border bg-card p-2.5">
               <div class="flex items-center gap-2">
                 <input
                   type="color"
-                  value={selected.style.fillColor.substring(0, 7)}
+                  value={selected.style.gradient.startColor.substring(0, 7)}
                   oninput={(e) => {
-                    const hex = (e.target as HTMLInputElement).value;
-                    editor.updateNode(selected.id, (n) => (n.style.fillColor = hex));
+                    const hex = e.currentTarget.value;
+                    editor.updateNode(selected.id, (n) => {
+                      if (n.style.gradient) n.style.gradient.startColor = hex;
+                    });
                   }}
-                  class="w-7 h-7 rounded border border-border cursor-pointer bg-transparent p-0"
+                  class="color-input size-7"
+                  aria-label="Gradient start color"
                 />
-                <input
+                <Input
                   type="text"
-                  value={selected.style.fillColor}
+                  value={selected.style.gradient.startColor}
                   oninput={(e) => {
-                    const hex = (e.target as HTMLInputElement).value;
-                    editor.updateNode(selected.id, (n) => (n.style.fillColor = hex));
+                    const hex = e.currentTarget.value;
+                    editor.updateNode(selected.id, (n) => {
+                      if (n.style.gradient) n.style.gradient.startColor = hex;
+                    });
                   }}
-                  class="flex-1 bg-secondary/40 rounded-md px-2 py-1 text-xs border border-border font-mono text-foreground outline-none"
-                  placeholder="#RRGGBBAA"
+                  class="h-7 flex-1 font-mono text-[11px]"
+                  aria-label="Gradient start hex"
                 />
               </div>
-            {:else if selected.style.fillType === 'gradient' && selected.style.gradient}
-              <div class="space-y-2 bg-secondary/30 p-2.5 rounded-lg border border-border">
-                <div class="flex items-center justify-between text-xs">
-                  <span class="text-[11px] text-muted-foreground">Start:</span>
+
+              <div class="flex items-center gap-2">
+                <input
+                  type="color"
+                  value={selected.style.gradient.endColor.substring(0, 7)}
+                  oninput={(e) => {
+                    const hex = e.currentTarget.value;
+                    editor.updateNode(selected.id, (n) => {
+                      if (n.style.gradient) n.style.gradient.endColor = hex;
+                    });
+                  }}
+                  class="color-input size-7"
+                  aria-label="Gradient end color"
+                />
+                <Input
+                  type="text"
+                  value={selected.style.gradient.endColor}
+                  oninput={(e) => {
+                    const hex = e.currentTarget.value;
+                    editor.updateNode(selected.id, (n) => {
+                      if (n.style.gradient) n.style.gradient.endColor = hex;
+                    });
+                  }}
+                  class="h-7 flex-1 font-mono text-[11px]"
+                  aria-label="Gradient end hex"
+                />
+              </div>
+
+              <div class="space-y-1">
+                <div class="flex items-center justify-between text-[10px] text-muted-foreground">
+                  <span class="font-medium">Angle</span>
+                  <span class="font-mono tabular-nums">{selected.style.gradient.angle ?? 90}°</span>
+                </div>
+                <Slider
+                  type="single"
+                  value={selected.style.gradient.angle ?? 90}
+                  onValueChange={(value) => {
+                    editor.updateNode(selected.id, (n) => {
+                      if (n.style.gradient) n.style.gradient.angle = value;
+                    });
+                  }}
+                  max={360}
+                  step={1}
+                  aria-label="Gradient angle"
+                />
+              </div>
+            </div>
+          {/if}
+
+          <div class="space-y-1.5">
+            <span class="block text-[10px] font-medium text-muted-foreground">Corner radius</span>
+            <div class="grid grid-cols-4 gap-1">
+              {#each [0, 1, 2, 3] as idx}
+                <Input
+                  type="number"
+                  min="0"
+                  value={selected.style.radius[idx]}
+                  oninput={(e) => {
+                    const val = Math.max(0, parseInt(e.currentTarget.value) || 0);
+                    editor.updateNode(selected.id, (n) => (n.style.radius[idx] = val));
+                  }}
+                  class="h-7 px-1 text-center font-mono text-[11px]"
+                  aria-label={`Corner radius ${idx + 1}`}
+                />
+              {/each}
+            </div>
+          </div>
+
+          <div class="space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-medium text-muted-foreground">Drop shadow</span>
+              <Switch
+                checked={selected.style.shadow?.enabled ?? false}
+                onCheckedChange={(checked) => {
+                  editor.updateNode(selected.id, (n) => {
+                    if (!n.style.shadow) {
+                      n.style.shadow = {
+                        enabled: checked,
+                        color: '#000000aa',
+                        blur: 16,
+                        spread: 2,
+                        offsetX: 0,
+                        offsetY: 4,
+                      };
+                    } else {
+                      n.style.shadow.enabled = checked;
+                    }
+                  });
+                }}
+              />
+            </div>
+
+            {#if selected.style.shadow?.enabled}
+              <div class="space-y-2 rounded-md border border-border bg-card p-2.5">
+                <div class="flex items-center gap-2">
                   <input
                     type="color"
-                    value={selected.style.gradient.startColor.substring(0, 7)}
+                    value={selected.style.shadow.color.substring(0, 7)}
                     oninput={(e) => {
-                      const hex = (e.target as HTMLInputElement).value;
+                      const hex = e.currentTarget.value;
                       editor.updateNode(selected.id, (n) => {
-                        if (n.style.gradient) n.style.gradient.startColor = hex;
+                        if (n.style.shadow) n.style.shadow.color = hex;
                       });
                     }}
-                    class="w-6 h-6 rounded border border-border cursor-pointer bg-transparent p-0"
+                    class="color-input size-7"
+                    aria-label="Shadow color"
                   />
-                  <input
+                  <Input
                     type="text"
-                    value={selected.style.gradient.startColor}
+                    value={selected.style.shadow.color}
                     oninput={(e) => {
-                      const hex = (e.target as HTMLInputElement).value;
+                      const hex = e.currentTarget.value;
                       editor.updateNode(selected.id, (n) => {
-                        if (n.style.gradient) n.style.gradient.startColor = hex;
+                        if (n.style.shadow) n.style.shadow.color = hex;
                       });
                     }}
-                    class="w-24 bg-secondary/60 rounded px-1.5 py-0.5 text-[11px] font-mono border border-border outline-none text-foreground"
+                    class="h-7 flex-1 font-mono text-[11px]"
+                    aria-label="Shadow hex"
                   />
                 </div>
 
-                <div class="flex items-center justify-between text-xs">
-                  <span class="text-[11px] text-muted-foreground">End:</span>
-                  <input
-                    type="color"
-                    value={selected.style.gradient.endColor.substring(0, 7)}
-                    oninput={(e) => {
-                      const hex = (e.target as HTMLInputElement).value;
-                      editor.updateNode(selected.id, (n) => {
-                        if (n.style.gradient) n.style.gradient.endColor = hex;
-                      });
-                    }}
-                    class="w-6 h-6 rounded border border-border cursor-pointer bg-transparent p-0"
-                  />
-                  <input
-                    type="text"
-                    value={selected.style.gradient.endColor}
-                    oninput={(e) => {
-                      const hex = (e.target as HTMLInputElement).value;
-                      editor.updateNode(selected.id, (n) => {
-                        if (n.style.gradient) n.style.gradient.endColor = hex;
-                      });
-                    }}
-                    class="w-24 bg-secondary/60 rounded px-1.5 py-0.5 text-[11px] font-mono border border-border outline-none text-foreground"
-                  />
-                </div>
-
-                <div class="space-y-1">
-                  <div class="flex justify-between text-[11px] text-muted-foreground">
-                    <span>Angle:</span>
-                    <span class="font-mono">{selected.style.gradient.angle ?? 90}°</span>
-                  </div>
-                  <input
-                    type="range"
-                    min="0"
-                    max="360"
-                    value={selected.style.gradient.angle ?? 90}
-                    oninput={(e) => {
-                      const a = parseInt((e.target as HTMLInputElement).value);
-                      editor.updateNode(selected.id, (n) => {
-                        if (n.style.gradient) n.style.gradient.angle = a;
-                      });
-                    }}
-                    class="w-full accent-primary cursor-pointer"
-                  />
+                <div class="grid grid-cols-2 gap-2">
+                  <label class="space-y-1">
+                    <span class="block text-[10px] text-muted-foreground">Blur</span>
+                    <Input
+                      type="number"
+                      min="0"
+                      value={selected.style.shadow.blur}
+                      oninput={(e) => {
+                        const v = parseInt(e.currentTarget.value) || 0;
+                        editor.updateNode(selected.id, (n) => {
+                          if (n.style.shadow) n.style.shadow.blur = v;
+                        });
+                      }}
+                      class="h-7 font-mono text-[11px]"
+                    />
+                  </label>
+                  <label class="space-y-1">
+                    <span class="block text-[10px] text-muted-foreground">Spread</span>
+                    <Input
+                      type="number"
+                      min="0"
+                      value={selected.style.shadow.spread}
+                      oninput={(e) => {
+                        const v = parseInt(e.currentTarget.value) || 0;
+                        editor.updateNode(selected.id, (n) => {
+                          if (n.style.shadow) n.style.shadow.spread = v;
+                        });
+                      }}
+                      class="h-7 font-mono text-[11px]"
+                    />
+                  </label>
                 </div>
               </div>
             {/if}
+          </div>
+        </section>
 
-            <!-- Corner Radii (4 corners) -->
+        <!-- Typography -->
+        {#if selected.type === 'text' && selected.textProps}
+          <section class="space-y-3 px-4 py-4">
+            <div class="flex items-center gap-2">
+              <Type class="size-3.5 text-muted-foreground" />
+              <h2 class="text-xs font-medium text-foreground">Typography</h2>
+            </div>
+
+            <label class="block space-y-1">
+              <span class="block text-[10px] font-medium text-muted-foreground">Content</span>
+              <textarea
+                rows="2"
+                value={selected.textProps.content}
+                oninput={(e) => {
+                  const text = e.currentTarget.value;
+                  editor.updateNode(selected.id, (n) => {
+                    if (n.textProps) n.textProps.content = text;
+                  });
+                }}
+                class="w-full resize-none rounded-md border border-input bg-transparent p-2 font-mono text-xs text-foreground outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30"
+              ></textarea>
+            </label>
+
             <div class="space-y-1.5">
-              <div class="text-[10px] text-muted-foreground">Corner Radius (TL, TR, BR, BL):</div>
-              <div class="grid grid-cols-4 gap-1">
-                {#each [0, 1, 2, 3] as idx}
-                  <div class="flex items-center bg-secondary/40 rounded px-1.5 py-1 border border-border">
-                    <input
-                      type="number"
-                      min="0"
-                      value={selected.style.radius[idx]}
-                      oninput={(e) => {
-                        const val = Math.max(0, parseInt((e.target as HTMLInputElement).value) || 0);
-                        editor.updateNode(selected.id, (n) => (n.style.radius[idx] = val));
-                      }}
-                      class="w-full bg-transparent text-center font-mono text-[11px] outline-none text-foreground"
-                    />
-                  </div>
+              <span class="block text-[10px] font-medium text-muted-foreground">§ color palette</span>
+              <div class="grid grid-cols-8 gap-1 rounded-md border border-border bg-card p-1.5">
+                {#each MC_COLOR_CODES as color}
+                  <button
+                    onclick={() => insertMcCode(color.code)}
+                    title={`${color.name} (${color.code})`}
+                    style="background-color: {color.hex}"
+                    class="h-5 rounded-sm border border-black/10 transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  ></button>
                 {/each}
               </div>
             </div>
 
-            <!-- Shadow / NanoVG Glow -->
-            <div class="space-y-2 pt-1">
-              <div class="flex items-center justify-between">
-                <span class="text-[10px] text-muted-foreground">Drop Shadow / Glow:</span>
-                <input
-                  type="checkbox"
-                  checked={selected.style.shadow?.enabled ?? false}
-                  onchange={(e) => {
-                    const checked = (e.target as HTMLInputElement).checked;
-                    editor.updateNode(selected.id, (n) => {
-                      if (!n.style.shadow) {
-                        n.style.shadow = {
-                          enabled: checked,
-                          color: '#000000aa',
-                          blur: 16,
-                          spread: 2,
-                          offsetX: 0,
-                          offsetY: 4,
-                        };
-                      } else {
-                        n.style.shadow.enabled = checked;
-                      }
-                    });
-                  }}
-                  class="accent-primary cursor-pointer"
-                />
-              </div>
-
-              {#if selected.style.shadow?.enabled}
-                <div class="space-y-2 bg-secondary/30 p-2 rounded-lg border border-border text-xs">
-                  <div class="flex items-center gap-2">
-                    <input
-                      type="color"
-                      value={selected.style.shadow.color.substring(0, 7)}
-                      oninput={(e) => {
-                        const hex = (e.target as HTMLInputElement).value;
-                        editor.updateNode(selected.id, (n) => {
-                          if (n.style.shadow) n.style.shadow.color = hex;
-                        });
-                      }}
-                      class="w-5 h-5 rounded border border-border cursor-pointer bg-transparent p-0"
-                    />
-                    <input
-                      type="text"
-                      value={selected.style.shadow.color}
-                      oninput={(e) => {
-                        const hex = (e.target as HTMLInputElement).value;
-                        editor.updateNode(selected.id, (n) => {
-                          if (n.style.shadow) n.style.shadow.color = hex;
-                        });
-                      }}
-                      class="flex-1 bg-secondary/50 rounded px-1.5 py-0.5 text-[11px] font-mono border border-border outline-none text-foreground"
-                    />
-                  </div>
-
-                  <div class="grid grid-cols-2 gap-2">
-                    <div>
-                      <span class="text-[10px] text-muted-foreground">Blur:</span>
-                      <input
-                        type="number"
-                        min="0"
-                        value={selected.style.shadow.blur}
-                        oninput={(e) => {
-                          const v = parseInt((e.target as HTMLInputElement).value) || 0;
-                          editor.updateNode(selected.id, (n) => {
-                            if (n.style.shadow) n.style.shadow.blur = v;
-                          });
-                        }}
-                        class="w-full bg-secondary/50 rounded px-1.5 py-0.5 text-xs font-mono border border-border outline-none text-foreground"
-                      />
-                    </div>
-                    <div>
-                      <span class="text-[10px] text-muted-foreground">Spread:</span>
-                      <input
-                        type="number"
-                        min="0"
-                        value={selected.style.shadow.spread}
-                        oninput={(e) => {
-                          const v = parseInt((e.target as HTMLInputElement).value) || 0;
-                          editor.updateNode(selected.id, (n) => {
-                            if (n.style.shadow) n.style.shadow.spread = v;
-                          });
-                        }}
-                        class="w-full bg-secondary/50 rounded px-1.5 py-0.5 text-xs font-mono border border-border outline-none text-foreground"
-                      />
-                    </div>
-                  </div>
-                </div>
-              {/if}
-            </div>
-          </div>
-
-          <!-- 3. TYPOGRAPHY SECTION (If Text Node) -->
-          {#if selected.type === 'text' && selected.textProps}
-            <div class="space-y-3">
-              <div class="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-                <Type class="w-3.5 h-3.5" />
-                Minecraft Typography
-              </div>
-
-              <!-- Text Content Input -->
-              <div class="space-y-1">
-                <span class="text-[10px] text-muted-foreground">Text Content:</span>
-                <textarea
-                  rows="2"
-                  value={selected.textProps.content}
-                  oninput={(e) => {
-                    const text = (e.target as HTMLTextAreaElement).value;
-                    editor.updateNode(selected.id, (n) => {
-                      if (n.textProps) n.textProps.content = text;
-                    });
-                  }}
-                  class="w-full bg-secondary/40 rounded-md p-2 text-xs border border-border font-mono outline-none text-foreground resize-none"
-                ></textarea>
-              </div>
-
-              <!-- MC § Color Codes Quick Insert Buttons -->
-              <div class="space-y-1">
-                <span class="text-[10px] text-muted-foreground">Minecraft § Color Palette:</span>
-                <div class="grid grid-cols-8 gap-1 p-1.5 bg-secondary/30 rounded-lg border border-border">
-                  {#each MC_COLOR_CODES as c}
-                    <button
-                      onclick={() => insertMcCode(c.code)}
-                      title={`${c.name} (${c.code})`}
-                      style="background-color: {c.hex}"
-                      class="h-5 rounded border border-white/20 hover:scale-110 transition-transform cursor-pointer shadow-xs"
-                    ></button>
-                  {/each}
-                </div>
-              </div>
-
-              <!-- Font Family & Size -->
-              <div class="grid grid-cols-2 gap-2 text-xs">
-                <div>
-                  <span class="text-[10px] text-muted-foreground">Font:</span>
+            <div class="grid grid-cols-2 gap-2">
+              <label class="space-y-1">
+                <span class="block text-[10px] font-medium text-muted-foreground">Font</span>
+                <div class="relative">
                   <select
                     value={selected.textProps.fontFamily}
                     onchange={(e) => {
-                      const f = (e.target as HTMLSelectElement).value as any;
+                      const font = e.currentTarget.value as any;
                       editor.updateNode(selected.id, (n) => {
-                        if (n.textProps) n.textProps.fontFamily = f;
+                        if (n.textProps) n.textProps.fontFamily = font;
                       });
                     }}
-                    class="w-full bg-secondary/40 border border-border rounded-md px-2 py-1 text-xs text-foreground outline-none mt-0.5"
+                    class="select-field"
                   >
                     <option value="Inter">Inter</option>
                     <option value="Minecraftia">Minecraftia</option>
                     <option value="JetBrains Mono">JetBrains Mono</option>
                   </select>
+                  <ChevronDown class="pointer-events-none absolute right-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
                 </div>
+              </label>
 
-                <div>
-                  <span class="text-[10px] text-muted-foreground">Size (px):</span>
-                  <input
-                    type="number"
-                    min="6"
-                    max="72"
-                    value={selected.textProps.fontSize}
-                    oninput={(e) => {
-                      const s = parseInt((e.target as HTMLInputElement).value) || 12;
-                      editor.updateNode(selected.id, (n) => {
-                        if (n.textProps) n.textProps.fontSize = s;
-                      });
-                    }}
-                    class="w-full bg-secondary/40 border border-border rounded-md px-2 py-1 text-xs text-foreground font-mono outline-none mt-0.5"
-                  />
-                </div>
-              </div>
-
-              <!-- Shadow toggle -->
-              <div class="flex items-center justify-between text-xs pt-1">
-                <span class="text-muted-foreground">Text Drop Shadow:</span>
-                <input
-                  type="checkbox"
-                  checked={selected.textProps.hasShadow ?? false}
-                  onchange={(e) => {
-                    const c = (e.target as HTMLInputElement).checked;
+              <label class="space-y-1">
+                <span class="block text-[10px] font-medium text-muted-foreground">Size</span>
+                <Input
+                  type="number"
+                  min="6"
+                  max="72"
+                  value={selected.textProps.fontSize}
+                  oninput={(e) => {
+                    const size = parseInt(e.currentTarget.value) || 12;
                     editor.updateNode(selected.id, (n) => {
-                      if (n.textProps) n.textProps.hasShadow = c;
+                      if (n.textProps) n.textProps.fontSize = size;
                     });
                   }}
-                  class="accent-primary cursor-pointer"
+                  class="h-8 font-mono text-xs tabular-nums"
                 />
-              </div>
+              </label>
             </div>
-          {/if}
-        </div>
+
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-medium text-muted-foreground">Text shadow</span>
+              <Switch
+                checked={selected.textProps.hasShadow ?? false}
+                onCheckedChange={(checked) => {
+                  editor.updateNode(selected.id, (n) => {
+                    if (n.textProps) n.textProps.hasShadow = checked;
+                  });
+                }}
+              />
+            </div>
+          </section>
+        {/if}
       {/if}
+    </TabsContent>
 
-    <!-- TAB 2: LIVE CODE -->
-    {:else if activeTab === 'code'}
-      <div class="h-full flex flex-col space-y-2">
-        <div class="flex items-center justify-between">
-          <div class="flex bg-secondary/40 p-0.5 rounded-md border border-border text-xs">
+    <!-- Live code -->
+    <TabsContent value="code" class="m-0 flex min-h-0 flex-1 flex-col gap-3 p-3">
+      <div class="flex items-center justify-between gap-2">
+        <div class="grid grid-cols-3 gap-0.5 rounded-md bg-muted p-0.5">
+          {#each [
+            { id: 'kotlin', label: 'Kotlin' },
+            { id: 'vanilla', label: 'Java' },
+            { id: 'json', label: 'JSON' },
+          ] as target}
             <button
-              onclick={() => (codeTarget = 'kotlin')}
-              class="px-2 py-1 rounded text-[11px] font-semibold transition-all {codeTarget === 'kotlin' ? 'bg-primary text-primary-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'}"
+              onclick={() => (codeTarget = target.id as 'kotlin' | 'vanilla' | 'json')}
+              class="h-6 rounded-[5px] px-2 text-[11px] font-medium transition-colors {codeTarget === target.id
+                ? 'bg-background text-foreground shadow-xs dark:bg-input/70'
+                : 'text-muted-foreground hover:text-foreground'}"
             >
-              Kotlin (NanoVG)
+              {target.label}
             </button>
-            <button
-              onclick={() => (codeTarget = 'vanilla')}
-              class="px-2 py-1 rounded text-[11px] font-semibold transition-all {codeTarget === 'vanilla' ? 'bg-primary text-primary-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'}"
-            >
-              Vanilla GL
-            </button>
-            <button
-              onclick={() => (codeTarget = 'json')}
-              class="px-2 py-1 rounded text-[11px] font-semibold transition-all {codeTarget === 'json' ? 'bg-primary text-primary-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'}"
-            >
-              JSON
-            </button>
-          </div>
-
-          <Button
-            variant="outline"
-            size="xs"
-            onclick={copyCode}
-            class="text-xs gap-1 border-primary/40 text-primary hover:bg-primary/10"
-          >
-            {#if copyFeedback}
-              <Check class="w-3.5 h-3.5 text-green-400" />
-              Copied!
-            {:else}
-              <Copy class="w-3.5 h-3.5" />
-              Copy
-            {/if}
-          </Button>
+          {/each}
         </div>
 
-        <!-- Code Block -->
-        <div class="flex-1 bg-[#090a0f] rounded-lg border border-border p-3 overflow-auto font-mono text-[11px] leading-relaxed text-indigo-200 selection:bg-purple-500/30">
-          <pre class="whitespace-pre">{generatedCode}</pre>
-        </div>
+        <Button variant="outline" size="sm" onclick={copyCode} class="h-7 gap-1.5 px-2 text-xs">
+          {#if copyFeedback}
+            <Check class="size-3.5" />
+            Copied
+          {:else}
+            <Copy class="size-3.5" />
+            Copy
+          {/if}
+        </Button>
       </div>
-    {/if}
-  </div>
+
+      <div class="code-surface min-h-0 flex-1 overflow-auto rounded-md border border-border p-3">
+        <pre class="whitespace-pre">{generatedCode}</pre>
+      </div>
+    </TabsContent>
+  </Tabs>
 </aside>
