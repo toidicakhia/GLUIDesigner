@@ -101,21 +101,21 @@
 	}
 </script>
 
-<aside class="z-10 flex w-60 shrink-0 select-none flex-col border-r border-border bg-muted/30">
+<aside class="z-10 flex w-64 shrink-0 select-none flex-col border-r border-border bg-muted/30">
 	<Tabs bind:value={activeTab} class="flex h-full min-h-0 flex-col gap-0">
 		<div class="border-b border-border p-2">
 			<TabsList class="w-full">
-				<TabsTrigger value="elements" class="gap-1.5 px-1.5 text-xs">
-					<PlusCircle class="size-3.5" />
-					Elements
+				<TabsTrigger value="elements" class="min-w-0 gap-1 px-1 text-[11px]">
+					<PlusCircle class="size-3 shrink-0" />
+					<span class="truncate">Elements</span>
 				</TabsTrigger>
-				<TabsTrigger value="layers" class="gap-1.5 px-1.5 text-xs">
-					<Layers class="size-3.5" />
-					Layers
+				<TabsTrigger value="layers" class="min-w-0 gap-1 px-1 text-[11px]">
+					<Layers class="size-3 shrink-0" />
+					<span class="truncate">Layers</span>
 				</TabsTrigger>
-				<TabsTrigger value="presets" class="gap-1.5 px-1.5 text-xs">
-					<LayoutTemplate class="size-3.5" />
-					Presets
+				<TabsTrigger value="presets" class="min-w-0 gap-1 px-1 text-[11px]">
+					<LayoutTemplate class="size-3 shrink-0" />
+					<span class="truncate">Presets</span>
 				</TabsTrigger>
 			</TabsList>
 		</div>
