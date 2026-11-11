@@ -8,12 +8,14 @@ function hexToKotlinColor(hex: string): string {
     const r = parseInt(clean.substring(0, 2), 16);
     const g = parseInt(clean.substring(2, 4), 16);
     const b = parseInt(clean.substring(4, 6), 16);
+    if ([r, g, b].some(Number.isNaN)) return 'Color(255, 255, 255)';
     return `Color(${r}, ${g}, ${b})`;
   } else if (clean.length === 8) {
     const r = parseInt(clean.substring(0, 2), 16);
     const g = parseInt(clean.substring(2, 4), 16);
     const b = parseInt(clean.substring(4, 6), 16);
     const a = parseInt(clean.substring(6, 8), 16);
+    if ([r, g, b, a].some(Number.isNaN)) return 'Color(255, 255, 255)';
     return `Color(${r}, ${g}, ${b}, ${a})`;
   }
   return `Color(255, 255, 255)`;

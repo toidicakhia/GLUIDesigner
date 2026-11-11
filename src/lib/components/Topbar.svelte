@@ -80,20 +80,20 @@
 
 <header class="z-20 flex h-12 shrink-0 select-none items-center border-b border-border bg-background px-3">
   <!-- Brand -->
-  <div class="flex items-center gap-2">
+  <div class="flex shrink-0 items-center gap-2">
     <div class="flex size-7 items-center justify-center rounded-md border border-border bg-card">
       <PanelsTopLeft class="size-3.5 text-foreground" />
     </div>
-    <span class="text-[13px] font-semibold tracking-tight">GL UI</span>
+    <span class="whitespace-nowrap text-[13px] font-semibold tracking-tight">GL UI</span>
     <Badge variant="outline" class="h-5 px-1.5 text-[10px] font-medium text-muted-foreground">
       1.8.9
     </Badge>
   </div>
 
   <!-- Workspace controls -->
-  <div class="mx-auto flex items-center gap-1.5 px-4">
+  <div class="mx-auto flex items-center gap-1.5 px-2 xl:px-4">
     <!-- Template quick select -->
-    <div class="relative hidden items-center lg:flex">
+    <div class="relative hidden items-center xl:flex">
       <LayoutTemplate class="pointer-events-none absolute left-2.5 size-3.5 text-muted-foreground" />
       <select
         bind:value={presetId}
@@ -111,10 +111,10 @@
       <ChevronDown class="pointer-events-none absolute right-2 size-3.5 text-muted-foreground" />
     </div>
 
-    <Separator orientation="vertical" class="mx-1 hidden h-5 lg:block" />
+    <Separator orientation="vertical" class="mx-1 hidden h-5 xl:block" />
 
     <!-- Screen resolution -->
-    <div class="relative hidden items-center md:flex">
+    <div class="relative hidden items-center lg:flex">
       <Monitor class="pointer-events-none absolute left-2.5 size-3.5 text-muted-foreground" />
       <select
         value={editor.resolution.name}
@@ -136,7 +136,7 @@
       class="flex h-8 items-center gap-0.5 rounded-md border border-input p-0.5 dark:bg-input/30"
       title="Minecraft GUI scale"
     >
-      <span class="px-1.5 text-[10px] font-medium text-muted-foreground">Scale</span>
+      <span class="hidden px-1.5 text-[10px] font-medium text-muted-foreground lg:inline">Scale</span>
       {#each [1, 2, 3, 4] as scale}
         <button
           onclick={() => setGuiScale(scale as GuiScale)}
@@ -198,7 +198,7 @@
   </div>
 
   <!-- Actions -->
-  <div class="flex items-center gap-1.5">
+  <div class="flex shrink-0 items-center gap-1.5">
     <Button
       variant="ghost"
       size="icon-sm"
@@ -223,10 +223,10 @@
     >
       {#if saveFeedback}
         <Check class="size-3.5" />
-        <span class="hidden sm:inline">Saved</span>
+        <span class="hidden lg:inline">Saved</span>
       {:else}
         <Save class="size-3.5" />
-        <span class="hidden sm:inline">Save</span>
+        <span class="hidden lg:inline">Save</span>
       {/if}
     </Button>
 
@@ -239,7 +239,7 @@
       title="Clear canvas"
     >
       <Eraser class="size-3.5" />
-      <span class="hidden sm:inline">Clear</span>
+      <span class="hidden lg:inline">Clear</span>
     </Button>
 
     <Button size="sm" onclick={onExportClick} class="h-8 gap-1.5 px-3 text-xs">

@@ -536,7 +536,7 @@ export class CanvasRenderer {
 
     // 2. Check nodes in reverse order (topmost first)
     const checkNode = (node: UINode): UINode | null => {
-      if (!node.visible) return null;
+      if (!node.visible || node.locked) return null;
       for (let i = node.children.length - 1; i >= 0; i--) {
         const found = checkNode(node.children[i]);
         if (found) return found;

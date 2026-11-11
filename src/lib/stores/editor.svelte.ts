@@ -45,6 +45,9 @@ class EditorState {
   // Session persistence
   lastSavedAt = $state<number | null>(null);
 
+  // Bumped on every document mutation so autosave also reacts to nested edits.
+  revision = $state(0);
+
   private lastHistoryAt = 0;
   private lastHistoryKey = '';
 
@@ -167,6 +170,26 @@ class EditorState {
     return this.findNode(this.selectedId);
   }
 
+  private offsetSubtree(node: UINode, dx: number, dy: number) {
+    node.transform.x += dx;
+    node.transform.y += dy;
+    for (const child of node.children) this.offsetSubtree(child, dx, dy);
+  }
+
+  // Move a node by keeping its children at the same relative offset.
+  moveNode(id: string, x: number, y: number) {
+    const node = this.findNode(id);
+    if (!node) return;
+
+    const dx = x - node.transform.x;
+    const dy = y - node.transform.y;
+    if (dx === 0 && dy === 0) return;
+
+    this.recordHistory(false, id);
+    this.offsetSubtree(node, dx, dy);
+    this.revision++;
+  }
+
   // Snapshot for Undo. Continuous edits are coalesced into one step.
   private recordHistory(force = false, key = '') {
     const now = Date.now();
@@ -189,6 +212,7 @@ class EditorState {
     }
     this.lastHistoryAt = 0;
     this.lastHistoryKey = '';
+    this.revision++;
   }
 
   redo() {
@@ -201,6 +225,7 @@ class EditorState {
     }
     this.lastHistoryAt = 0;
     this.lastHistoryKey = '';
+    this.revision++;
   }
 
   selectNode(id: string | null) {
@@ -213,10 +238,12 @@ class EditorState {
 
     this.recordHistory(false, id);
     updater(target);
+    this.revision++;
   }
 
   addNode(type: UINode['type'], parentId?: string) {
-    this.recordHistory(true);    const id = `node-${Date.now().toString(36)}-${Math.random().toString(36).substring(2, 6)}`;
+    this.recordHistory(true);
+    const id = `node-${Date.now().toString(36)}-${Math.random().toString(36).substring(2, 6)}`;
     let newNode: UINode;
 
     const baseStyle = {
@@ -478,21 +505,23 @@ class EditorState {
         const maxX = Math.max(parent.transform.x + 12, parent.transform.x + parent.transform.width - newNode.transform.width - 12);
         const maxY = Math.max(parent.transform.y + 12, parent.transform.y + parent.transform.height - newNode.transform.height - 12);
 
-        newNode.transform.x = Math.min(parent.transform.x + 20 + offset, maxX);
-        newNode.transform.y = Math.min(parent.transform.y + 20 + offset, maxY);
+        const targetX = Math.min(parent.transform.x + 20 + offset, maxX);
+        const targetY = Math.min(parent.transform.y + 20 + offset, maxY);
+        this.offsetSubtree(newNode, targetX - newNode.transform.x, targetY - newNode.transform.y);
 
         parent.children.push(newNode);
         this.selectedId = id;
+        this.revision++;
         return;
       }
     }
 
     const cascade = (this.nodes.length % 8) * 12;
-    newNode.transform.x += cascade;
-    newNode.transform.y += cascade;
+    this.offsetSubtree(newNode, cascade, cascade);
 
     this.nodes.push(newNode);
     this.selectedId = id;
+    this.revision++;
   }
 
   removeNode(id: string) {
@@ -515,6 +544,7 @@ class EditorState {
     if (this.selectedId && !this.findNode(this.selectedId)) {
       this.selectedId = this.nodes[0]?.id ?? null;
     }
+    this.revision++;
   }
 
   duplicateNode(id: string) {
@@ -539,6 +569,7 @@ class EditorState {
       this.nodes.push(copy);
     }
     this.selectedId = copy.id;
+    this.revision++;
   }
 
   loadTemplate(templateId: string) {
@@ -547,12 +578,14 @@ class EditorState {
     this.recordHistory(true);
     this.nodes = JSON.parse(JSON.stringify(template.nodes));
     this.selectedId = this.nodes[0]?.id || null;
+    this.revision++;
   }
 
   resetCanvas() {
     this.recordHistory(true);
     this.nodes = [];
     this.selectedId = null;
+    this.revision++;
   }
 }
 

@@ -153,10 +153,7 @@
     if (isDraggingNode && !selected.locked) {
       const newX = snap(startNodeX + dx);
       const newY = snap(startNodeY + dy);
-      editor.updateNode(selected.id, (n) => {
-        n.transform.x = newX;
-        n.transform.y = newY;
-      });
+      editor.moveNode(selected.id, newX, newY);
     } else if (activeHandle && !selected.locked) {
       editor.updateNode(selected.id, (n) => {
         let x = startNodeX;
@@ -208,8 +205,15 @@
   }
 
   function handleKeyDown(e: KeyboardEvent) {
+    if (document.querySelector('[role="dialog"]')) return;
+
     const target = e.target as HTMLElement | null;
-    if (target?.closest('input, textarea, select, button, a, [contenteditable="true"], [role="button"]')) {
+    if (target?.closest('input, textarea, select, [contenteditable="true"], [role="slider"], [role="tab"], [role="checkbox"], [role="radio"]')) {
+      return;
+    }
+    // Keep destructive shortcuts away from focused toolbar controls, but still
+    // allow nudging/duplication after selecting a row in the layers panel.
+    if ((e.key === 'Delete' || e.key === 'Backspace') && target?.closest('button, a')) {
       return;
     }
 
@@ -230,12 +234,9 @@
       if (editor.selectedNode && !editor.selectedNode.locked) {
         e.preventDefault();
         const step = e.shiftKey ? 5 : 1;
-        editor.updateNode(editor.selectedNode.id, (n) => {
-          if (e.key === 'ArrowUp') n.transform.y -= step;
-          if (e.key === 'ArrowDown') n.transform.y += step;
-          if (e.key === 'ArrowLeft') n.transform.x -= step;
-          if (e.key === 'ArrowRight') n.transform.x += step;
-        });
+        const x = editor.selectedNode.transform.x + (e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0);
+        const y = editor.selectedNode.transform.y + (e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0);
+        editor.moveNode(editor.selectedNode.id, x, y);
       }
     }
   }
@@ -251,10 +252,12 @@
     const resizeObserver = new ResizeObserver(() => resizeCanvas());
     resizeObserver.observe(containerEl);
     window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('mouseup', handleMouseUp);
 
     return () => {
       resizeObserver.disconnect();
       window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('mouseup', handleMouseUp);
     };
   });
 </script>

@@ -29,6 +29,7 @@
   // Debounced session autosave. The snapshot getter subscribes to editor state.
   $effect(() => {
     if (!sessionReady) return;
+    void editor.revision;
     void editor.sessionSnapshot;
 
     if (saveTimer) clearTimeout(saveTimer);

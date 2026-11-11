@@ -64,12 +64,17 @@
     const value = parseFloat(raw);
     if (Number.isNaN(value)) return;
 
+    if (key === 'x' || key === 'y') {
+      editor.moveNode(
+        selected.id,
+        key === 'x' ? value : selected.transform.x,
+        key === 'y' ? value : selected.transform.y,
+      );
+      return;
+    }
+
     editor.updateNode(selected.id, (n) => {
-      if (key === 'width' || key === 'height') {
-        n.transform[key] = Math.max(5, value);
-      } else {
-        n.transform[key] = value;
-      }
+      n.transform[key] = Math.max(5, value);
     });
   }
 
@@ -86,6 +91,11 @@
         };
       }
     });
+  }
+
+  // The native color picker only understands #RRGGBB. Keep the existing alpha.
+  function preserveAlpha(hex: string, previous: string): string {
+    return previous.length === 9 ? `${hex.slice(0, 7)}${previous.slice(7)}` : hex;
   }
 </script>
 
@@ -255,7 +265,7 @@
                 value={selected.style.fillColor.substring(0, 7)}
                 oninput={(e) => {
                   const hex = e.currentTarget.value;
-                  editor.updateNode(selected.id, (n) => (n.style.fillColor = hex));
+                  editor.updateNode(selected.id, (n) => (n.style.fillColor = preserveAlpha(hex, n.style.fillColor)));
                 }}
                 class="color-input"
                 aria-label="Fill color"
@@ -281,7 +291,7 @@
                   oninput={(e) => {
                     const hex = e.currentTarget.value;
                     editor.updateNode(selected.id, (n) => {
-                      if (n.style.gradient) n.style.gradient.startColor = hex;
+                      if (n.style.gradient) n.style.gradient.startColor = preserveAlpha(hex, n.style.gradient.startColor);
                     });
                   }}
                   class="color-input size-7"
@@ -308,7 +318,7 @@
                   oninput={(e) => {
                     const hex = e.currentTarget.value;
                     editor.updateNode(selected.id, (n) => {
-                      if (n.style.gradient) n.style.gradient.endColor = hex;
+                      if (n.style.gradient) n.style.gradient.endColor = preserveAlpha(hex, n.style.gradient.endColor);
                     });
                   }}
                   class="color-input size-7"
@@ -373,6 +383,7 @@
               <span class="text-[11px] font-medium text-muted-foreground">Drop shadow</span>
               <Switch
                 checked={selected.style.shadow?.enabled ?? false}
+                aria-label="Drop shadow"
                 onCheckedChange={(checked) => {
                   editor.updateNode(selected.id, (n) => {
                     if (!n.style.shadow) {
@@ -401,7 +412,7 @@
                     oninput={(e) => {
                       const hex = e.currentTarget.value;
                       editor.updateNode(selected.id, (n) => {
-                        if (n.style.shadow) n.style.shadow.color = hex;
+                        if (n.style.shadow) n.style.shadow.color = preserveAlpha(hex, n.style.shadow.color);
                       });
                     }}
                     class="color-input size-7"
@@ -471,6 +482,7 @@
                 <span class="text-[11px] font-medium text-muted-foreground">Checked</span>
                 <Switch
                   checked={selected.switchProps.checked}
+                  aria-label="Switch checked"
                   onCheckedChange={(checked) => {
                     editor.updateNode(selected.id, (n) => {
                       if (n.switchProps) n.switchProps.checked = checked;
@@ -488,7 +500,7 @@
                     oninput={(e) => {
                       const hex = e.currentTarget.value;
                       editor.updateNode(selected.id, (n) => {
-                        if (n.switchProps) n.switchProps.accentColor = hex;
+                        if (n.switchProps) n.switchProps.accentColor = preserveAlpha(hex, n.switchProps.accentColor);
                       });
                     }}
                     class="color-input"
@@ -584,7 +596,7 @@
                     oninput={(e) => {
                       const hex = e.currentTarget.value;
                       editor.updateNode(selected.id, (n) => {
-                        if (n.sliderProps) n.sliderProps.accentColor = hex;
+                        if (n.sliderProps) n.sliderProps.accentColor = preserveAlpha(hex, n.sliderProps.accentColor);
                       });
                     }}
                     class="color-input"
@@ -634,7 +646,7 @@
                     oninput={(e) => {
                       const hex = e.currentTarget.value;
                       editor.updateNode(selected.id, (n) => {
-                        if (n.progressBarProps) n.progressBarProps.barColor = hex;
+                        if (n.progressBarProps) n.progressBarProps.barColor = preserveAlpha(hex, n.progressBarProps.barColor);
                       });
                     }}
                     class="color-input"
@@ -679,7 +691,7 @@
                     oninput={(e) => {
                       const hex = e.currentTarget.value;
                       editor.updateNode(selected.id, (n) => {
-                        if (n.badgeProps) n.badgeProps.textColor = hex;
+                        if (n.badgeProps) n.badgeProps.textColor = preserveAlpha(hex, n.badgeProps.textColor);
                       });
                     }}
                     class="color-input"
@@ -719,6 +731,7 @@
                 <span class="text-[11px] font-medium text-muted-foreground">Checked</span>
                 <Switch
                   checked={selected.checkboxProps.checked}
+                  aria-label="Checkbox checked"
                   onCheckedChange={(checked) => {
                     editor.updateNode(selected.id, (n) => {
                       if (n.checkboxProps) n.checkboxProps.checked = checked;
@@ -736,7 +749,7 @@
                     oninput={(e) => {
                       const hex = e.currentTarget.value;
                       editor.updateNode(selected.id, (n) => {
-                        if (n.checkboxProps) n.checkboxProps.accentColor = hex;
+                        if (n.checkboxProps) n.checkboxProps.accentColor = preserveAlpha(hex, n.checkboxProps.accentColor);
                       });
                     }}
                     class="color-input"
@@ -766,7 +779,7 @@
                     oninput={(e) => {
                       const hex = e.currentTarget.value;
                       editor.updateNode(selected.id, (n) => {
-                        if (n.checkboxProps) n.checkboxProps.textColor = hex;
+                        if (n.checkboxProps) n.checkboxProps.textColor = preserveAlpha(hex, n.checkboxProps.textColor);
                       });
                     }}
                     class="color-input"
@@ -826,7 +839,7 @@
                     oninput={(e) => {
                       const hex = e.currentTarget.value;
                       editor.updateNode(selected.id, (n) => {
-                        if (n.inputProps) n.inputProps.textColor = hex;
+                        if (n.inputProps) n.inputProps.textColor = preserveAlpha(hex, n.inputProps.textColor);
                       });
                     }}
                     class="color-input"
@@ -841,7 +854,7 @@
                     oninput={(e) => {
                       const hex = e.currentTarget.value;
                       editor.updateNode(selected.id, (n) => {
-                        if (n.inputProps) n.inputProps.placeholderColor = hex;
+                        if (n.inputProps) n.inputProps.placeholderColor = preserveAlpha(hex, n.inputProps.placeholderColor);
                       });
                     }}
                     class="color-input"
@@ -934,6 +947,7 @@
               <span class="text-[11px] font-medium text-muted-foreground">Text shadow</span>
               <Switch
                 checked={selected.textProps.hasShadow ?? false}
+                aria-label="Text shadow"
                 onCheckedChange={(checked) => {
                   editor.updateNode(selected.id, (n) => {
                     if (n.textProps) n.textProps.hasShadow = checked;

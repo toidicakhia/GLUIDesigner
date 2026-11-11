@@ -3,17 +3,16 @@ import type { UINode } from '../types/schema';
 function hexToMCColorInt(hex: string): string {
   if (!hex || hex === 'transparent') return '0x00000000';
   const clean = hex.replace('#', '');
+  if (!/^[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/.test(clean)) return '0xFFFFFFFF';
   if (clean.length === 6) {
     return `0xFF${clean.toUpperCase()}`;
-  } else if (clean.length === 8) {
-    // RRGGBBAA to AARRGGBB
-    const rr = clean.substring(0, 2);
-    const gg = clean.substring(2, 4);
-    const bb = clean.substring(4, 6);
-    const aa = clean.substring(6, 8);
-    return `0x${aa.toUpperCase()}${rr.toUpperCase()}${gg.toUpperCase()}${bb.toUpperCase()}`;
   }
-  return '0xFFFFFFFF';
+  // RRGGBBAA to AARRGGBB
+  const rr = clean.substring(0, 2);
+  const gg = clean.substring(2, 4);
+  const bb = clean.substring(4, 6);
+  const aa = clean.substring(6, 8);
+  return `0x${aa.toUpperCase()}${rr.toUpperCase()}${gg.toUpperCase()}${bb.toUpperCase()}`;
 }
 
 function contrastHex(hex: string): string {
