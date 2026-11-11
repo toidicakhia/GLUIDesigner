@@ -169,7 +169,8 @@ export class CanvasRenderer {
     }
 
     // 2. Draw Shape Background (Solid or Gradient)
-    if (style.fillType !== 'none') {
+    // Switch and checkbox paint their own track/box geometry.
+    if (node.type !== 'switch' && node.type !== 'checkbox' && style.fillType !== 'none') {
       this.drawRoundedPath(x, y, width, height, style.radius);
 
       if (style.fillType === 'gradient' && style.gradient) {
@@ -187,14 +188,17 @@ export class CanvasRenderer {
     }
 
     // 3. Draw Border
-    if (style.border?.enabled && style.border.width > 0) {
+    if (node.type !== 'checkbox' && style.border?.enabled && style.border.width > 0) {
       this.drawRoundedPath(x, y, width, height, style.radius);
       ctx.strokeStyle = style.border.color;
       ctx.lineWidth = style.border.width;
       ctx.stroke();
     }
 
-    // 4. Draw Text with Minecraft § code formatting
+    // 4. Component-specific drawing
+    this.renderComponent(node);
+
+    // 5. Draw Text with Minecraft § code formatting
     if (node.type === 'text' && textProps) {
       this.renderMinecraftText(node);
     }
@@ -221,6 +225,159 @@ export class CanvasRenderer {
     ctx.lineTo(x, y + tl);
     ctx.quadraticCurveTo(x, y, x + tl, y);
     ctx.closePath();
+  }
+
+  private contrastColor(hex: string): string {
+    const clean = hex.replace('#', '');
+    if (clean.length < 6) return '#ffffff';
+    const r = parseInt(clean.substring(0, 2), 16);
+    const g = parseInt(clean.substring(2, 4), 16);
+    const b = parseInt(clean.substring(4, 6), 16);
+    if ([r, g, b].some((value) => Number.isNaN(value))) return '#ffffff';
+    const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    return luminance > 150 ? '#18181b' : '#ffffff';
+  }
+
+  private renderComponent(node: UINode) {
+    const { ctx } = this;
+    const { x, y, width, height } = node.transform;
+
+    if (node.type === 'switch' && node.switchProps) {
+      const { checked, accentColor } = node.switchProps;
+      const trackW = Math.max(24, width);
+      const trackH = Math.max(12, height);
+      const radius = Math.min(trackW, trackH) / 2;
+
+      this.drawRoundedPath(x, y, trackW, trackH, [radius, radius, radius, radius]);
+      ctx.fillStyle = checked ? accentColor : node.style.fillColor;
+      ctx.fill();
+
+      const knobSize = Math.max(6, trackH - 6);
+      const knobX = checked ? x + trackW - knobSize - 3 : x + 3;
+      const knobY = y + (trackH - knobSize) / 2;
+      const knobRadius = knobSize / 2;
+
+      ctx.save();
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.35)';
+      ctx.shadowBlur = 3;
+      ctx.shadowOffsetY = 1;
+      this.drawRoundedPath(knobX, knobY, knobSize, knobSize, [knobRadius, knobRadius, knobRadius, knobRadius]);
+      ctx.fillStyle = checked ? this.contrastColor(accentColor) : '#fafafa';
+      ctx.fill();
+      ctx.restore();
+      return;
+    }
+
+    if (node.type === 'slider' && node.sliderProps) {
+      const { min, max, value, accentColor } = node.sliderProps;
+      const range = max - min || 1;
+      const progress = Math.min(1, Math.max(0, (value - min) / range));
+      const knobRadius = Math.max(5, height / 2 + 1);
+      const knobX = x + knobRadius + progress * Math.max(0, width - knobRadius * 2);
+      const knobY = y + height / 2;
+      const fillWidth = Math.min(width, Math.max(height, knobX - x));
+
+      this.drawRoundedPath(x, y, fillWidth, height, [
+        height / 2,
+        height / 2,
+        height / 2,
+        height / 2,
+      ]);
+      ctx.fillStyle = accentColor;
+      ctx.fill();
+
+      ctx.save();
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.3)';
+      ctx.shadowBlur = 3;
+      ctx.shadowOffsetY = 1;
+      ctx.beginPath();
+      ctx.arc(knobX, knobY, knobRadius, 0, Math.PI * 2);
+      ctx.fillStyle = accentColor;
+      ctx.fill();
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = this.contrastColor(accentColor);
+      ctx.stroke();
+      ctx.restore();
+      return;
+    }
+
+    if (node.type === 'progressBar' && node.progressBarProps) {
+      const { value, barColor } = node.progressBarProps;
+      const progress = Math.min(1, Math.max(0, value / 100));
+      const fillWidth = width * progress;
+      if (fillWidth <= 0) return;
+
+      const radius = Math.min(width / 2, height / 2, fillWidth / 2);
+      this.drawRoundedPath(x, y, fillWidth, height, [radius, radius, radius, radius]);
+      ctx.fillStyle = barColor;
+      ctx.fill();
+      return;
+    }
+
+    if (node.type === 'badge' && node.badgeProps) {
+      const { label, textColor } = node.badgeProps;
+      if (!label) return;
+
+      ctx.save();
+      ctx.font = '600 11px Inter, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = textColor;
+      ctx.fillText(label, x + width / 2, y + height / 2, Math.max(0, width - 12));
+      ctx.restore();
+      return;
+    }
+
+    if (node.type === 'checkbox' && node.checkboxProps) {
+      const { label, checked, accentColor, textColor } = node.checkboxProps;
+      const boxSize = Math.min(height, 16);
+      const boxY = y + (height - boxSize) / 2;
+      const boxRadius = Math.min(4, boxSize / 4);
+
+      this.drawRoundedPath(x, boxY, boxSize, boxSize, [boxRadius, boxRadius, boxRadius, boxRadius]);
+      ctx.fillStyle = checked ? accentColor : 'transparent';
+      ctx.fill();
+      ctx.strokeStyle = checked ? accentColor : (node.style.border?.color ?? '#52525b');
+      ctx.lineWidth = node.style.border?.width ?? 1.5;
+      ctx.stroke();
+
+      if (checked) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.strokeStyle = this.contrastColor(accentColor);
+        ctx.lineWidth = Math.max(1.5, boxSize * 0.12);
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.moveTo(x + boxSize * 0.25, boxY + boxSize * 0.52);
+        ctx.lineTo(x + boxSize * 0.44, boxY + boxSize * 0.72);
+        ctx.lineTo(x + boxSize * 0.78, boxY + boxSize * 0.3);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      ctx.save();
+      ctx.font = '400 12px Inter, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = textColor;
+      ctx.fillText(label, x + boxSize + 8, y + height / 2);
+      ctx.restore();
+      return;
+    }
+
+    if (node.type === 'input' && node.inputProps) {
+      const { value, placeholder, textColor, placeholderColor } = node.inputProps;
+      const text = value || placeholder;
+      if (!text) return;
+
+      ctx.save();
+      ctx.font = '400 12px Inter, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = value ? textColor : placeholderColor;
+      ctx.fillText(text, x + 10, y + height / 2, Math.max(0, width - 20));
+      ctx.restore();
+    }
   }
 
   private renderMinecraftText(node: UINode) {

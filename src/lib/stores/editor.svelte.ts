@@ -195,6 +195,154 @@ class EditorState {
         };
         break;
 
+      case 'switch':
+        newNode = {
+          id,
+          name: 'Switch',
+          type: 'switch',
+          visible: true,
+          locked: false,
+          transform: { x: 50, y: 50, width: 44, height: 24 },
+          anchors: { horizontal: 'left', vertical: 'top' },
+          style: {
+            fillType: 'solid',
+            fillColor: '#3f3f46',
+            radius: [12, 12, 12, 12],
+            opacity: 1,
+          },
+          switchProps: {
+            checked: true,
+            accentColor: '#fafafa',
+          },
+          children: [],
+        };
+        break;
+
+      case 'slider':
+        newNode = {
+          id,
+          name: 'Slider',
+          type: 'slider',
+          visible: true,
+          locked: false,
+          transform: { x: 50, y: 50, width: 160, height: 18 },
+          anchors: { horizontal: 'left', vertical: 'top' },
+          style: {
+            fillType: 'solid',
+            fillColor: '#27272a',
+            radius: [9, 9, 9, 9],
+            opacity: 1,
+          },
+          sliderProps: {
+            min: 0,
+            max: 100,
+            value: 65,
+            step: 1,
+            accentColor: '#fafafa',
+          },
+          children: [],
+        };
+        break;
+
+      case 'progressBar':
+        newNode = {
+          id,
+          name: 'Progress Bar',
+          type: 'progressBar',
+          visible: true,
+          locked: false,
+          transform: { x: 50, y: 50, width: 180, height: 8 },
+          anchors: { horizontal: 'left', vertical: 'top' },
+          style: {
+            fillType: 'solid',
+            fillColor: '#27272a',
+            radius: [4, 4, 4, 4],
+            opacity: 1,
+          },
+          progressBarProps: {
+            value: 64,
+            barColor: '#fafafa',
+            backgroundColor: '#27272a',
+          },
+          children: [],
+        };
+        break;
+
+      case 'badge':
+        newNode = {
+          id,
+          name: 'Badge',
+          type: 'badge',
+          visible: true,
+          locked: false,
+          transform: { x: 50, y: 50, width: 64, height: 22 },
+          anchors: { horizontal: 'left', vertical: 'top' },
+          style: {
+            fillType: 'solid',
+            fillColor: '#f4f4f5',
+            radius: [11, 11, 11, 11],
+            opacity: 1,
+          },
+          badgeProps: {
+            label: 'New',
+            textColor: '#18181b',
+          },
+          children: [],
+        };
+        break;
+
+      case 'checkbox':
+        newNode = {
+          id,
+          name: 'Checkbox',
+          type: 'checkbox',
+          visible: true,
+          locked: false,
+          transform: { x: 50, y: 50, width: 140, height: 20 },
+          anchors: { horizontal: 'left', vertical: 'top' },
+          style: {
+            fillType: 'none',
+            fillColor: 'transparent',
+            radius: [0, 0, 0, 0],
+            border: { enabled: true, width: 1.5, color: '#52525b' },
+            opacity: 1,
+          },
+          checkboxProps: {
+            label: 'Checkbox',
+            checked: true,
+            accentColor: '#fafafa',
+            textColor: '#f4f4f5',
+          },
+          children: [],
+        };
+        break;
+
+      case 'input':
+        newNode = {
+          id,
+          name: 'Input field',
+          type: 'input',
+          visible: true,
+          locked: false,
+          transform: { x: 50, y: 50, width: 200, height: 32 },
+          anchors: { horizontal: 'left', vertical: 'top' },
+          style: {
+            fillType: 'solid',
+            fillColor: '#18181b',
+            radius: [6, 6, 6, 6],
+            border: { enabled: true, width: 1, color: '#3f3f46' },
+            opacity: 1,
+          },
+          inputProps: {
+            value: '',
+            placeholder: 'Type something...',
+            textColor: '#f4f4f5',
+            placeholderColor: '#a1a1aa',
+          },
+          children: [],
+        };
+        break;
+
       default:
         newNode = {
           id,
@@ -212,6 +360,13 @@ class EditorState {
     if (parentId) {
       const parent = this.findNode(parentId);
       if (parent) {
+        const offset = parent.children.length * 14;
+        const maxX = Math.max(parent.transform.x + 12, parent.transform.x + parent.transform.width - newNode.transform.width - 12);
+        const maxY = Math.max(parent.transform.y + 12, parent.transform.y + parent.transform.height - newNode.transform.height - 12);
+
+        newNode.transform.x = Math.min(parent.transform.x + 20 + offset, maxX);
+        newNode.transform.y = Math.min(parent.transform.y + 20 + offset, maxY);
+
         parent.children.push(newNode);
         this.selectedId = id;
         return;

@@ -21,19 +21,62 @@
     LayoutTemplate,
     Box,
     Info,
+    ToggleRight,
+    SlidersHorizontal,
+    Gauge,
+    Badge as BadgeIcon,
+    SquareCheck,
+    TextCursorInput,
   } from 'lucide-svelte';
 
   let activeTab = $state('elements');
 
-  const elementPalette: { type: NodeType; label: string; desc: string; icon: any }[] = [
-    { type: 'panel', label: 'Window / Panel', desc: 'Container with border and shadow', icon: PanelTop },
-    { type: 'rect', label: 'Rounded rect', desc: 'Shape with custom radius and fill', icon: Square },
-    { type: 'text', label: 'Minecraft text', desc: 'Label with § color codes', icon: Type },
-    { type: 'button', label: 'Action button', desc: 'Clickable button with a label', icon: Box },
+  type PaletteItem = { type: NodeType; label: string; desc: string; icon: any };
+
+  const componentGroups: { title: string; items: PaletteItem[] }[] = [
+    {
+      title: 'Layout',
+      items: [
+        { type: 'panel', label: 'Window / Panel', desc: 'Container with border and shadow', icon: PanelTop },
+        { type: 'rect', label: 'Rounded rect', desc: 'Shape with custom radius and fill', icon: Square },
+      ],
+    },
+    {
+      title: 'Content',
+      items: [
+        { type: 'text', label: 'Minecraft text', desc: 'Label with § color codes', icon: Type },
+        { type: 'button', label: 'Action button', desc: 'Clickable button with a label', icon: Box },
+        { type: 'badge', label: 'Badge', desc: 'Small status or count label', icon: BadgeIcon },
+      ],
+    },
+    {
+      title: 'Controls',
+      items: [
+        { type: 'switch', label: 'Switch', desc: 'On/off toggle with a knob', icon: ToggleRight },
+        { type: 'slider', label: 'Slider', desc: 'Range control with thumb', icon: SlidersHorizontal },
+        { type: 'progressBar', label: 'Progress bar', desc: 'Track with a value fill', icon: Gauge },
+        { type: 'checkbox', label: 'Checkbox', desc: 'Box with label and check state', icon: SquareCheck },
+        { type: 'input', label: 'Input field', desc: 'Text field with placeholder', icon: TextCursorInput },
+      ],
+    },
   ];
 
   function addElement(type: NodeType) {
-    editor.addNode(type, editor.selectedId || undefined);
+    const selected = editor.selectedNode;
+    let parentId: string | undefined;
+
+    if (selected) {
+      if (selected.type === 'panel' || selected.type === 'frame') {
+        parentId = selected.id;
+      } else {
+        const parent = editor.findParent(selected.id)?.parent;
+        if (parent?.type === 'panel' || parent?.type === 'frame') {
+          parentId = parent.id;
+        }
+      }
+    }
+
+    editor.addNode(type, parentId);
   }
 </script>
 
@@ -59,30 +102,41 @@
     <div class="min-h-0 flex-1 overflow-y-auto">
       <!-- Elements -->
       <TabsContent value="elements" class="m-0 space-y-5 p-3">
-        <div class="space-y-2">
-          <div class="flex items-center justify-between px-1">
-            <h2 class="text-xs font-medium text-foreground">Insert element</h2>
-            <span class="text-[10px] text-muted-foreground">Click to add</span>
-          </div>
-
-          <div class="space-y-1">
-            {#each elementPalette as item}
-              <button
-                onclick={() => addElement(item.type)}
-                class="group flex w-full items-center gap-2.5 rounded-md border border-transparent p-2 text-left transition-colors hover:border-border hover:bg-accent"
-              >
-                <div class="flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-background text-muted-foreground transition-colors group-hover:text-foreground">
-                  <item.icon class="size-4" />
-                </div>
-                <div class="min-w-0 flex-1">
-                  <div class="truncate text-xs font-medium text-foreground">{item.label}</div>
-                  <div class="truncate text-[11px] text-muted-foreground">{item.desc}</div>
-                </div>
-                <Plus class="size-3.5 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" />
-              </button>
-            {/each}
-          </div>
+        <div class="flex items-center justify-between px-1">
+          <h2 class="text-xs font-medium text-foreground">Components</h2>
+          <span class="text-[10px] text-muted-foreground">Click to add</span>
         </div>
+
+        {#each componentGroups as group}
+          <div class="space-y-2">
+            <div class="flex items-center justify-between px-1">
+              <h3 class="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+                {group.title}
+              </h3>
+              <span class="font-mono text-[10px] tabular-nums text-muted-foreground/70">
+                {group.items.length}
+              </span>
+            </div>
+
+            <div class="space-y-1">
+              {#each group.items as item}
+                <button
+                  onclick={() => addElement(item.type)}
+                  class="group flex w-full items-center gap-2.5 rounded-md border border-transparent p-2 text-left transition-colors hover:border-border hover:bg-accent"
+                >
+                  <div class="flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-background text-muted-foreground transition-colors group-hover:text-foreground">
+                    <item.icon class="size-4" />
+                  </div>
+                  <div class="min-w-0 flex-1">
+                    <div class="truncate text-xs font-medium text-foreground">{item.label}</div>
+                    <div class="truncate text-[11px] text-muted-foreground">{item.desc}</div>
+                  </div>
+                  <Plus class="size-3.5 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" />
+                </button>
+              {/each}
+            </div>
+          </div>
+        {/each}
 
         <div class="space-y-2 border-t border-border pt-4">
           <div class="flex items-start gap-2.5 rounded-md border border-border bg-background p-3">
@@ -136,6 +190,18 @@
                     <Type class="size-3.5 shrink-0 text-muted-foreground" />
                   {:else if node.type === 'button'}
                     <Box class="size-3.5 shrink-0 text-muted-foreground" />
+                  {:else if node.type === 'switch'}
+                    <ToggleRight class="size-3.5 shrink-0 text-muted-foreground" />
+                  {:else if node.type === 'slider'}
+                    <SlidersHorizontal class="size-3.5 shrink-0 text-muted-foreground" />
+                  {:else if node.type === 'progressBar'}
+                    <Gauge class="size-3.5 shrink-0 text-muted-foreground" />
+                  {:else if node.type === 'badge'}
+                    <BadgeIcon class="size-3.5 shrink-0 text-muted-foreground" />
+                  {:else if node.type === 'checkbox'}
+                    <SquareCheck class="size-3.5 shrink-0 text-muted-foreground" />
+                  {:else if node.type === 'input'}
+                    <TextCursorInput class="size-3.5 shrink-0 text-muted-foreground" />
                   {:else}
                     <Square class="size-3.5 shrink-0 text-muted-foreground" />
                   {/if}
@@ -214,6 +280,18 @@
                       <div class="flex min-w-0 flex-1 items-center gap-1.5">
                         {#if child.type === 'text'}
                           <Type class="size-3 shrink-0 text-muted-foreground" />
+                        {:else if child.type === 'switch'}
+                          <ToggleRight class="size-3 shrink-0 text-muted-foreground" />
+                        {:else if child.type === 'slider'}
+                          <SlidersHorizontal class="size-3 shrink-0 text-muted-foreground" />
+                        {:else if child.type === 'progressBar'}
+                          <Gauge class="size-3 shrink-0 text-muted-foreground" />
+                        {:else if child.type === 'badge'}
+                          <BadgeIcon class="size-3 shrink-0 text-muted-foreground" />
+                        {:else if child.type === 'checkbox'}
+                          <SquareCheck class="size-3 shrink-0 text-muted-foreground" />
+                        {:else if child.type === 'input'}
+                          <TextCursorInput class="size-3 shrink-0 text-muted-foreground" />
                         {:else}
                           <Square class="size-3 shrink-0 text-muted-foreground" />
                         {/if}

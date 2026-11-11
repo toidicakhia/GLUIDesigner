@@ -7,7 +7,9 @@ export type NodeType =
   | 'slider'
   | 'switch'
   | 'badge'
-  | 'progressBar';
+  | 'progressBar'
+  | 'checkbox'
+  | 'input';
 
 export type AnchorHorizontal = 'left' | 'center' | 'right' | 'stretch';
 export type AnchorVertical = 'top' | 'center' | 'bottom' | 'stretch';
@@ -86,6 +88,25 @@ export interface ProgressBarProps {
   backgroundColor: string;
 }
 
+export interface BadgeProps {
+  label: string;
+  textColor: string;
+}
+
+export interface CheckboxProps {
+  label: string;
+  checked: boolean;
+  accentColor: string;
+  textColor: string;
+}
+
+export interface InputProps {
+  value: string;
+  placeholder: string;
+  textColor: string;
+  placeholderColor: string;
+}
+
 export interface UINode {
   id: string;
   name: string;
@@ -100,6 +121,9 @@ export interface UINode {
   sliderProps?: SliderProps;
   switchProps?: SwitchProps;
   progressBarProps?: ProgressBarProps;
+  badgeProps?: BadgeProps;
+  checkboxProps?: CheckboxProps;
+  inputProps?: InputProps;
   children: UINode[];
 }
 

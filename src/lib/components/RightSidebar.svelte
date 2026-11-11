@@ -19,6 +19,7 @@
     Paintbrush,
     MousePointer2,
     ChevronDown,
+    Component,
   } from 'lucide-svelte';
 
   let activeTab = $state('inspector');
@@ -456,6 +457,401 @@
             {/if}
           </div>
         </section>
+
+        <!-- Component props -->
+        {#if ['switch', 'slider', 'progressBar', 'badge', 'checkbox', 'input'].includes(selected.type)}
+          <section class="space-y-3 border-b border-border px-4 py-4">
+            <div class="flex items-center gap-2">
+              <Component class="size-3.5 text-muted-foreground" />
+              <h2 class="text-xs font-medium text-foreground">Component</h2>
+            </div>
+
+            {#if selected.type === 'switch' && selected.switchProps}
+              <div class="flex items-center justify-between">
+                <span class="text-[11px] font-medium text-muted-foreground">Checked</span>
+                <Switch
+                  checked={selected.switchProps.checked}
+                  onCheckedChange={(checked) => {
+                    editor.updateNode(selected.id, (n) => {
+                      if (n.switchProps) n.switchProps.checked = checked;
+                    });
+                  }}
+                />
+              </div>
+
+              <div class="space-y-1.5">
+                <span class="block text-[10px] font-medium text-muted-foreground">Accent color</span>
+                <div class="flex items-center gap-2">
+                  <input
+                    type="color"
+                    value={selected.switchProps.accentColor.substring(0, 7)}
+                    oninput={(e) => {
+                      const hex = e.currentTarget.value;
+                      editor.updateNode(selected.id, (n) => {
+                        if (n.switchProps) n.switchProps.accentColor = hex;
+                      });
+                    }}
+                    class="color-input"
+                    aria-label="Switch accent color"
+                  />
+                  <Input
+                    type="text"
+                    value={selected.switchProps.accentColor}
+                    oninput={(e) => {
+                      const hex = e.currentTarget.value;
+                      editor.updateNode(selected.id, (n) => {
+                        if (n.switchProps) n.switchProps.accentColor = hex;
+                      });
+                    }}
+                    class="h-8 flex-1 font-mono text-xs"
+                    aria-label="Switch accent hex"
+                  />
+                </div>
+              </div>
+            {:else if selected.type === 'slider' && selected.sliderProps}
+              <div class="space-y-1.5">
+                <div class="flex items-center justify-between text-[10px] text-muted-foreground">
+                  <span class="font-medium">Value</span>
+                  <span class="font-mono tabular-nums">{selected.sliderProps.value}</span>
+                </div>
+                <Slider
+                  type="single"
+                  min={selected.sliderProps.min}
+                  max={selected.sliderProps.max}
+                  step={selected.sliderProps.step ?? 1}
+                  value={selected.sliderProps.value}
+                  onValueChange={(value) => {
+                    editor.updateNode(selected.id, (n) => {
+                      if (n.sliderProps) n.sliderProps.value = value;
+                    });
+                  }}
+                  aria-label="Slider value"
+                />
+              </div>
+
+              <div class="grid grid-cols-3 gap-2">
+                <label class="space-y-1">
+                  <span class="block text-[10px] text-muted-foreground">Min</span>
+                  <Input
+                    type="number"
+                    value={selected.sliderProps.min}
+                    oninput={(e) => {
+                      const v = parseFloat(e.currentTarget.value) || 0;
+                      editor.updateNode(selected.id, (n) => {
+                        if (n.sliderProps) n.sliderProps.min = v;
+                      });
+                    }}
+                    class="h-7 font-mono text-[11px]"
+                  />
+                </label>
+                <label class="space-y-1">
+                  <span class="block text-[10px] text-muted-foreground">Max</span>
+                  <Input
+                    type="number"
+                    value={selected.sliderProps.max}
+                    oninput={(e) => {
+                      const v = parseFloat(e.currentTarget.value) || 0;
+                      editor.updateNode(selected.id, (n) => {
+                        if (n.sliderProps) n.sliderProps.max = v;
+                      });
+                    }}
+                    class="h-7 font-mono text-[11px]"
+                  />
+                </label>
+                <label class="space-y-1">
+                  <span class="block text-[10px] text-muted-foreground">Step</span>
+                  <Input
+                    type="number"
+                    min="1"
+                    value={selected.sliderProps.step ?? 1}
+                    oninput={(e) => {
+                      const v = Math.max(1, parseFloat(e.currentTarget.value) || 1);
+                      editor.updateNode(selected.id, (n) => {
+                        if (n.sliderProps) n.sliderProps.step = v;
+                      });
+                    }}
+                    class="h-7 font-mono text-[11px]"
+                  />
+                </label>
+              </div>
+
+              <div class="space-y-1.5">
+                <span class="block text-[10px] font-medium text-muted-foreground">Accent color</span>
+                <div class="flex items-center gap-2">
+                  <input
+                    type="color"
+                    value={selected.sliderProps.accentColor.substring(0, 7)}
+                    oninput={(e) => {
+                      const hex = e.currentTarget.value;
+                      editor.updateNode(selected.id, (n) => {
+                        if (n.sliderProps) n.sliderProps.accentColor = hex;
+                      });
+                    }}
+                    class="color-input"
+                    aria-label="Slider accent color"
+                  />
+                  <Input
+                    type="text"
+                    value={selected.sliderProps.accentColor}
+                    oninput={(e) => {
+                      const hex = e.currentTarget.value;
+                      editor.updateNode(selected.id, (n) => {
+                        if (n.sliderProps) n.sliderProps.accentColor = hex;
+                      });
+                    }}
+                    class="h-8 flex-1 font-mono text-xs"
+                    aria-label="Slider accent hex"
+                  />
+                </div>
+              </div>
+            {:else if selected.type === 'progressBar' && selected.progressBarProps}
+              <div class="space-y-1.5">
+                <div class="flex items-center justify-between text-[10px] text-muted-foreground">
+                  <span class="font-medium">Value</span>
+                  <span class="font-mono tabular-nums">{selected.progressBarProps.value}%</span>
+                </div>
+                <Slider
+                  type="single"
+                  min={0}
+                  max={100}
+                  step={1}
+                  value={selected.progressBarProps.value}
+                  onValueChange={(value) => {
+                    editor.updateNode(selected.id, (n) => {
+                      if (n.progressBarProps) n.progressBarProps.value = value;
+                    });
+                  }}
+                  aria-label="Progress value"
+                />
+              </div>
+
+              <div class="space-y-1.5">
+                <span class="block text-[10px] font-medium text-muted-foreground">Bar color</span>
+                <div class="flex items-center gap-2">
+                  <input
+                    type="color"
+                    value={selected.progressBarProps.barColor.substring(0, 7)}
+                    oninput={(e) => {
+                      const hex = e.currentTarget.value;
+                      editor.updateNode(selected.id, (n) => {
+                        if (n.progressBarProps) n.progressBarProps.barColor = hex;
+                      });
+                    }}
+                    class="color-input"
+                    aria-label="Progress bar color"
+                  />
+                  <Input
+                    type="text"
+                    value={selected.progressBarProps.barColor}
+                    oninput={(e) => {
+                      const hex = e.currentTarget.value;
+                      editor.updateNode(selected.id, (n) => {
+                        if (n.progressBarProps) n.progressBarProps.barColor = hex;
+                      });
+                    }}
+                    class="h-8 flex-1 font-mono text-xs"
+                    aria-label="Progress bar hex"
+                  />
+                </div>
+              </div>
+            {:else if selected.type === 'badge' && selected.badgeProps}
+              <label class="space-y-1">
+                <span class="block text-[10px] font-medium text-muted-foreground">Label</span>
+                <Input
+                  type="text"
+                  value={selected.badgeProps.label}
+                  oninput={(e) => {
+                    const label = e.currentTarget.value;
+                    editor.updateNode(selected.id, (n) => {
+                      if (n.badgeProps) n.badgeProps.label = label;
+                    });
+                  }}
+                  class="h-8 text-xs"
+                />
+              </label>
+
+              <div class="space-y-1.5">
+                <span class="block text-[10px] font-medium text-muted-foreground">Text color</span>
+                <div class="flex items-center gap-2">
+                  <input
+                    type="color"
+                    value={selected.badgeProps.textColor.substring(0, 7)}
+                    oninput={(e) => {
+                      const hex = e.currentTarget.value;
+                      editor.updateNode(selected.id, (n) => {
+                        if (n.badgeProps) n.badgeProps.textColor = hex;
+                      });
+                    }}
+                    class="color-input"
+                    aria-label="Badge text color"
+                  />
+                  <Input
+                    type="text"
+                    value={selected.badgeProps.textColor}
+                    oninput={(e) => {
+                      const hex = e.currentTarget.value;
+                      editor.updateNode(selected.id, (n) => {
+                        if (n.badgeProps) n.badgeProps.textColor = hex;
+                      });
+                    }}
+                    class="h-8 flex-1 font-mono text-xs"
+                    aria-label="Badge text hex"
+                  />
+                </div>
+              </div>
+            {:else if selected.type === 'checkbox' && selected.checkboxProps}
+              <label class="space-y-1">
+                <span class="block text-[10px] font-medium text-muted-foreground">Label</span>
+                <Input
+                  type="text"
+                  value={selected.checkboxProps.label}
+                  oninput={(e) => {
+                    const label = e.currentTarget.value;
+                    editor.updateNode(selected.id, (n) => {
+                      if (n.checkboxProps) n.checkboxProps.label = label;
+                    });
+                  }}
+                  class="h-8 text-xs"
+                />
+              </label>
+
+              <div class="flex items-center justify-between">
+                <span class="text-[11px] font-medium text-muted-foreground">Checked</span>
+                <Switch
+                  checked={selected.checkboxProps.checked}
+                  onCheckedChange={(checked) => {
+                    editor.updateNode(selected.id, (n) => {
+                      if (n.checkboxProps) n.checkboxProps.checked = checked;
+                    });
+                  }}
+                />
+              </div>
+
+              <div class="space-y-1.5">
+                <span class="block text-[10px] font-medium text-muted-foreground">Accent color</span>
+                <div class="flex items-center gap-2">
+                  <input
+                    type="color"
+                    value={selected.checkboxProps.accentColor.substring(0, 7)}
+                    oninput={(e) => {
+                      const hex = e.currentTarget.value;
+                      editor.updateNode(selected.id, (n) => {
+                        if (n.checkboxProps) n.checkboxProps.accentColor = hex;
+                      });
+                    }}
+                    class="color-input"
+                    aria-label="Checkbox accent color"
+                  />
+                  <Input
+                    type="text"
+                    value={selected.checkboxProps.accentColor}
+                    oninput={(e) => {
+                      const hex = e.currentTarget.value;
+                      editor.updateNode(selected.id, (n) => {
+                        if (n.checkboxProps) n.checkboxProps.accentColor = hex;
+                      });
+                    }}
+                    class="h-8 flex-1 font-mono text-xs"
+                    aria-label="Checkbox accent hex"
+                  />
+                </div>
+              </div>
+
+              <div class="space-y-1.5">
+                <span class="block text-[10px] font-medium text-muted-foreground">Text color</span>
+                <div class="flex items-center gap-2">
+                  <input
+                    type="color"
+                    value={selected.checkboxProps.textColor.substring(0, 7)}
+                    oninput={(e) => {
+                      const hex = e.currentTarget.value;
+                      editor.updateNode(selected.id, (n) => {
+                        if (n.checkboxProps) n.checkboxProps.textColor = hex;
+                      });
+                    }}
+                    class="color-input"
+                    aria-label="Checkbox text color"
+                  />
+                  <Input
+                    type="text"
+                    value={selected.checkboxProps.textColor}
+                    oninput={(e) => {
+                      const hex = e.currentTarget.value;
+                      editor.updateNode(selected.id, (n) => {
+                        if (n.checkboxProps) n.checkboxProps.textColor = hex;
+                      });
+                    }}
+                    class="h-8 flex-1 font-mono text-xs"
+                    aria-label="Checkbox text hex"
+                  />
+                </div>
+              </div>
+            {:else if selected.type === 'input' && selected.inputProps}
+              <label class="space-y-1">
+                <span class="block text-[10px] font-medium text-muted-foreground">Value</span>
+                <Input
+                  type="text"
+                  value={selected.inputProps.value}
+                  oninput={(e) => {
+                    const value = e.currentTarget.value;
+                    editor.updateNode(selected.id, (n) => {
+                      if (n.inputProps) n.inputProps.value = value;
+                    });
+                  }}
+                  class="h-8 text-xs"
+                />
+              </label>
+
+              <label class="space-y-1">
+                <span class="block text-[10px] font-medium text-muted-foreground">Placeholder</span>
+                <Input
+                  type="text"
+                  value={selected.inputProps.placeholder}
+                  oninput={(e) => {
+                    const placeholder = e.currentTarget.value;
+                    editor.updateNode(selected.id, (n) => {
+                      if (n.inputProps) n.inputProps.placeholder = placeholder;
+                    });
+                  }}
+                  class="h-8 text-xs"
+                />
+              </label>
+
+              <div class="grid grid-cols-2 gap-2">
+                <div class="space-y-1.5">
+                  <span class="block text-[10px] font-medium text-muted-foreground">Text</span>
+                  <input
+                    type="color"
+                    value={selected.inputProps.textColor.substring(0, 7)}
+                    oninput={(e) => {
+                      const hex = e.currentTarget.value;
+                      editor.updateNode(selected.id, (n) => {
+                        if (n.inputProps) n.inputProps.textColor = hex;
+                      });
+                    }}
+                    class="color-input"
+                    aria-label="Input text color"
+                  />
+                </div>
+                <div class="space-y-1.5">
+                  <span class="block text-[10px] font-medium text-muted-foreground">Placeholder</span>
+                  <input
+                    type="color"
+                    value={selected.inputProps.placeholderColor.substring(0, 7)}
+                    oninput={(e) => {
+                      const hex = e.currentTarget.value;
+                      editor.updateNode(selected.id, (n) => {
+                        if (n.inputProps) n.inputProps.placeholderColor = hex;
+                      });
+                    }}
+                    class="color-input"
+                    aria-label="Input placeholder color"
+                  />
+                </div>
+              </div>
+            {/if}
+          </section>
+        {/if}
 
         <!-- Typography -->
         {#if selected.type === 'text' && selected.textProps}

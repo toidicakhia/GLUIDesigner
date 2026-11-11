@@ -29,6 +29,10 @@
   - Modern Client Watermark
   - TargetHUD (PVP)
   - ClickGUI Module Panel
+  - Figma Control Kit (switch, slider, progress, badge, checkbox, input)
+- **Figma-style Control Components**:
+  - Switch, slider, progress bar, badge, checkbox and input field with dedicated inspector controls.
+  - Per-component rendering and generated Kotlin (NanoVG) / Java (OpenGL) draw calls.
 
 ---
 
