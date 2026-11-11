@@ -577,7 +577,7 @@ export const PRESET_TEMPLATES: PresetTemplate[] = [
             transform: { x: 56, y: 172, width: 210, height: 8 },
             anchors: { horizontal: 'left', vertical: 'top' },
             style: { fillType: 'solid', fillColor: '#27272a', radius: [4, 4, 4, 4], opacity: 1 },
-            progressBarProps: { value: 64, barColor: '#fafafa', backgroundColor: '#27272a' },
+            progressBarProps: { value: 64, barColor: '#fafafa' },
             children: [],
           },
           {

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import { editor } from '$lib/stores/editor.svelte';
   import { theme } from '$lib/stores/theme.svelte';
   import { RESOLUTION_PRESETS, type GuiScale } from '$lib/types/schema';
@@ -6,6 +7,7 @@
   import Button from '$lib/components/ui/button/button.svelte';
   import Badge from '$lib/components/ui/badge/badge.svelte';
   import Separator from '$lib/components/ui/separator/separator.svelte';
+  import * as Dialog from '$lib/components/ui/dialog';
   import {
     Undo2,
     Redo2,
@@ -19,7 +21,9 @@
     ChevronDown,
     Sun,
     Moon,
-  } from 'lucide-svelte';
+    Save,
+    Check,
+  } from '@lucide/svelte';
 
   interface Props {
     onExportClick: () => void;
@@ -28,6 +32,32 @@
   let { onExportClick }: Props = $props();
 
   let presetId = $state('');
+  let saveFeedback = $state(false);
+  let clearOpen = $state(false);
+  let saveTimer: ReturnType<typeof setTimeout> | undefined;
+
+  function saveSession() {
+    if (!editor.saveSession()) return;
+
+    saveFeedback = true;
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => (saveFeedback = false), 1600);
+  }
+
+  onMount(() => {
+    const handleSaveShortcut = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
+        event.preventDefault();
+        saveSession();
+      }
+    };
+
+    window.addEventListener('keydown', handleSaveShortcut);
+    return () => {
+      window.removeEventListener('keydown', handleSaveShortcut);
+      if (saveTimer) clearTimeout(saveTimer);
+    };
+  });
 
   function setResolution(e: Event) {
     const target = e.target as HTMLSelectElement;
@@ -183,9 +213,28 @@
     </Button>
 
     <Button
+      variant={saveFeedback ? 'secondary' : 'ghost'}
+      size="sm"
+      onclick={saveSession}
+      class="h-8 gap-1.5 px-2 text-xs"
+      title={editor.lastSavedAt
+        ? `Save session (Ctrl+S) · saved ${new Date(editor.lastSavedAt).toLocaleTimeString()}`
+        : 'Save session (Ctrl+S)'}
+    >
+      {#if saveFeedback}
+        <Check class="size-3.5" />
+        <span class="hidden sm:inline">Saved</span>
+      {:else}
+        <Save class="size-3.5" />
+        <span class="hidden sm:inline">Save</span>
+      {/if}
+    </Button>
+
+    <Button
       variant="ghost"
       size="sm"
-      onclick={() => editor.resetCanvas()}
+      disabled={editor.nodes.length === 0}
+      onclick={() => (clearOpen = true)}
       class="h-8 gap-1.5 px-2 text-xs text-muted-foreground hover:text-foreground"
       title="Clear canvas"
     >
@@ -199,3 +248,28 @@
     </Button>
   </div>
 </header>
+
+<Dialog.Root bind:open={clearOpen}>
+  <Dialog.Content class="sm:max-w-md">
+    <Dialog.Header class="gap-1">
+      <Dialog.Title>Clear canvas?</Dialog.Title>
+      <Dialog.Description>
+        This removes every element from the current session. You can undo it, but the empty canvas
+        will be autosaved.
+      </Dialog.Description>
+    </Dialog.Header>
+
+    <Dialog.Footer class="gap-2">
+      <Button variant="outline" onclick={() => (clearOpen = false)}>Cancel</Button>
+      <Button
+        variant="destructive"
+        onclick={() => {
+          editor.resetCanvas();
+          clearOpen = false;
+        }}
+      >
+        Clear canvas
+      </Button>
+    </Dialog.Footer>
+  </Dialog.Content>
+</Dialog.Root>

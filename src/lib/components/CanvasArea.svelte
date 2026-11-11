@@ -5,7 +5,7 @@
   import { CanvasRenderer, type HandleType } from '$lib/canvas/renderer';
   import Button from '$lib/components/ui/button/button.svelte';
   import Separator from '$lib/components/ui/separator/separator.svelte';
-  import { ZoomIn, ZoomOut, Maximize2, MousePointer } from 'lucide-svelte';
+  import { ZoomIn, ZoomOut, Maximize2, MousePointer } from '@lucide/svelte';
 
   let canvasEl: HTMLCanvasElement;
   let containerEl: HTMLDivElement;
@@ -208,7 +208,10 @@
   }
 
   function handleKeyDown(e: KeyboardEvent) {
-    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('input, textarea, select, button, a, [contenteditable="true"], [role="button"]')) {
+      return;
+    }
 
     if (e.key === 'Delete' || e.key === 'Backspace') {
       if (editor.selectedId) {

@@ -20,7 +20,7 @@
     MousePointer2,
     ChevronDown,
     Component,
-  } from 'lucide-svelte';
+  } from '@lucide/svelte';
 
   let activeTab = $state('inspector');
   let codeTarget = $state<'kotlin' | 'vanilla' | 'json'>('kotlin');

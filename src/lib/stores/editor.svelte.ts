@@ -1,6 +1,29 @@
 import type { GuiScale, ResolutionPreset, UINode } from '../types/schema';
 import { PRESET_TEMPLATES } from '../templates/presets';
 
+const SESSION_KEY = 'gl-ui-session';
+const SESSION_VERSION = 1;
+
+interface SessionSnapshot {
+  version: number;
+  savedAt: number;
+  nodes: UINode[];
+  selectedId: string | null;
+  zoom: number;
+  panX: number;
+  panY: number;
+  guiScale: GuiScale;
+  resolution: ResolutionPreset;
+  showGrid: boolean;
+  snapToGrid: boolean;
+  gridSize: number;
+}
+
+function numberOr(value: unknown, fallback: number, min = -Infinity, max = Infinity): number {
+  const n = typeof value === 'number' && Number.isFinite(value) ? value : fallback;
+  return Math.min(max, Math.max(min, n));
+}
+
 class EditorState {
   nodes = $state<UINode[]>([]);
   selectedId = $state<string | null>(null);
@@ -19,12 +42,94 @@ class EditorState {
   historyPast = $state<string[]>([]);
   historyFuture = $state<string[]>([]);
 
+  // Session persistence
+  lastSavedAt = $state<number | null>(null);
+
+  private lastHistoryAt = 0;
+  private lastHistoryKey = '';
+
   constructor() {
     // Load default template on start
     const defaultTemplate = PRESET_TEMPLATES[0];
     if (defaultTemplate) {
       this.nodes = JSON.parse(JSON.stringify(defaultTemplate.nodes));
       this.selectedId = this.nodes[0]?.id || null;
+    }
+  }
+
+  get sessionSnapshot(): SessionSnapshot {
+    return {
+      version: SESSION_VERSION,
+      savedAt: Date.now(),
+      nodes: this.nodes,
+      selectedId: this.selectedId,
+      zoom: this.zoom,
+      panX: this.panX,
+      panY: this.panY,
+      guiScale: this.guiScale,
+      resolution: this.resolution,
+      showGrid: this.showGrid,
+      snapToGrid: this.snapToGrid,
+      gridSize: this.gridSize,
+    };
+  }
+
+  saveSession(): boolean {
+    try {
+      const snapshot = this.sessionSnapshot;
+      localStorage.setItem(SESSION_KEY, JSON.stringify(snapshot));
+      this.lastSavedAt = snapshot.savedAt;
+      return true;
+    } catch (error) {
+      console.error('Failed to save session', error);
+      return false;
+    }
+  }
+
+  restoreSession(): boolean {
+    try {
+      const raw = localStorage.getItem(SESSION_KEY);
+      if (!raw) return false;
+
+      const data = JSON.parse(raw) as Partial<SessionSnapshot>;
+      if (
+        data.version !== SESSION_VERSION ||
+        !Array.isArray(data.nodes) ||
+        !data.resolution ||
+        typeof data.resolution.width !== 'number' ||
+        typeof data.resolution.height !== 'number' ||
+        typeof data.resolution.name !== 'string'
+      ) {
+        return false;
+      }
+
+      this.nodes = data.nodes;
+      this.selectedId = typeof data.selectedId === 'string' ? data.selectedId : null;
+      if (this.selectedId && !this.findNode(this.selectedId)) {
+        this.selectedId = this.nodes[0]?.id ?? null;
+      }
+
+      this.zoom = numberOr(data.zoom, 1, 0.2, 4);
+      this.panX = numberOr(data.panX, 80);
+      this.panY = numberOr(data.panY, 60);
+      this.guiScale =
+        data.guiScale === 'auto' || [1, 2, 3, 4].includes(data.guiScale as number)
+          ? (data.guiScale as GuiScale)
+          : 2;
+      this.resolution = data.resolution as ResolutionPreset;
+      this.showGrid = typeof data.showGrid === 'boolean' ? data.showGrid : true;
+      this.snapToGrid = typeof data.snapToGrid === 'boolean' ? data.snapToGrid : true;
+      this.gridSize = numberOr(data.gridSize, 10, 1, 100);
+
+      this.historyPast = [];
+      this.historyFuture = [];
+      this.lastHistoryAt = 0;
+      this.lastHistoryKey = '';
+      this.lastSavedAt = typeof data.savedAt === 'number' ? data.savedAt : null;
+      return true;
+    } catch (error) {
+      console.error('Failed to restore session', error);
+      return false;
     }
   }
 
@@ -62,11 +167,16 @@ class EditorState {
     return this.findNode(this.selectedId);
   }
 
-  // Snapshot for Undo
-  private recordHistory() {
+  // Snapshot for Undo. Continuous edits are coalesced into one step.
+  private recordHistory(force = false, key = '') {
+    const now = Date.now();
+    if (!force && key === this.lastHistoryKey && now - this.lastHistoryAt < 600) return;
+
     this.historyPast.push(JSON.stringify(this.nodes));
     if (this.historyPast.length > 50) this.historyPast.shift();
     this.historyFuture = [];
+    this.lastHistoryAt = now;
+    this.lastHistoryKey = key;
   }
 
   undo() {
@@ -74,6 +184,11 @@ class EditorState {
     this.historyFuture.push(JSON.stringify(this.nodes));
     const previous = this.historyPast.pop()!;
     this.nodes = JSON.parse(previous);
+    if (this.selectedId && !this.findNode(this.selectedId)) {
+      this.selectedId = this.nodes[0]?.id ?? null;
+    }
+    this.lastHistoryAt = 0;
+    this.lastHistoryKey = '';
   }
 
   redo() {
@@ -81,6 +196,11 @@ class EditorState {
     this.historyPast.push(JSON.stringify(this.nodes));
     const next = this.historyFuture.pop()!;
     this.nodes = JSON.parse(next);
+    if (this.selectedId && !this.findNode(this.selectedId)) {
+      this.selectedId = this.nodes[0]?.id ?? null;
+    }
+    this.lastHistoryAt = 0;
+    this.lastHistoryKey = '';
   }
 
   selectNode(id: string | null) {
@@ -88,16 +208,15 @@ class EditorState {
   }
 
   updateNode(id: string, updater: (node: UINode) => void) {
-    this.recordHistory();
     const target = this.findNode(id);
-    if (target) {
-      updater(target);
-    }
+    if (!target) return;
+
+    this.recordHistory(false, id);
+    updater(target);
   }
 
   addNode(type: UINode['type'], parentId?: string) {
-    this.recordHistory();
-    const id = `node-${Date.now().toString(36)}-${Math.random().toString(36).substring(2, 6)}`;
+    this.recordHistory(true);    const id = `node-${Date.now().toString(36)}-${Math.random().toString(36).substring(2, 6)}`;
     let newNode: UINode;
 
     const baseStyle = {
@@ -166,10 +285,6 @@ class EditorState {
             fillColor: '#7c3aed',
             radius: [6, 6, 6, 6],
             shadow: { enabled: true, color: '#7c3aed66', blur: 8, spread: 1, offsetX: 0, offsetY: 2 },
-          },
-          buttonProps: {
-            label: 'Click Me',
-            variant: 'default',
           },
           children: [
             {
@@ -262,7 +377,6 @@ class EditorState {
           progressBarProps: {
             value: 64,
             barColor: '#fafafa',
-            backgroundColor: '#27272a',
           },
           children: [],
         };
@@ -373,12 +487,18 @@ class EditorState {
       }
     }
 
+    const cascade = (this.nodes.length % 8) * 12;
+    newNode.transform.x += cascade;
+    newNode.transform.y += cascade;
+
     this.nodes.push(newNode);
     this.selectedId = id;
   }
 
   removeNode(id: string) {
-    this.recordHistory();
+    if (!this.findNode(id)) return;
+    this.recordHistory(true);
+
     const removeRecursive = (list: UINode[]): boolean => {
       const index = list.findIndex((n) => n.id === id);
       if (index !== -1) {
@@ -391,13 +511,16 @@ class EditorState {
       return false;
     };
     removeRecursive(this.nodes);
-    if (this.selectedId === id) this.selectedId = null;
+
+    if (this.selectedId && !this.findNode(this.selectedId)) {
+      this.selectedId = this.nodes[0]?.id ?? null;
+    }
   }
 
   duplicateNode(id: string) {
-    this.recordHistory();
     const node = this.findNode(id);
     if (!node) return;
+    this.recordHistory(true);
 
     const copy = JSON.parse(JSON.stringify(node)) as UINode;
     const renewIds = (n: UINode) => {
@@ -421,13 +544,13 @@ class EditorState {
   loadTemplate(templateId: string) {
     const template = PRESET_TEMPLATES.find((t) => t.id === templateId);
     if (!template) return;
-    this.recordHistory();
+    this.recordHistory(true);
     this.nodes = JSON.parse(JSON.stringify(template.nodes));
     this.selectedId = this.nodes[0]?.id || null;
   }
 
   resetCanvas() {
-    this.recordHistory();
+    this.recordHistory(true);
     this.nodes = [];
     this.selectedId = null;
   }

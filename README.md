@@ -21,6 +21,9 @@
 - **8-Point Transform Gizmo**:
   - Interactive resize handles with real-time dimension tags (`W × H`).
   - Arrow key nudging (1px default, 5px with `Shift`).
+- **Session Persistence**:
+  - Autosaves the document, selection and viewport to `localStorage`.
+  - Restores the session on reload; manual save with the Save button or `Ctrl+S`.
 - **Live Code Generation**:
   - **Kotlin (NanoVG)**: Produces clean draw calls compatible with modern client draw helpers (`DrawHelper.drawRoundedRect`, `DrawHelper.drawShadow`, `DrawHelper.drawGradientRoundedRect`, `DrawHelper.drawText`).
   - **Vanilla Minecraft 1.8.9 (`GuiScreen`)**: Generates classic `GlStateManager` and `drawRect` code.

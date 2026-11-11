@@ -4,7 +4,7 @@
   import { generateVanillaMinecraft } from '$lib/codegen/vanillaOpenGL';
   import Button from '$lib/components/ui/button/button.svelte';
   import * as Dialog from '$lib/components/ui/dialog';
-  import { Download, Copy, Check, FileCode } from 'lucide-svelte';
+  import { Download, Copy, Check, FileCode } from '@lucide/svelte';
 
   interface Props {
     open: boolean;

@@ -63,12 +63,6 @@ export interface TextProps {
   hasShadow?: boolean;
 }
 
-export interface ButtonProps {
-  label: string;
-  variant: 'default' | 'outline' | 'subtle';
-  icon?: string;
-}
-
 export interface SliderProps {
   min: number;
   max: number;
@@ -85,7 +79,6 @@ export interface SwitchProps {
 export interface ProgressBarProps {
   value: number; // 0 to 100
   barColor: string;
-  backgroundColor: string;
 }
 
 export interface BadgeProps {
@@ -117,7 +110,6 @@ export interface UINode {
   anchors: Anchors;
   style: NodeStyle;
   textProps?: TextProps;
-  buttonProps?: ButtonProps;
   sliderProps?: SliderProps;
   switchProps?: SwitchProps;
   progressBarProps?: ProgressBarProps;

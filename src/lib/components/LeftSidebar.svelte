@@ -27,7 +27,7 @@
     Badge as BadgeIcon,
     SquareCheck,
     TextCursorInput,
-  } from 'lucide-svelte';
+  } from '@lucide/svelte';
 
   let activeTab = $state('elements');
 
@@ -175,7 +175,7 @@
               <div
                 role="button"
                 tabindex="0"
-                class="group flex items-center justify-between rounded-md border px-2 py-1.5 text-xs transition-colors {editor.selectedId === node.id
+                class="group relative flex items-center rounded-md border px-2 py-1.5 text-xs transition-colors {editor.selectedId === node.id
                   ? 'border-border bg-accent text-accent-foreground'
                   : 'border-transparent text-foreground hover:bg-accent/60'}"
                 onclick={() => editor.selectNode(node.id)}
@@ -183,7 +183,7 @@
                   if (e.key === 'Enter' || e.key === ' ') editor.selectNode(node.id);
                 }}
               >
-                <div class="flex min-w-0 flex-1 items-center gap-2">
+                <div class="flex min-w-0 flex-1 items-center gap-2 pr-1 transition-[padding] group-hover:pr-[6.5rem] group-focus-within:pr-[6.5rem]">
                   {#if node.type === 'panel'}
                     <PanelTop class="size-3.5 shrink-0 text-muted-foreground" />
                   {:else if node.type === 'text'}
@@ -208,7 +208,7 @@
                   <span class="truncate font-medium">{node.name}</span>
                 </div>
 
-                <div class="flex items-center opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+                <div class="absolute right-1 top-1/2 flex -translate-y-1/2 items-center opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
                   <button
                     onclick={(e) => {
                       e.stopPropagation();
