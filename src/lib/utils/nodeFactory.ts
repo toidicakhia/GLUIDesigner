@@ -1,0 +1,350 @@
+import type { NodeStyle, NodeType, UINode } from '../types/schema';
+
+let fallbackCounter = 0;
+
+export function createNodeId(prefix = 'node'): string {
+	const cryptoApi = globalThis.crypto;
+	if (cryptoApi && typeof cryptoApi.randomUUID === 'function') {
+		return `${prefix}-${cryptoApi.randomUUID().replace(/-/g, '').slice(0, 12)}`;
+	}
+	fallbackCounter += 1;
+	return `${prefix}-${Date.now().toString(36)}-${fallbackCounter.toString(36)}-${Math.random()
+		.toString(36)
+		.slice(2, 6)}`;
+}
+
+function style(overrides: Partial<NodeStyle> = {}): NodeStyle {
+	return {
+		fillType: 'solid',
+		fillColor: '#1e1f2b',
+		radius: [6, 6, 6, 6],
+		opacity: 1,
+		...overrides,
+	};
+}
+
+const anchors = { horizontal: 'left' as const, vertical: 'top' as const };
+
+/** Creates a fully-populated default node for a palette type. */
+export function createNode(type: NodeType): UINode {
+	const id = createNodeId();
+
+	switch (type) {
+		case 'text':
+			return {
+				id,
+				name: 'Text Label',
+				type,
+				visible: true,
+				locked: false,
+				transform: { x: 50, y: 50, width: 140, height: 18 },
+				anchors,
+				style: style({ fillType: 'none', fillColor: '#00000000', radius: [0, 0, 0, 0] }),
+				textProps: {
+					content: '§fMinecraft Text',
+					fontSize: 14,
+					fontFamily: 'Inter',
+					fontWeight: 'normal',
+					textColor: '#ffffff',
+					textAlign: 'left',
+					hasShadow: true,
+				},
+				children: [],
+			};
+
+		case 'frame':
+			return {
+				id,
+				name: 'Frame',
+				type,
+				visible: true,
+				locked: false,
+				transform: { x: 40, y: 40, width: 200, height: 120 },
+				anchors,
+				style: style({ fillType: 'none', fillColor: '#00000000', radius: [0, 0, 0, 0] }),
+				children: [],
+			};
+
+		case 'panel':
+			return {
+				id,
+				name: 'Panel',
+				type,
+				visible: true,
+				locked: false,
+				transform: { x: 40, y: 40, width: 220, height: 140 },
+				anchors,
+				style: style({
+					fillColor: '#151620fa',
+					radius: [8, 8, 8, 8],
+					border: { enabled: true, width: 1, color: '#2d2e40' },
+					shadow: {
+						enabled: true,
+						color: '#00000088',
+						blur: 16,
+						spread: 2,
+						offsetX: 0,
+						offsetY: 4,
+					},
+				}),
+				children: [],
+			};
+
+		case 'button':
+			return {
+				id,
+				name: 'Button',
+				type,
+				visible: true,
+				locked: false,
+				transform: { x: 50, y: 50, width: 110, height: 32 },
+				anchors,
+				style: style({
+					fillColor: '#7c3aed',
+					radius: [6, 6, 6, 6],
+					shadow: {
+						enabled: true,
+						color: '#7c3aed66',
+						blur: 8,
+						spread: 1,
+						offsetX: 0,
+						offsetY: 2,
+					},
+				}),
+				children: [
+					{
+						id: createNodeId(),
+						name: 'Button Label',
+						type: 'text',
+						visible: true,
+						locked: true,
+						transform: { x: 50, y: 56, width: 110, height: 20 },
+						anchors: { horizontal: 'center', vertical: 'center' },
+						style: style({ fillType: 'none', fillColor: '#00000000', radius: [0, 0, 0, 0] }),
+						textProps: {
+							content: 'Click Me',
+							fontSize: 13,
+							fontFamily: 'Inter',
+							fontWeight: 'bold',
+							textColor: '#ffffff',
+							textAlign: 'center',
+						},
+						children: [],
+					},
+				],
+			};
+
+		case 'switch':
+			return {
+				id,
+				name: 'Switch',
+				type,
+				visible: true,
+				locked: false,
+				transform: { x: 50, y: 50, width: 44, height: 24 },
+				anchors,
+				style: style({ fillColor: '#3f3f46', radius: [12, 12, 12, 12] }),
+				switchProps: { checked: true, accentColor: '#fafafa' },
+				children: [],
+			};
+
+		case 'slider':
+			return {
+				id,
+				name: 'Slider',
+				type,
+				visible: true,
+				locked: false,
+				transform: { x: 50, y: 50, width: 160, height: 18 },
+				anchors,
+				style: style({ fillColor: '#27272a', radius: [9, 9, 9, 9] }),
+				sliderProps: { min: 0, max: 100, value: 65, step: 1, accentColor: '#fafafa' },
+				children: [],
+			};
+
+		case 'progressBar':
+			return {
+				id,
+				name: 'Progress Bar',
+				type,
+				visible: true,
+				locked: false,
+				transform: { x: 50, y: 50, width: 180, height: 8 },
+				anchors,
+				style: style({ fillColor: '#27272a', radius: [4, 4, 4, 4] }),
+				progressBarProps: { value: 64, barColor: '#fafafa' },
+				children: [],
+			};
+
+		case 'badge':
+			return {
+				id,
+				name: 'Badge',
+				type,
+				visible: true,
+				locked: false,
+				transform: { x: 50, y: 50, width: 64, height: 22 },
+				anchors,
+				style: style({ fillColor: '#f4f4f5', radius: [11, 11, 11, 11] }),
+				badgeProps: { label: 'New', textColor: '#18181b' },
+				children: [],
+			};
+
+		case 'checkbox':
+			return {
+				id,
+				name: 'Checkbox',
+				type,
+				visible: true,
+				locked: false,
+				transform: { x: 50, y: 50, width: 140, height: 20 },
+				anchors,
+				style: style({
+					fillType: 'none',
+					fillColor: '#00000000',
+					radius: [0, 0, 0, 0],
+					border: { enabled: true, width: 1.5, color: '#52525b' },
+				}),
+				checkboxProps: {
+					label: 'Checkbox',
+					checked: true,
+					accentColor: '#fafafa',
+					textColor: '#f4f4f5',
+				},
+				children: [],
+			};
+
+		case 'radio':
+			return {
+				id,
+				name: 'Radio Option',
+				type,
+				visible: true,
+				locked: false,
+				transform: { x: 50, y: 50, width: 140, height: 20 },
+				anchors,
+				style: style({
+					fillType: 'none',
+					fillColor: '#00000000',
+					radius: [0, 0, 0, 0],
+					border: { enabled: true, width: 1.5, color: '#52525b' },
+				}),
+				radioProps: {
+					label: 'Option',
+					checked: true,
+					accentColor: '#fafafa',
+					textColor: '#f4f4f5',
+				},
+				children: [],
+			};
+
+		case 'input':
+			return {
+				id,
+				name: 'Input Field',
+				type,
+				visible: true,
+				locked: false,
+				transform: { x: 50, y: 50, width: 200, height: 32 },
+				anchors,
+				style: style({
+					fillColor: '#18181b',
+					radius: [6, 6, 6, 6],
+					border: { enabled: true, width: 1, color: '#3f3f46' },
+				}),
+				inputProps: {
+					value: '',
+					placeholder: 'Type something...',
+					textColor: '#f4f4f5',
+					placeholderColor: '#a1a1aa',
+				},
+				children: [],
+			};
+
+		case 'dropdown':
+			return {
+				id,
+				name: 'Dropdown',
+				type,
+				visible: true,
+				locked: false,
+				transform: { x: 50, y: 50, width: 200, height: 32 },
+				anchors,
+				style: style({
+					fillColor: '#18181b',
+					radius: [6, 6, 6, 6],
+					border: { enabled: true, width: 1, color: '#3f3f46' },
+				}),
+				dropdownProps: {
+					value: 'Option One',
+					placeholder: 'Select an option',
+					textColor: '#f4f4f5',
+					placeholderColor: '#a1a1aa',
+					chevronColor: '#a1a1aa',
+				},
+				children: [],
+			};
+
+		case 'keybind':
+			return {
+				id,
+				name: 'Keybind',
+				type,
+				visible: true,
+				locked: false,
+				transform: { x: 50, y: 50, width: 150, height: 18 },
+				anchors,
+				style: style({ fillType: 'none', fillColor: '#00000000', radius: [0, 0, 0, 0] }),
+				keybindProps: {
+					label: 'Toggle Sprint',
+					keyLabel: 'R',
+					labelColor: '#d4d4d8',
+					keyColor: '#27272a',
+					keyTextColor: '#fafafa',
+					showLabel: true,
+				},
+				children: [],
+			};
+
+		case 'scrollbar':
+			return {
+				id,
+				name: 'Scrollbar',
+				type,
+				visible: true,
+				locked: false,
+				transform: { x: 50, y: 50, width: 6, height: 120 },
+				anchors,
+				style: style({ fillColor: '#27272a', radius: [3, 3, 3, 3] }),
+				scrollbarProps: { orientation: 'vertical', value: 30, thumbRatio: 0.35, thumbColor: '#fafafa' },
+				children: [],
+			};
+
+		case 'divider':
+			return {
+				id,
+				name: 'Divider',
+				type,
+				visible: true,
+				locked: false,
+				transform: { x: 50, y: 50, width: 200, height: 1 },
+				anchors,
+				style: style({ fillColor: '#3f3f46', radius: [0, 0, 0, 0] }),
+				children: [],
+			};
+
+		case 'rect':
+		default:
+			return {
+				id,
+				name: 'Rounded Rect',
+				type: 'rect',
+				visible: true,
+				locked: false,
+				transform: { x: 50, y: 50, width: 100, height: 60 },
+				anchors,
+				style: style({ fillColor: '#2a2b3d' }),
+				children: [],
+			};
+	}
+}

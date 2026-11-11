@@ -10,32 +10,55 @@
 ## 🌟 Features
 
 - **WYSIWYG Canvas for Minecraft 1.8.9**:
-  - Simulates Minecraft `ScaledResolution` across all `GUI Scale` values (`1x`, `2x`, `3x`, `4x`).
+  - Simulates Minecraft `ScaledResolution` across all `GUI Scale` values (`1x`, `2x`, `3x`, `4x`, plus `Auto`).
   - Screen resolution presets (`1920x1080`, `1280x720`, `854x480`, `640x360`).
-  - Smooth pan, zoom, grid alignment, and smart snapping.
+  - Smooth pan (`Space` / `Alt` / middle-drag), cursor-anchored zoom, fit-to-screen, grid size control and snapping.
+  - Pointer capture keeps drags and resizes alive outside the canvas.
 - **NanoVG & OpenGL Simulation**:
-  - 4 independent rounded corner radii (`TL`, `TR`, `BR`, `BL`).
-  - Linear gradients with angle controls.
-  - Drop shadows & glow effects mirroring NanoVG's `nvgBoxGradient`.
-  - Minecraft typography engine supporting section symbol formatting codes (`§a`, `§c`, `§l`, `§r`, etc.) and text drop shadows.
+  - 4 independent rounded corner radii (`TL`, `TR`, `BR`, `BL`), clamped safely to the node bounds.
+  - Linear and radial gradients with real angle handling on non-square nodes.
+  - Drop shadows with blur, spread and offsets, plus per-node opacity.
+  - Minecraft typography engine supporting section formatting codes (`§a`, `§c`, `§l`, `§o`, `§n`, `§m`, `§r`, …), multiline text and drop shadows.
 - **8-Point Transform Gizmo**:
-  - Interactive resize handles with real-time dimension tags (`W × H`).
+  - Screen-constant handles and a live `W × H` dimension tag at every zoom level.
+  - Edge-based grid snapping, adaptive handles for tiny nodes and hover cursors.
   - Arrow key nudging (1px default, 5px with `Shift`).
+- **Layer Tree**:
+  - Recursive, collapsible tree for deeply nested panels, cards and labels.
+  - Per-layer visibility, lock, duplicate and delete, with expand/collapse-all controls.
+  - Align to parent/screen, plus bring-forward/back and to-front/to-back ordering.
+- **Editing Workflow**:
+  - Select, drag, resize, duplicate (`Ctrl+D`), copy/cut/paste (`Ctrl+C/X/V`).
+  - 80-step undo/redo that restores the selection with each step.
+  - Full-screen **preview mode** with no editor chrome.
+  - Keyboard shortcut sheet (`?`) and a shortcut for every common action.
 - **Session Persistence**:
   - Autosaves the document, selection and viewport to `localStorage`.
-  - Restores the session on reload; manual save with the Save button or `Ctrl+S`.
+  - Restores safely: malformed or older sessions are validated and backed up instead of crashing.
+  - Manual save with the Save button or `Ctrl+S`.
+- **Documents**:
+  - **Import** versioned JSON documents (or legacy node arrays) from a file, drop zone or paste box.
+  - **Export** the full document JSON, with screen resolution and GUI scale included.
+  - **Export PNG** of the transparent, pixel-accurate screen at 2× scaled resolution.
 - **Live Code Generation**:
-  - **Kotlin (NanoVG)**: Produces clean draw calls compatible with modern client draw helpers (`DrawHelper.drawRoundedRect`, `DrawHelper.drawShadow`, `DrawHelper.drawGradientRoundedRect`, `DrawHelper.drawText`).
-  - **Vanilla Minecraft 1.8.9 (`GuiScreen`)**: Generates classic `GlStateManager` and `drawRect` code.
-  - **JSON Schema**: Portable schema for dynamic runtime deserialization.
+  - **Kotlin (NanoVG)**: draw calls for the BlossomClient API (`NanoVGUtils.roundrect`, `roundrectComplex`, `roundrectStroke`, `shadowRect`, `gradientRectH/V`, and `NanoVGFonts` text).
+  - **Vanilla Minecraft 1.8.9 (`GuiScreen`)**: classic `GlStateManager` / `drawRect` / `drawGradientRect` code with integer-safe coordinates. Rounded corners, shadows and arbitrary gradient angles are approximated because 1.8.9 exposes no such primitives.
+  - Text is escaped correctly, opacity is multiplied into colors, and nested nodes are indented.
+  - **JSON Schema**: portable document for runtime deserialization.
 - **Pre-built Templates**:
   - Modern Client Watermark
   - TargetHUD (PVP)
   - ClickGUI Module Panel
   - Figma Control Kit (switch, slider, progress, badge, checkbox, input)
-- **Figma-style Control Components**:
-  - Switch, slider, progress bar, badge, checkbox and input field with dedicated inspector controls.
-  - Per-component rendering and generated Kotlin (NanoVG) / Java (OpenGL) draw calls.
+  - Notification Toast
+  - Scoreboard HUD
+  - Keystroke HUD (WASD)
+  - ClickGUI Settings Window (keybinds, dropdown, radio group, scrollbar)
+- **Control Components**:
+  - Switch, slider, progress bar, badge, checkbox, radio, input, dropdown, keybind, scrollbar and divider.
+  - Dedicated inspector controls for every component prop, with color pickers that preserve alpha.
+  - Canvas rendering and Kotlin (NanoVG) / Java (OpenGL) draw calls for every component.
+  - Generated Kotlin uses BlossomClient's `NanoVGUtils`/`NanoVGFonts`; Inter/Minecraftia map to Nunito and JetBrains Mono maps to Consolas.
 
 ---
 
@@ -46,6 +69,24 @@
 - **Styling:** [Tailwind CSS v4](https://tailwindcss.com/)
 - **Icons:** [Lucide Svelte](https://lucide.dev/)
 - **Bundler:** [Vite](https://vite.dev/)
+
+---
+
+## ⌨️ Shortcuts
+
+| Action | Shortcut |
+| --- | --- |
+| Pan | Space-drag / Alt-drag / middle-drag |
+| Zoom | Scroll (at cursor), `Ctrl` `+` / `-` |
+| Reset zoom / fit screen | `Ctrl+0` / toolbar button |
+| Undo / redo | `Ctrl+Z` / `Ctrl+Shift+Z` |
+| Duplicate / copy / cut / paste | `Ctrl+D` / `Ctrl+C` / `Ctrl+X` / `Ctrl+V` |
+| Nudge 1px / 5px | Arrows / `Shift` + arrows |
+| Forward / backward | `Ctrl+]` / `Ctrl+[` |
+| Save session | `Ctrl+S` |
+| Import document | `Ctrl+O` |
+| Shortcut sheet | `?` |
+| Exit preview / deselect | `Esc` |
 
 ---
 

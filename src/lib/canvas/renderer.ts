@@ -1,567 +1,1029 @@
-import type { UINode } from '../types/schema';
-import { MC_COLOR_CODES } from '../types/schema';
+import {
+	MC_COLOR_CODES,
+	scaledResolution,
+	type GuiScale,
+	type NodeStyle,
+	type TextProps,
+	type UINode,
+} from '../types/schema';
 
 export type HandleType = 'tl' | 'tr' | 'bl' | 'br' | 't' | 'b' | 'l' | 'r';
 export type CanvasTheme = 'dark' | 'light';
 
 export interface HitResult {
-  node: UINode | null;
-  handle: HandleType | null;
+	node: UINode | null;
+	handle: HandleType | null;
+}
+
+export interface CanvasViewport {
+	zoom: number;
+	panX: number;
+	panY: number;
+	screenWidth: number;
+	screenHeight: number;
+	guiScale: GuiScale;
+	showGrid: boolean;
+	gridSize?: number;
+	theme: CanvasTheme;
+	showSelection?: boolean;
 }
 
 interface CanvasPalette {
-  workspace: string;
-  screen: string;
-  screenBorder: string;
-  screenShadow: string;
-  grid: string;
-  selection: string;
-  badgeFill: string;
-  badgeText: string;
-  handleFill: string;
+	workspace: string;
+	screen: string;
+	screenBorder: string;
+	screenShadow: string;
+	grid: string;
+	selection: string;
+	badgeFill: string;
+	badgeText: string;
+	handleFill: string;
 }
 
 const PALETTES: Record<CanvasTheme, CanvasPalette> = {
-  dark: {
-    workspace: '#0a0a0a',
-    screen: '#141414',
-    screenBorder: '#2a2a2a',
-    screenShadow: 'rgba(0, 0, 0, 0.6)',
-    grid: 'rgba(255, 255, 255, 0.05)',
-    selection: '#fafafa',
-    badgeFill: '#fafafa',
-    badgeText: '#171717',
-    handleFill: '#171717',
-  },
-  light: {
-    workspace: '#f4f4f5',
-    screen: '#ffffff',
-    screenBorder: '#e4e4e7',
-    screenShadow: 'rgba(0, 0, 0, 0.08)',
-    grid: 'rgba(0, 0, 0, 0.06)',
-    selection: '#18181b',
-    badgeFill: '#18181b',
-    badgeText: '#fafafa',
-    handleFill: '#ffffff',
-  },
+	dark: {
+		workspace: '#0a0a0a',
+		screen: '#141414',
+		screenBorder: '#2a2a2a',
+		screenShadow: 'rgba(0, 0, 0, 0.6)',
+		grid: 'rgba(255, 255, 255, 0.05)',
+		selection: '#fafafa',
+		badgeFill: '#fafafa',
+		badgeText: '#171717',
+		handleFill: '#171717',
+	},
+	light: {
+		workspace: '#f4f4f5',
+		screen: '#ffffff',
+		screenBorder: '#e4e4e7',
+		screenShadow: 'rgba(0, 0, 0, 0.08)',
+		grid: 'rgba(0, 0, 0, 0.06)',
+		selection: '#18181b',
+		badgeFill: '#18181b',
+		badgeText: '#fafafa',
+		handleFill: '#ffffff',
+	},
 };
 
 const HANDLE_SIZE = 7;
+const COLOR_RE = /^(#|rgb|hsl|transparent$|white$|black$)/i;
+
+interface McTextRun {
+	text: string;
+	color: string;
+	bold: boolean;
+	italic: boolean;
+	underline: boolean;
+	strike: boolean;
+}
+
+function safeColor(value: string | undefined, fallback: string): string {
+	if (!value) return fallback;
+	const trimmed = value.trim();
+	return COLOR_RE.test(trimmed) ? trimmed : fallback;
+}
+
+function clamp01(value: number): number {
+	if (!Number.isFinite(value)) return 1;
+	return Math.min(1, Math.max(0, value));
+}
+
+function parseHexColor(hex: string): { r: number; g: number; b: number } {
+	const clean = String(hex ?? '').replace('#', '');
+	if (clean.length !== 6 && clean.length !== 8) return { r: 255, g: 255, b: 255 };
+	const r = parseInt(clean.slice(0, 2), 16);
+	const g = parseInt(clean.slice(2, 4), 16);
+	const b = parseInt(clean.slice(4, 6), 16);
+	if ([r, g, b].some((channel) => Number.isNaN(channel))) return { r: 255, g: 255, b: 255 };
+	return { r, g, b };
+}
 
 export class CanvasRenderer {
-  private ctx: CanvasRenderingContext2D;
-
-  constructor(ctx: CanvasRenderingContext2D) {
-    this.ctx = ctx;
-  }
-
-  render(
-    nodes: UINode[],
-    selectedId: string | null,
-    viewport: {
-      zoom: number;
-      panX: number;
-      panY: number;
-      screenWidth: number;
-      screenHeight: number;
-      guiScale: number | string;
-      showGrid: boolean;
-      theme: CanvasTheme;
-    }
-  ) {
-    const { ctx } = this;
-    const canvas = ctx.canvas;
-    const palette = PALETTES[viewport.theme];
-
-    ctx.save();
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-    // 1. Draw outer viewport background
-    ctx.fillStyle = palette.workspace;
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-    // Apply pan & zoom
-    ctx.translate(viewport.panX, viewport.panY);
-    ctx.scale(viewport.zoom, viewport.zoom);
-
-    // 2. Draw Minecraft Screen Simulation Frame
-    // In MC 1.8.9, scaled width = screenWidth / guiScale
-    const scaleFactor = typeof viewport.guiScale === 'number' ? viewport.guiScale : 2;
-    const mcScaledWidth = viewport.screenWidth / scaleFactor;
-    const mcScaledHeight = viewport.screenHeight / scaleFactor;
-
-    // Draw Screen drop shadow & frame
-    ctx.save();
-    ctx.shadowColor = palette.screenShadow;
-    ctx.shadowBlur = 30;
-    ctx.shadowOffsetY = 10;
-    ctx.fillStyle = palette.screen;
-    ctx.fillRect(0, 0, mcScaledWidth, mcScaledHeight);
-    ctx.restore();
-
-    // Screen border
-    ctx.strokeStyle = palette.screenBorder;
-    ctx.lineWidth = 1 / viewport.zoom;
-    ctx.strokeRect(0, 0, mcScaledWidth, mcScaledHeight);
-
-    // 3. Draw Grid inside screen if enabled
-    if (viewport.showGrid) {
-      this.drawGrid(mcScaledWidth, mcScaledHeight, 10, viewport.zoom, palette.grid);
-    }
-
-    // 4. Render all UI Nodes recursively
-    for (const node of nodes) {
-      this.renderNode(node);
-    }
-
-    // 5. Render Selection Box & Gizmo Handles
-    if (selectedId) {
-      const selected = this.findNode(selectedId, nodes);
-      if (selected && selected.visible) {
-        this.renderGizmo(selected, viewport.zoom, palette);
-      }
-    }
-
-    ctx.restore();
-  }
-
-  private drawGrid(w: number, h: number, size: number, zoom: number, color: string) {
-    const { ctx } = this;
-    ctx.save();
-    ctx.beginPath();
-    ctx.strokeStyle = color;
-    ctx.lineWidth = 1 / zoom;
-
-    for (let x = 0; x <= w; x += size) {
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, h);
-    }
-    for (let y = 0; y <= h; y += size) {
-      ctx.moveTo(0, y);
-      ctx.lineTo(w, y);
-    }
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  private renderNode(node: UINode) {
-    if (!node.visible) return;
-    const { ctx } = this;
-    const { x, y, width, height } = node.transform;
-    const { style, textProps } = node;
-
-    ctx.save();
-    ctx.globalAlpha = style.opacity ?? 1;
-
-    // 1. Draw Drop Shadow
-    if (style.shadow?.enabled) {
-      ctx.save();
-      ctx.shadowColor = style.shadow.color;
-      ctx.shadowBlur = style.shadow.blur;
-      ctx.shadowOffsetX = style.shadow.offsetX;
-      ctx.shadowOffsetY = style.shadow.offsetY;
-
-      // Draw invisible shape just to cast shadow
-      this.drawRoundedPath(x, y, width, height, style.radius);
-      ctx.fillStyle = style.shadow.color;
-      ctx.fill();
-      ctx.restore();
-    }
-
-    // 2. Draw Shape Background (Solid or Gradient)
-    // Switch and checkbox paint their own track/box geometry.
-    if (node.type !== 'switch' && node.type !== 'checkbox' && style.fillType !== 'none') {
-      this.drawRoundedPath(x, y, width, height, style.radius);
-
-      if (style.fillType === 'gradient' && style.gradient) {
-        const rad = ((style.gradient.angle || 90) * Math.PI) / 180;
-        const x2 = x + Math.cos(rad) * width;
-        const y2 = y + Math.sin(rad) * height;
-        const grad = ctx.createLinearGradient(x, y, x2, y2);
-        grad.addColorStop(0, style.gradient.startColor);
-        grad.addColorStop(1, style.gradient.endColor);
-        ctx.fillStyle = grad;
-      } else {
-        ctx.fillStyle = style.fillColor || '#ffffff';
-      }
-      ctx.fill();
-    }
-
-    // 3. Draw Border
-    if (node.type !== 'checkbox' && style.border?.enabled && style.border.width > 0) {
-      this.drawRoundedPath(x, y, width, height, style.radius);
-      ctx.strokeStyle = style.border.color;
-      ctx.lineWidth = style.border.width;
-      ctx.stroke();
-    }
-
-    // 4. Component-specific drawing
-    this.renderComponent(node);
-
-    // 5. Draw Text with Minecraft § code formatting
-    if (node.type === 'text' && textProps) {
-      this.renderMinecraftText(node);
-    }
-
-    // Recursively render children
-    for (const child of node.children) {
-      this.renderNode(child);
-    }
-
-    ctx.restore();
-  }
-
-  private drawRoundedPath(x: number, y: number, w: number, h: number, radius: [number, number, number, number]) {
-    const { ctx } = this;
-    const [tl, tr, br, bl] = radius;
-    ctx.beginPath();
-    ctx.moveTo(x + tl, y);
-    ctx.lineTo(x + w - tr, y);
-    ctx.quadraticCurveTo(x + w, y, x + w, y + tr);
-    ctx.lineTo(x + w, y + h - br);
-    ctx.quadraticCurveTo(x + w, y + h, x + w - br, y + h);
-    ctx.lineTo(x + bl, y + h);
-    ctx.quadraticCurveTo(x, y + h, x, y + h - bl);
-    ctx.lineTo(x, y + tl);
-    ctx.quadraticCurveTo(x, y, x + tl, y);
-    ctx.closePath();
-  }
-
-  private contrastColor(hex: string): string {
-    const clean = hex.replace('#', '');
-    if (clean.length < 6) return '#ffffff';
-    const r = parseInt(clean.substring(0, 2), 16);
-    const g = parseInt(clean.substring(2, 4), 16);
-    const b = parseInt(clean.substring(4, 6), 16);
-    if ([r, g, b].some((value) => Number.isNaN(value))) return '#ffffff';
-    const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-    return luminance > 150 ? '#18181b' : '#ffffff';
-  }
-
-  private renderComponent(node: UINode) {
-    const { ctx } = this;
-    const { x, y, width, height } = node.transform;
-
-    if (node.type === 'switch' && node.switchProps) {
-      const { checked, accentColor } = node.switchProps;
-      const trackW = Math.max(24, width);
-      const trackH = Math.max(12, height);
-      const radius = Math.min(trackW, trackH) / 2;
-
-      this.drawRoundedPath(x, y, trackW, trackH, [radius, radius, radius, radius]);
-      ctx.fillStyle = checked ? accentColor : node.style.fillColor;
-      ctx.fill();
-
-      const knobSize = Math.max(6, trackH - 6);
-      const knobX = checked ? x + trackW - knobSize - 3 : x + 3;
-      const knobY = y + (trackH - knobSize) / 2;
-      const knobRadius = knobSize / 2;
-
-      ctx.save();
-      ctx.shadowColor = 'rgba(0, 0, 0, 0.35)';
-      ctx.shadowBlur = 3;
-      ctx.shadowOffsetY = 1;
-      this.drawRoundedPath(knobX, knobY, knobSize, knobSize, [knobRadius, knobRadius, knobRadius, knobRadius]);
-      ctx.fillStyle = checked ? this.contrastColor(accentColor) : '#fafafa';
-      ctx.fill();
-      ctx.restore();
-      return;
-    }
-
-    if (node.type === 'slider' && node.sliderProps) {
-      const { min, max, value, accentColor } = node.sliderProps;
-      const range = max - min || 1;
-      const progress = Math.min(1, Math.max(0, (value - min) / range));
-      const knobRadius = Math.max(5, height / 2 + 1);
-      const knobX = x + knobRadius + progress * Math.max(0, width - knobRadius * 2);
-      const knobY = y + height / 2;
-      const fillWidth = Math.min(width, Math.max(height, knobX - x));
-
-      this.drawRoundedPath(x, y, fillWidth, height, [
-        height / 2,
-        height / 2,
-        height / 2,
-        height / 2,
-      ]);
-      ctx.fillStyle = accentColor;
-      ctx.fill();
-
-      ctx.save();
-      ctx.shadowColor = 'rgba(0, 0, 0, 0.3)';
-      ctx.shadowBlur = 3;
-      ctx.shadowOffsetY = 1;
-      ctx.beginPath();
-      ctx.arc(knobX, knobY, knobRadius, 0, Math.PI * 2);
-      ctx.fillStyle = accentColor;
-      ctx.fill();
-      ctx.lineWidth = 1.5;
-      ctx.strokeStyle = this.contrastColor(accentColor);
-      ctx.stroke();
-      ctx.restore();
-      return;
-    }
-
-    if (node.type === 'progressBar' && node.progressBarProps) {
-      const { value, barColor } = node.progressBarProps;
-      const progress = Math.min(1, Math.max(0, value / 100));
-      const fillWidth = width * progress;
-      if (fillWidth <= 0) return;
-
-      const radius = Math.min(width / 2, height / 2, fillWidth / 2);
-      this.drawRoundedPath(x, y, fillWidth, height, [radius, radius, radius, radius]);
-      ctx.fillStyle = barColor;
-      ctx.fill();
-      return;
-    }
-
-    if (node.type === 'badge' && node.badgeProps) {
-      const { label, textColor } = node.badgeProps;
-      if (!label) return;
-
-      ctx.save();
-      ctx.font = '600 11px Inter, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillStyle = textColor;
-      ctx.fillText(label, x + width / 2, y + height / 2, Math.max(0, width - 12));
-      ctx.restore();
-      return;
-    }
-
-    if (node.type === 'checkbox' && node.checkboxProps) {
-      const { label, checked, accentColor, textColor } = node.checkboxProps;
-      const boxSize = Math.min(height, 16);
-      const boxY = y + (height - boxSize) / 2;
-      const boxRadius = Math.min(4, boxSize / 4);
-
-      this.drawRoundedPath(x, boxY, boxSize, boxSize, [boxRadius, boxRadius, boxRadius, boxRadius]);
-      ctx.fillStyle = checked ? accentColor : 'transparent';
-      ctx.fill();
-      ctx.strokeStyle = checked ? accentColor : (node.style.border?.color ?? '#52525b');
-      ctx.lineWidth = node.style.border?.width ?? 1.5;
-      ctx.stroke();
-
-      if (checked) {
-        ctx.save();
-        ctx.beginPath();
-        ctx.strokeStyle = this.contrastColor(accentColor);
-        ctx.lineWidth = Math.max(1.5, boxSize * 0.12);
-        ctx.lineCap = 'round';
-        ctx.lineJoin = 'round';
-        ctx.moveTo(x + boxSize * 0.25, boxY + boxSize * 0.52);
-        ctx.lineTo(x + boxSize * 0.44, boxY + boxSize * 0.72);
-        ctx.lineTo(x + boxSize * 0.78, boxY + boxSize * 0.3);
-        ctx.stroke();
-        ctx.restore();
-      }
-
-      ctx.save();
-      ctx.font = '400 12px Inter, sans-serif';
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'middle';
-      ctx.fillStyle = textColor;
-      ctx.fillText(label, x + boxSize + 8, y + height / 2);
-      ctx.restore();
-      return;
-    }
-
-    if (node.type === 'input' && node.inputProps) {
-      const { value, placeholder, textColor, placeholderColor } = node.inputProps;
-      const text = value || placeholder;
-      if (!text) return;
-
-      ctx.save();
-      ctx.font = '400 12px Inter, sans-serif';
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'middle';
-      ctx.fillStyle = value ? textColor : placeholderColor;
-      ctx.fillText(text, x + 10, y + height / 2, Math.max(0, width - 20));
-      ctx.restore();
-    }
-  }
-
-  private renderMinecraftText(node: UINode) {
-    const { ctx } = this;
-    const { transform, textProps } = node;
-    if (!textProps) return;
-
-    const { content, fontSize, fontFamily, fontWeight, textColor, textAlign, hasShadow } = textProps;
-    const fontName = fontFamily === 'Minecraftia' ? 'Minecraftia, monospace' : fontFamily;
-    ctx.font = `${fontWeight === 'bold' ? 'bold ' : ''}${fontSize}px ${fontName}, sans-serif`;
-    ctx.textBaseline = 'top';
-
-    // Parse § codes
-    const parts: { text: string; color: string; isBold: boolean }[] = [];
-    let currentColor = textColor;
-    let isBold = fontWeight === 'bold';
-    let i = 0;
-
-    while (i < content.length) {
-      if (content[i] === '§' && i + 1 < content.length) {
-        const codeChar = content[i + 1].toLowerCase();
-        const found = MC_COLOR_CODES.find((c) => c.code.toLowerCase() === `§${codeChar}`);
-        if (found) {
-          currentColor = found.hex;
-          isBold = false;
-        } else if (codeChar === 'l') {
-          isBold = true;
-        } else if (codeChar === 'r') {
-          currentColor = textColor;
-          isBold = false;
-        }
-        i += 2;
-      } else {
-        let nextIndex = content.indexOf('§', i);
-        if (nextIndex === -1) nextIndex = content.length;
-        const segment = content.substring(i, nextIndex);
-        parts.push({ text: segment, color: currentColor, isBold });
-        i = nextIndex;
-      }
-    }
-
-    // Calculate total text width for alignment
-    const totalWidth = parts.reduce((acc, part) => {
-      ctx.font = `${part.isBold ? 'bold ' : ''}${fontSize}px ${fontName}, sans-serif`;
-      return acc + ctx.measureText(part.text).width;
-    }, 0);
-
-    let startX = transform.x;
-    if (textAlign === 'center') {
-      startX = transform.x + (transform.width - totalWidth) / 2;
-    } else if (textAlign === 'right') {
-      startX = transform.x + transform.width - totalWidth;
-    }
-
-    let cursorX = startX;
-    const textY = transform.y + (transform.height - fontSize) / 2;
-
-    for (const part of parts) {
-      ctx.font = `${part.isBold ? 'bold ' : ''}${fontSize}px ${fontName}, sans-serif`;
-
-      // Draw shadow if requested
-      if (hasShadow) {
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.6)';
-        ctx.fillText(part.text, cursorX + 1.2, textY + 1.2);
-      }
-
-      ctx.fillStyle = part.color;
-      ctx.fillText(part.text, cursorX, textY);
-      cursorX += ctx.measureText(part.text).width;
-    }
-  }
-
-  private renderGizmo(node: UINode, zoom: number, palette: CanvasPalette) {
-    const { ctx } = this;
-    const { x, y, width, height } = node.transform;
-    const pad = 1;
-
-    ctx.save();
-    // Selection outline
-    ctx.strokeStyle = palette.selection;
-    ctx.lineWidth = 1.5 / zoom;
-    ctx.strokeRect(x - pad, y - pad, width + pad * 2, height + pad * 2);
-
-    // Dimension badge tag
-    const badgeText = `${Math.round(width)} × ${Math.round(height)}`;
-    ctx.font = `10px Inter, sans-serif`;
-    const textW = ctx.measureText(badgeText).width;
-    const badgeX = x + width / 2 - textW / 2 - 4;
-    const badgeY = y + height + 6;
-
-    ctx.fillStyle = palette.badgeFill;
-    ctx.fillRect(badgeX, badgeY, textW + 8, 16);
-
-    ctx.fillStyle = palette.badgeText;
-    ctx.textBaseline = 'middle';
-    ctx.fillText(badgeText, badgeX + 4, badgeY + 8);
-
-    // 8 resize handles
-    const handles: { type: HandleType; cx: number; cy: number }[] = [
-      { type: 'tl', cx: x, cy: y },
-      { type: 't', cx: x + width / 2, cy: y },
-      { type: 'tr', cx: x + width, cy: y },
-      { type: 'r', cx: x + width, cy: y + height / 2 },
-      { type: 'br', cx: x + width, cy: y + height },
-      { type: 'b', cx: x + width / 2, cy: y + height },
-      { type: 'bl', cx: x, cy: y + height },
-      { type: 'l', cx: x, cy: y + height / 2 },
-    ];
-
-    const hs = HANDLE_SIZE / zoom;
-    for (const h of handles) {
-      ctx.fillStyle = palette.handleFill;
-      ctx.fillRect(h.cx - hs / 2, h.cy - hs / 2, hs, hs);
-      ctx.strokeStyle = palette.selection;
-      ctx.lineWidth = 1.2 / zoom;
-      ctx.strokeRect(h.cx - hs / 2, h.cy - hs / 2, hs, hs);
-    }
-
-    ctx.restore();
-  }
-
-  hitTest(
-    nodes: UINode[],
-    selectedNode: UINode | null,
-    worldX: number,
-    worldY: number,
-    zoom: number
-  ): HitResult {
-    // 1. Check handles of selected node first
-    if (selectedNode && selectedNode.visible && !selectedNode.locked) {
-      const { x, y, width, height } = selectedNode.transform;
-      const hs = (HANDLE_SIZE + 4) / zoom;
-
-      const handles: { type: HandleType; cx: number; cy: number }[] = [
-        { type: 'tl', cx: x, cy: y },
-        { type: 't', cx: x + width / 2, cy: y },
-        { type: 'tr', cx: x + width, cy: y },
-        { type: 'r', cx: x + width, cy: y + height / 2 },
-        { type: 'br', cx: x + width, cy: y + height },
-        { type: 'b', cx: x + width / 2, cy: y + height },
-        { type: 'bl', cx: x, cy: y + height },
-        { type: 'l', cx: x, cy: y + height / 2 },
-      ];
-
-      for (const h of handles) {
-        if (
-          worldX >= h.cx - hs / 2 &&
-          worldX <= h.cx + hs / 2 &&
-          worldY >= h.cy - hs / 2 &&
-          worldY <= h.cy + hs / 2
-        ) {
-          return { node: selectedNode, handle: h.type };
-        }
-      }
-    }
-
-    // 2. Check nodes in reverse order (topmost first)
-    const checkNode = (node: UINode): UINode | null => {
-      if (!node.visible || node.locked) return null;
-      for (let i = node.children.length - 1; i >= 0; i--) {
-        const found = checkNode(node.children[i]);
-        if (found) return found;
-      }
-      const { x, y, width, height } = node.transform;
-      if (worldX >= x && worldX <= x + width && worldY >= y && worldY <= y + height) {
-        return node;
-      }
-      return null;
-    };
-
-    for (let i = nodes.length - 1; i >= 0; i--) {
-      const hit = checkNode(nodes[i]);
-      if (hit) return { node: hit, handle: null };
-    }
-
-    return { node: null, handle: null };
-  }
-
-  private findNode(id: string, list: UINode[]): UINode | null {
-    for (const node of list) {
-      if (node.id === id) return node;
-      const found = this.findNode(id, node.children);
-      if (found) return found;
-    }
-    return null;
-  }
+	private ctx: CanvasRenderingContext2D;
+
+	constructor(ctx: CanvasRenderingContext2D) {
+		this.ctx = ctx;
+	}
+
+	render(nodes: UINode[], selectedId: string | null, viewport: CanvasViewport) {
+		const { ctx } = this;
+		const canvas = ctx.canvas;
+		const palette = PALETTES[viewport.theme] ?? PALETTES.dark;
+		const screen = scaledResolution(
+			{ width: viewport.screenWidth, height: viewport.screenHeight },
+			viewport.guiScale
+		);
+
+		ctx.save();
+		ctx.setTransform(1, 0, 0, 1, 0, 0);
+		ctx.clearRect(0, 0, canvas.width, canvas.height);
+		ctx.fillStyle = palette.workspace;
+		ctx.fillRect(0, 0, canvas.width, canvas.height);
+		ctx.restore();
+
+		ctx.save();
+		ctx.translate(viewport.panX, viewport.panY);
+		ctx.scale(viewport.zoom, viewport.zoom);
+
+		// Minecraft screen simulation frame
+		ctx.save();
+		ctx.shadowColor = palette.screenShadow;
+		ctx.shadowBlur = 30;
+		ctx.shadowOffsetY = 10;
+		ctx.fillStyle = palette.screen;
+		ctx.fillRect(0, 0, screen.width, screen.height);
+		ctx.restore();
+
+		ctx.strokeStyle = palette.screenBorder;
+		ctx.lineWidth = 1 / viewport.zoom;
+		ctx.strokeRect(0, 0, screen.width, screen.height);
+
+		if (viewport.showGrid) {
+			this.drawGrid(
+				screen.width,
+				screen.height,
+				viewport.gridSize ?? 10,
+				viewport.zoom,
+				palette.grid
+			);
+		}
+
+		for (const node of nodes) {
+			this.renderNode(node, 1);
+		}
+
+		if (selectedId && viewport.showSelection !== false) {
+			const selected = this.findVisibleNode(selectedId, nodes);
+			if (selected) {
+				this.renderGizmo(selected, viewport.zoom, palette);
+			}
+		}
+
+		ctx.restore();
+	}
+
+	/**
+	 * Renders only the UI content, without workspace, screen frame, grid or
+	 * selection, using a 1:1 Minecraft coordinate space. Used for PNG export.
+	 */
+	renderScreenImage(nodes: UINode[], pixelRatio = 1) {
+		const { ctx } = this;
+		const canvas = ctx.canvas;
+		ctx.save();
+		ctx.setTransform(1, 0, 0, 1, 0, 0);
+		ctx.clearRect(0, 0, canvas.width, canvas.height);
+		ctx.scale(pixelRatio, pixelRatio);
+		for (const node of nodes) this.renderNode(node, 1);
+		ctx.restore();
+	}
+
+	private drawGrid(w: number, h: number, size: number, zoom: number, color: string) {
+		const { ctx } = this;
+		let step = Math.max(1, size);
+		// Keep grid lines at least 4 screen pixels apart at any zoom level.
+		while (step * zoom < 4) step *= 2;
+
+		ctx.save();
+		ctx.beginPath();
+		ctx.strokeStyle = color;
+		ctx.lineWidth = 1 / zoom;
+
+		for (let x = 0; x <= w; x += step) {
+			ctx.moveTo(x, 0);
+			ctx.lineTo(x, h);
+		}
+		for (let y = 0; y <= h; y += step) {
+			ctx.moveTo(0, y);
+			ctx.lineTo(w, y);
+		}
+		ctx.stroke();
+		ctx.restore();
+	}
+
+	private renderNode(node: UINode, inheritedAlpha: number) {
+		if (!node.visible) return;
+		const { ctx } = this;
+		const { x, y, width, height } = node.transform;
+		const { style } = node;
+		const alpha = inheritedAlpha * clamp01(style.opacity);
+		if (alpha <= 0.001) return;
+
+		const drawsOwnBase =
+			node.type === 'switch' || node.type === 'checkbox' || node.type === 'radio';
+
+		ctx.save();
+		ctx.globalAlpha = alpha;
+
+		if (node.transform.rotation) {
+			const cx = x + width / 2;
+			const cy = y + height / 2;
+			ctx.translate(cx, cy);
+			ctx.rotate((node.transform.rotation * Math.PI) / 180);
+			ctx.translate(-cx, -cy);
+		}
+
+		if (!drawsOwnBase && style.fillType !== 'none' && width > 0 && height > 0) {
+			if (style.shadow?.enabled) this.drawShadowBackdrop(node);
+			this.paintFill(node);
+		}
+
+		if (
+			node.type !== 'switch' &&
+			node.type !== 'checkbox' &&
+			node.type !== 'radio' &&
+			style.border?.enabled &&
+			style.border.width > 0
+		) {
+			this.strokeRoundedRect(
+				x,
+				y,
+				width,
+				height,
+				style.radius,
+				style.border.color,
+				style.border.width
+			);
+		}
+
+		this.renderComponent(node);
+
+		if (node.type === 'text' && node.textProps) {
+			this.renderMinecraftText(node);
+		}
+
+		for (const child of node.children) {
+			this.renderNode(child, alpha);
+		}
+
+		ctx.restore();
+	}
+
+	/** Draws a blurred, spread-expanded shadow copy behind the node fill. */
+	private drawShadowBackdrop(node: UINode) {
+		const shadow = node.style.shadow;
+		if (!shadow?.enabled) return;
+		const { ctx } = this;
+		const { x, y, width, height } = node.transform;
+		const spread = Math.max(0, shadow.spread);
+
+		ctx.save();
+		ctx.shadowColor = safeColor(shadow.color, 'rgba(0, 0, 0, 0.5)');
+		ctx.shadowBlur = Math.max(0, shadow.blur);
+		ctx.shadowOffsetX = shadow.offsetX;
+		ctx.shadowOffsetY = shadow.offsetY;
+		const radius = node.style.radius.map((value) => value + spread) as [
+			number,
+			number,
+			number,
+			number,
+		];
+		this.drawRoundedPath(
+			x - spread,
+			y - spread,
+			width + spread * 2,
+			height + spread * 2,
+			radius
+		);
+		ctx.fillStyle = safeColor(shadow.color, 'rgba(0, 0, 0, 0.5)');
+		ctx.fill();
+		ctx.restore();
+	}
+
+	private paintFill(node: UINode) {
+		const { ctx } = this;
+		const { x, y, width, height } = node.transform;
+		const { style } = node;
+		this.drawRoundedPath(x, y, width, height, style.radius);
+
+		if (style.fillType === 'gradient' && style.gradient) {
+			const gradient = style.gradient;
+			let grad: CanvasGradient;
+			if (gradient.type === 'radial') {
+				const cx = x + width / 2;
+				const cy = y + height / 2;
+				grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.max(width, height) / 2);
+			} else {
+				const rad = ((gradient.angle ?? 90) * Math.PI) / 180;
+				const cx = x + width / 2;
+				const cy = y + height / 2;
+				const half =
+					(Math.abs(width * Math.cos(rad)) + Math.abs(height * Math.sin(rad))) / 2;
+				const dx = Math.cos(rad) * half;
+				const dy = Math.sin(rad) * half;
+				grad = ctx.createLinearGradient(cx - dx, cy - dy, cx + dx, cy + dy);
+			}
+			grad.addColorStop(0, safeColor(gradient.startColor, '#ffffff'));
+			grad.addColorStop(1, safeColor(gradient.endColor, '#000000'));
+			ctx.fillStyle = grad;
+		} else {
+			ctx.fillStyle = safeColor(style.fillColor, '#ffffff');
+		}
+		ctx.fill();
+	}
+
+	private strokeRoundedRect(
+		x: number,
+		y: number,
+		width: number,
+		height: number,
+		radius: [number, number, number, number],
+		color: string,
+		borderWidth: number
+	) {
+		const { ctx } = this;
+		const bw = Math.max(0, borderWidth);
+		if (bw <= 0 || width <= bw || height <= bw) return;
+		const inset = bw / 2;
+		const innerRadius = radius.map((value) => Math.max(0, value - inset)) as [
+			number,
+			number,
+			number,
+			number,
+		];
+		this.drawRoundedPath(
+			x + inset,
+			y + inset,
+			Math.max(1, width - bw),
+			Math.max(1, height - bw),
+			innerRadius
+		);
+		ctx.strokeStyle = safeColor(color, '#ffffff');
+		ctx.lineWidth = bw;
+		ctx.stroke();
+	}
+
+	private drawRoundedPath(
+		x: number,
+		y: number,
+		w: number,
+		h: number,
+		radius: [number, number, number, number]
+	) {
+		const { ctx } = this;
+		const limit = Math.max(0, Math.min(w, h) / 2);
+		const [tl, tr, br, bl] = radius.map((value) =>
+			Math.min(limit, Math.max(0, Number.isFinite(value) ? value : 0))
+		);
+
+		ctx.beginPath();
+		ctx.moveTo(x + tl, y);
+		ctx.lineTo(x + w - tr, y);
+		ctx.quadraticCurveTo(x + w, y, x + w, y + tr);
+		ctx.lineTo(x + w, y + h - br);
+		ctx.quadraticCurveTo(x + w, y + h, x + w - br, y + h);
+		ctx.lineTo(x + bl, y + h);
+		ctx.quadraticCurveTo(x, y + h, x, y + h - bl);
+		ctx.lineTo(x, y + tl);
+		ctx.quadraticCurveTo(x, y, x + tl, y);
+		ctx.closePath();
+	}
+
+	private fillCircle(cx: number, cy: number, radius: number, color: string) {
+		const { ctx } = this;
+		ctx.beginPath();
+		ctx.arc(cx, cy, Math.max(0, radius), 0, Math.PI * 2);
+		ctx.fillStyle = safeColor(color, '#ffffff');
+		ctx.fill();
+	}
+
+	private contrastColor(hex: string): string {
+		const { r, g, b } = parseHexColor(hex);
+		const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+		return luminance > 150 ? '#18181b' : '#ffffff';
+	}
+
+	private renderComponent(node: UINode) {
+		const { ctx } = this;
+		const { x, y, width, height } = node.transform;
+		const style: NodeStyle = node.style;
+
+		if (node.type === 'switch' && node.switchProps) {
+			const { checked, accentColor } = node.switchProps;
+			const trackW = Math.max(2, width);
+			const trackH = Math.max(2, height);
+			const radius = Math.min(trackW, trackH) / 2;
+
+			ctx.save();
+			if (style.shadow?.enabled) {
+				ctx.shadowColor = safeColor(style.shadow.color, 'rgba(0, 0, 0, 0.4)');
+				ctx.shadowBlur = Math.max(0, style.shadow.blur);
+				ctx.shadowOffsetX = style.shadow.offsetX;
+				ctx.shadowOffsetY = style.shadow.offsetY;
+			}
+			this.drawRoundedPath(x, y, trackW, trackH, [radius, radius, radius, radius]);
+			ctx.fillStyle = safeColor(checked ? accentColor : style.fillColor, '#3f3f46');
+			ctx.fill();
+			ctx.restore();
+
+			if (style.border?.enabled && style.border.width > 0) {
+				this.strokeRoundedRect(
+					x,
+					y,
+					trackW,
+					trackH,
+					[radius, radius, radius, radius],
+					style.border.color,
+					style.border.width
+				);
+			}
+
+			const knobSize = Math.min(
+				Math.max(2, trackH - 6),
+				Math.max(2, trackW - 4)
+			);
+			const pad = Math.min(3, Math.max(1, (trackH - knobSize) / 2));
+			const knobX = checked ? x + trackW - knobSize - pad : x + pad;
+			const knobY = y + (trackH - knobSize) / 2;
+			const knobRadius = knobSize / 2;
+
+			ctx.save();
+			ctx.shadowColor = 'rgba(0, 0, 0, 0.35)';
+			ctx.shadowBlur = 3;
+			ctx.shadowOffsetY = 1;
+			this.drawRoundedPath(knobX, knobY, knobSize, knobSize, [
+				knobRadius,
+				knobRadius,
+				knobRadius,
+				knobRadius,
+			]);
+			ctx.fillStyle = checked ? this.contrastColor(accentColor) : '#fafafa';
+			ctx.fill();
+			ctx.restore();
+			return;
+		}
+
+		if (node.type === 'slider' && node.sliderProps) {
+			const { min, max, value, accentColor } = node.sliderProps;
+			const range = max - min || 1;
+			const progress = Math.min(1, Math.max(0, (value - min) / range));
+			const knobRadius = Math.max(1, Math.min(height / 2 + 1, width / 2));
+			const travel = Math.max(0, width - knobRadius * 2);
+			const knobX = x + knobRadius + progress * travel;
+			const knobY = y + height / 2;
+			const fillWidth = Math.min(width, Math.max(0, knobX - x));
+
+			if (fillWidth > 0 && height > 0) {
+				this.drawRoundedPath(x, y, fillWidth, height, [
+					height / 2,
+					height / 2,
+					height / 2,
+					height / 2,
+				]);
+				ctx.fillStyle = safeColor(accentColor, '#fafafa');
+				ctx.fill();
+			}
+
+			ctx.save();
+			ctx.shadowColor = 'rgba(0, 0, 0, 0.3)';
+			ctx.shadowBlur = 3;
+			ctx.shadowOffsetY = 1;
+			this.fillCircle(knobX, knobY, knobRadius, accentColor);
+			ctx.restore();
+			ctx.beginPath();
+			ctx.arc(knobX, knobY, Math.max(0, knobRadius - 0.75), 0, Math.PI * 2);
+			ctx.lineWidth = 1.5;
+			ctx.strokeStyle = this.contrastColor(accentColor);
+			ctx.stroke();
+			return;
+		}
+
+		if (node.type === 'progressBar' && node.progressBarProps) {
+			const { value, barColor } = node.progressBarProps;
+			const progress = Math.min(1, Math.max(0, value / 100));
+			const fillWidth = width * progress;
+			if (fillWidth <= 0) return;
+
+			const radius = Math.min(width / 2, height / 2, fillWidth / 2);
+			this.drawRoundedPath(x, y, fillWidth, height, [radius, radius, radius, radius]);
+			ctx.fillStyle = safeColor(barColor, '#fafafa');
+			ctx.fill();
+			return;
+		}
+
+		if (node.type === 'badge' && node.badgeProps) {
+			const { label, textColor } = node.badgeProps;
+			if (!label) return;
+
+			ctx.save();
+			ctx.font = '600 11px Inter, sans-serif';
+			ctx.textAlign = 'center';
+			ctx.textBaseline = 'middle';
+			ctx.fillStyle = safeColor(textColor, '#18181b');
+			ctx.fillText(label, x + width / 2, y + height / 2, Math.max(0, width - 12));
+			ctx.restore();
+			return;
+		}
+
+		if (node.type === 'checkbox' && node.checkboxProps) {
+			const { label, checked, accentColor, textColor } = node.checkboxProps;
+			const boxSize = Math.max(0, Math.min(height, 16, width));
+			const boxY = y + (height - boxSize) / 2;
+			const boxRadius = Math.min(4, boxSize / 4);
+			const borderColor = checked ? accentColor : (style.border?.color ?? '#52525b');
+			const borderWidth = style.border?.width ?? 1.5;
+
+			ctx.save();
+			if (style.shadow?.enabled) {
+				ctx.shadowColor = safeColor(style.shadow.color, 'rgba(0, 0, 0, 0.4)');
+				ctx.shadowBlur = Math.max(0, style.shadow.blur);
+				ctx.shadowOffsetX = style.shadow.offsetX;
+				ctx.shadowOffsetY = style.shadow.offsetY;
+			}
+			this.drawRoundedPath(x, boxY, boxSize, boxSize, [
+				boxRadius,
+				boxRadius,
+				boxRadius,
+				boxRadius,
+			]);
+			if (checked) {
+				ctx.fillStyle = safeColor(accentColor, '#fafafa');
+				ctx.fill();
+			} else if (style.fillType === 'solid') {
+				ctx.fillStyle = safeColor(style.fillColor, '#18181b');
+				ctx.fill();
+			}
+			ctx.lineWidth = Math.max(0, borderWidth);
+			ctx.strokeStyle = safeColor(borderColor, '#52525b');
+			ctx.stroke();
+			ctx.restore();
+
+			if (checked && boxSize > 4) {
+				ctx.save();
+				ctx.beginPath();
+				ctx.strokeStyle = this.contrastColor(accentColor);
+				ctx.lineWidth = Math.max(1.5, boxSize * 0.12);
+				ctx.lineCap = 'round';
+				ctx.lineJoin = 'round';
+				ctx.moveTo(x + boxSize * 0.25, boxY + boxSize * 0.52);
+				ctx.lineTo(x + boxSize * 0.44, boxY + boxSize * 0.72);
+				ctx.lineTo(x + boxSize * 0.78, boxY + boxSize * 0.3);
+				ctx.stroke();
+				ctx.restore();
+			}
+
+			this.drawInlineLabel(label, x + boxSize + 8, y, width - boxSize - 8, height, textColor);
+			return;
+		}
+
+		if (node.type === 'radio' && node.radioProps) {
+			const { label, checked, accentColor, textColor } = node.radioProps;
+			const size = Math.max(0, Math.min(height, 16, width));
+			const cx = x + size / 2;
+			const cy = y + height / 2;
+			const borderColor = checked ? accentColor : (style.border?.color ?? '#52525b');
+			const borderWidth = Math.max(1, style.border?.width ?? 1.5);
+
+			ctx.save();
+			if (style.shadow?.enabled) {
+				ctx.shadowColor = safeColor(style.shadow.color, 'rgba(0, 0, 0, 0.4)');
+				ctx.shadowBlur = Math.max(0, style.shadow.blur);
+			}
+			this.fillCircle(cx, cy, size / 2, checked ? accentColor : '#00000000');
+			ctx.beginPath();
+			ctx.arc(cx, cy, Math.max(0, size / 2 - borderWidth / 2), 0, Math.PI * 2);
+			ctx.lineWidth = borderWidth;
+			ctx.strokeStyle = safeColor(borderColor, '#52525b');
+			ctx.stroke();
+			if (checked) {
+				this.fillCircle(cx, cy, Math.max(1.5, size * 0.22), this.contrastColor(accentColor));
+			}
+			ctx.restore();
+
+			this.drawInlineLabel(label, x + size + 8, y, width - size - 8, height, textColor);
+			return;
+		}
+
+		if (node.type === 'input' && node.inputProps) {
+			const { value, placeholder, textColor, placeholderColor } = node.inputProps;
+			const text = value || placeholder;
+			if (!text) return;
+
+			ctx.save();
+			ctx.font = '400 12px Inter, sans-serif';
+			ctx.textAlign = 'left';
+			ctx.textBaseline = 'middle';
+			ctx.fillStyle = safeColor(value ? textColor : placeholderColor, '#a1a1aa');
+			ctx.fillText(text, x + 10, y + height / 2, Math.max(0, width - 20));
+			ctx.restore();
+			return;
+		}
+
+		if (node.type === 'dropdown' && node.dropdownProps) {
+			const { value, placeholder, textColor, placeholderColor, chevronColor } =
+				node.dropdownProps;
+			const text = value || placeholder;
+
+			ctx.save();
+			ctx.font = '400 12px Inter, sans-serif';
+			ctx.textAlign = 'left';
+			ctx.textBaseline = 'middle';
+			ctx.fillStyle = safeColor(value ? textColor : placeholderColor, '#a1a1aa');
+			if (text) ctx.fillText(text, x + 10, y + height / 2, Math.max(0, width - 32));
+
+			const chevronSize = Math.min(8, height * 0.4);
+			const ccx = x + width - 14;
+			const ccy = y + height / 2;
+			ctx.beginPath();
+			ctx.moveTo(ccx - chevronSize / 2, ccy - chevronSize / 4);
+			ctx.lineTo(ccx, ccy + chevronSize / 4);
+			ctx.lineTo(ccx + chevronSize / 2, ccy - chevronSize / 4);
+			ctx.lineWidth = 1.5;
+			ctx.lineCap = 'round';
+			ctx.lineJoin = 'round';
+			ctx.strokeStyle = safeColor(chevronColor, '#a1a1aa');
+			ctx.stroke();
+			ctx.restore();
+			return;
+		}
+
+		if (node.type === 'keybind' && node.keybindProps) {
+			const { label, keyLabel, labelColor, keyColor, keyTextColor, showLabel } =
+				node.keybindProps;
+			const capHeight = Math.max(12, Math.min(height, 18));
+			const capY = y + (height - capHeight) / 2;
+			ctx.save();
+			ctx.font = '600 10px Inter, sans-serif';
+			const capWidth = Math.min(
+				Math.max(1, width),
+				Math.max(18, ctx.measureText(keyLabel || '?').width + 10)
+			);
+			const capX = showLabel ? x + width - capWidth : x + (width - capWidth) / 2;
+
+			if (showLabel && label) {
+				this.drawInlineLabel(label, x, y, Math.max(0, width - capWidth - 8), height, labelColor);
+			}
+
+			const radius = Math.min(4, capHeight / 3);
+			this.drawRoundedPath(capX, capY, capWidth, capHeight, [radius, radius, radius, radius]);
+			ctx.fillStyle = safeColor(keyColor, '#27272a');
+			ctx.fill();
+			ctx.strokeStyle = 'rgba(255, 255, 255, 0.09)';
+			ctx.lineWidth = 1;
+			ctx.stroke();
+
+			ctx.fillStyle = safeColor(keyTextColor, '#fafafa');
+			ctx.font = '600 10px Inter, sans-serif';
+			ctx.textAlign = 'center';
+			ctx.textBaseline = 'middle';
+			ctx.fillText(keyLabel || '?', capX + capWidth / 2, capY + capHeight / 2 + 0.5);
+			ctx.restore();
+			return;
+		}
+
+		if (node.type === 'scrollbar' && node.scrollbarProps) {
+			const { orientation, value, thumbRatio, thumbColor } = node.scrollbarProps;
+			const vertical = orientation !== 'horizontal';
+			const trackLength = vertical ? height : width;
+			const thickness = vertical ? width : height;
+			if (trackLength <= 0 || thickness <= 0) return;
+
+			const ratio = Math.min(1, Math.max(0.05, thumbRatio));
+			const thumbLength = Math.min(
+				trackLength,
+				Math.max(Math.min(thickness, 12), trackLength * ratio)
+			);
+			const travel = Math.max(0, trackLength - thumbLength);
+			const offset = (travel * Math.min(100, Math.max(0, value))) / 100;
+			const radius = Math.min(thickness / 2, 4);
+
+			if (vertical) {
+				this.drawRoundedPath(x, y + offset, thickness, thumbLength, [
+					radius,
+					radius,
+					radius,
+					radius,
+				]);
+			} else {
+				this.drawRoundedPath(x + offset, y, thumbLength, thickness, [
+					radius,
+					radius,
+					radius,
+					radius,
+				]);
+			}
+			ctx.fillStyle = safeColor(thumbColor, '#fafafa');
+			ctx.fill();
+			return;
+		}
+	}
+
+	private drawInlineLabel(
+		label: string,
+		x: number,
+		y: number,
+		maxWidth: number,
+		height: number,
+		color: string
+	) {
+		if (!label || maxWidth <= 0) return;
+		const { ctx } = this;
+		ctx.save();
+		ctx.font = '400 12px Inter, sans-serif';
+		ctx.textAlign = 'left';
+		ctx.textBaseline = 'middle';
+		ctx.fillStyle = safeColor(color, '#f4f4f5');
+		ctx.fillText(label, x, y + height / 2, maxWidth);
+		ctx.restore();
+	}
+
+	private fontStack(fontFamily: TextProps['fontFamily']): string {
+		if (fontFamily === 'Minecraftia') return '"Minecraftia", "Silkscreen", monospace';
+		if (fontFamily === 'JetBrains Mono') return '"JetBrains Mono", monospace';
+		return 'Inter, sans-serif';
+	}
+
+	private runFont(run: McTextRun, textProps: TextProps): string {
+		const italic = run.italic ? 'italic ' : '';
+		const bold = run.bold ? 'bold ' : '';
+		return `${italic}${bold}${textProps.fontSize}px ${this.fontStack(textProps.fontFamily)}`;
+	}
+
+	private parseMcLine(line: string, baseColor: string, baseBold: boolean): McTextRun[] {
+		const runs: McTextRun[] = [];
+		let color = baseColor;
+		let bold = baseBold;
+		let italic = false;
+		let underline = false;
+		let strike = false;
+		let buffer = '';
+
+		const flush = () => {
+			if (!buffer) return;
+			runs.push({ text: buffer, color, bold, italic, underline, strike });
+			buffer = '';
+		};
+
+		for (let i = 0; i < line.length; i++) {
+			const char = line[i];
+			if (char === '§' && i + 1 < line.length) {
+				const code = line[i + 1].toLowerCase();
+				const colorCode = MC_COLOR_CODES.find(
+					(entry) => entry.code.toLowerCase() === `§${code}`
+				);
+				flush();
+				if (colorCode) {
+					// Minecraft keeps active formatting when the color changes.
+					color = colorCode.hex;
+				} else if (code === 'l') {
+					bold = true;
+				} else if (code === 'o') {
+					italic = true;
+				} else if (code === 'n') {
+					underline = true;
+				} else if (code === 'm') {
+					strike = true;
+				} else if (code === 'r') {
+					color = baseColor;
+					bold = baseBold;
+					italic = false;
+					underline = false;
+					strike = false;
+				}
+				i += 1;
+			} else {
+				buffer += char;
+			}
+		}
+		flush();
+		return runs;
+	}
+
+	private measureLine(runs: McTextRun[], textProps: TextProps): number {
+		const { ctx } = this;
+		let width = 0;
+		for (const run of runs) {
+			ctx.font = this.runFont(run, textProps);
+			width += ctx.measureText(run.text).width;
+		}
+		return width;
+	}
+
+	private renderMinecraftText(node: UINode) {
+		const { ctx } = this;
+		const textProps = node.textProps;
+		if (!textProps) return;
+		const { transform } = node;
+		const lines = String(textProps.content ?? '').split('\n');
+		const lineHeight = textProps.fontSize * 1.2;
+		const baseBold = textProps.fontWeight === 'bold';
+		const parsed = lines.map((line) =>
+			this.parseMcLine(line, safeColor(textProps.textColor, '#ffffff'), baseBold)
+		);
+		const widths = parsed.map((runs) => this.measureLine(runs, textProps));
+		const blockHeight = textProps.fontSize + (lines.length - 1) * lineHeight;
+		const top = transform.y + (transform.height - blockHeight) / 2;
+
+		ctx.save();
+		ctx.textAlign = 'left';
+		ctx.textBaseline = 'top';
+
+		for (let lineIndex = 0; lineIndex < parsed.length; lineIndex++) {
+			const lineWidth = widths[lineIndex];
+			let cursorX = transform.x;
+			if (textProps.textAlign === 'center') {
+				cursorX = transform.x + (transform.width - lineWidth) / 2;
+			} else if (textProps.textAlign === 'right') {
+				cursorX = transform.x + transform.width - lineWidth;
+			}
+			const lineY = top + lineIndex * lineHeight;
+
+			for (const run of parsed[lineIndex]) {
+				ctx.font = this.runFont(run, textProps);
+				const runWidth = ctx.measureText(run.text).width;
+
+				if (textProps.hasShadow) {
+					ctx.fillStyle = 'rgba(0, 0, 0, 0.65)';
+					ctx.fillText(run.text, cursorX + 1.2, lineY + 1.2);
+				}
+
+				ctx.fillStyle = safeColor(run.color, '#ffffff');
+				ctx.fillText(run.text, cursorX, lineY);
+
+				const thickness = Math.max(1, textProps.fontSize * 0.06);
+				if (run.underline) {
+					ctx.fillRect(
+						cursorX,
+						lineY + textProps.fontSize * 0.94,
+						runWidth,
+						thickness
+					);
+				}
+				if (run.strike) {
+					ctx.fillRect(
+						cursorX,
+						lineY + textProps.fontSize * 0.55,
+						runWidth,
+						thickness
+					);
+				}
+
+				cursorX += runWidth;
+			}
+		}
+
+		ctx.restore();
+	}
+
+	private renderGizmo(node: UINode, zoom: number, palette: CanvasPalette) {
+		const { ctx } = this;
+		const { x, y, width, height, rotation } = node.transform;
+		const pad = 1;
+
+		ctx.save();
+		if (rotation) {
+			const cx = x + width / 2;
+			const cy = y + height / 2;
+			ctx.translate(cx, cy);
+			ctx.rotate((rotation * Math.PI) / 180);
+			ctx.translate(-cx, -cy);
+		}
+
+		ctx.strokeStyle = palette.selection;
+		ctx.lineWidth = 1.5 / zoom;
+		ctx.strokeRect(x - pad, y - pad, width + pad * 2, height + pad * 2);
+
+		if (!node.locked) {
+			const handles: { type: HandleType; cx: number; cy: number }[] = [
+				{ type: 'tl', cx: x, cy: y },
+				{ type: 't', cx: x + width / 2, cy: y },
+				{ type: 'tr', cx: x + width, cy: y },
+				{ type: 'r', cx: x + width, cy: y + height / 2 },
+				{ type: 'br', cx: x + width, cy: y + height },
+				{ type: 'b', cx: x + width / 2, cy: y + height },
+				{ type: 'bl', cx: x, cy: y + height },
+				{ type: 'l', cx: x, cy: y + height / 2 },
+			];
+
+			const hs = HANDLE_SIZE / zoom;
+			for (const handle of handles) {
+				ctx.fillStyle = palette.handleFill;
+				ctx.fillRect(handle.cx - hs / 2, handle.cy - hs / 2, hs, hs);
+				ctx.strokeStyle = palette.selection;
+				ctx.lineWidth = 1.2 / zoom;
+				ctx.strokeRect(handle.cx - hs / 2, handle.cy - hs / 2, hs, hs);
+			}
+		}
+
+		// Keep the dimension badge a constant size on screen at any zoom.
+		const badgeText = `${Math.round(width)} × ${Math.round(height)}`;
+		const fontSize = 10 / zoom;
+		const padX = 4 / zoom;
+		const badgeHeight = 16 / zoom;
+		const gap = 6 / zoom;
+		ctx.font = `${fontSize}px Inter, sans-serif`;
+		const textW = ctx.measureText(badgeText).width;
+		const badgeW = textW + padX * 2;
+		const badgeX = x + width / 2 - badgeW / 2;
+		const badgeY = y + height + gap;
+
+		ctx.fillStyle = palette.badgeFill;
+		ctx.fillRect(badgeX, badgeY, badgeW, badgeHeight);
+		ctx.fillStyle = palette.badgeText;
+		ctx.textAlign = 'left';
+		ctx.textBaseline = 'middle';
+		ctx.fillText(badgeText, badgeX + padX, badgeY + badgeHeight / 2);
+
+		ctx.restore();
+	}
+
+	hitTest(
+		nodes: UINode[],
+		selectedNode: UINode | null,
+		worldX: number,
+		worldY: number,
+		zoom: number
+	): HitResult {
+		// 1. Handles of the selected node win over everything else.
+		// Rotated nodes keep their handles hidden; their resize math is not
+		// implemented yet, so we do not advertise handles we cannot honour.
+		if (
+			selectedNode &&
+			selectedNode.visible &&
+			!selectedNode.locked &&
+			!selectedNode.transform.rotation
+		) {
+			const { x, y, width, height } = selectedNode.transform;
+			const small = Math.min(width, height) * zoom < 18;
+			const hs = Math.min(
+				(HANDLE_SIZE + 4) / zoom,
+				Math.max(6 / zoom, Math.min(width, height) * 0.45)
+			);
+
+			const handles: { type: HandleType; cx: number; cy: number }[] = small
+				? [
+						{ type: 'tl', cx: x, cy: y },
+						{ type: 'tr', cx: x + width, cy: y },
+						{ type: 'br', cx: x + width, cy: y + height },
+						{ type: 'bl', cx: x, cy: y + height },
+					]
+				: [
+						{ type: 'tl', cx: x, cy: y },
+						{ type: 't', cx: x + width / 2, cy: y },
+						{ type: 'tr', cx: x + width, cy: y },
+						{ type: 'r', cx: x + width, cy: y + height / 2 },
+						{ type: 'br', cx: x + width, cy: y + height },
+						{ type: 'b', cx: x + width / 2, cy: y + height },
+						{ type: 'bl', cx: x, cy: y + height },
+						{ type: 'l', cx: x, cy: y + height / 2 },
+					];
+
+			for (const handle of handles) {
+				if (
+					worldX >= handle.cx - hs / 2 &&
+					worldX <= handle.cx + hs / 2 &&
+					worldY >= handle.cy - hs / 2 &&
+					worldY <= handle.cy + hs / 2
+				) {
+					return { node: selectedNode, handle: handle.type };
+				}
+			}
+		}
+
+		// 2. Nodes, topmost first, children before their parent.
+		const checkNode = (node: UINode, px: number, py: number): UINode | null => {
+			if (!node.visible || node.locked) return null;
+
+			let localX = px;
+			let localY = py;
+			if (node.transform.rotation) {
+				const cx = node.transform.x + node.transform.width / 2;
+				const cy = node.transform.y + node.transform.height / 2;
+				const angle = (-node.transform.rotation * Math.PI) / 180;
+				const dx = px - cx;
+				const dy = py - cy;
+				localX = cx + dx * Math.cos(angle) - dy * Math.sin(angle);
+				localY = cy + dx * Math.sin(angle) + dy * Math.cos(angle);
+			}
+
+			// Children live in the parent's rotated coordinate space, so they
+			// receive the already-unrotated point.
+			for (let i = node.children.length - 1; i >= 0; i--) {
+				const found = checkNode(node.children[i], localX, localY);
+				if (found) return found;
+			}
+
+			const { x, y, width, height } = node.transform;
+			if (localX >= x && localX <= x + width && localY >= y && localY <= y + height) {
+				return node;
+			}
+			return null;
+		};
+
+		for (let i = nodes.length - 1; i >= 0; i--) {
+			const hit = checkNode(nodes[i], worldX, worldY);
+			if (hit) return { node: hit, handle: null };
+		}
+
+		return { node: null, handle: null };
+	}
+
+	private findVisibleNode(id: string, list: UINode[]): UINode | null {
+		for (const node of list) {
+			if (!node.visible) continue;
+			if (node.id === id) return node;
+			const found = this.findVisibleNode(id, node.children);
+			if (found) return found;
+		}
+		return null;
+	}
 }

@@ -1,4 +1,60 @@
-import type { UINode } from '../types/schema';
+import type {
+	NodeStyle,
+	NodeType,
+	TextProps,
+	Transform,
+	UINode,
+} from '../types/schema';
+import { createNode } from '../utils/nodeFactory';
+
+function makeNode(
+	id: string,
+	type: NodeType,
+	name: string,
+	box: Transform,
+	style: Partial<NodeStyle> = {},
+	extra: Partial<Omit<UINode, 'id' | 'name' | 'type' | 'transform' | 'style' | 'children'>> = {},
+	children: UINode[] = []
+): UINode {
+	const base = createNode(type);
+	return {
+		...base,
+		id,
+		name,
+		transform: { ...base.transform, ...box },
+		style: { ...base.style, ...style },
+		...extra,
+		children,
+	};
+}
+
+function label(
+	id: string,
+	name: string,
+	box: Transform,
+	content: string,
+	options: Partial<TextProps> = {}
+): UINode {
+	return makeNode(
+		id,
+		'text',
+		name,
+		box,
+		{ fillType: 'none', fillColor: '#00000000', radius: [0, 0, 0, 0] },
+		{
+			textProps: {
+				content,
+				fontSize: 11,
+				fontFamily: 'Inter',
+				fontWeight: 'normal',
+				textColor: '#ffffff',
+				textAlign: 'left',
+				hasShadow: false,
+				...options,
+			},
+		}
+	);
+}
 
 export interface PresetTemplate {
   id: string;
@@ -662,4 +718,218 @@ export const PRESET_TEMPLATES: PresetTemplate[] = [
       },
     ],
   },
+	{
+		id: 'notification-toast',
+		name: 'Notification Toast',
+		category: 'Notification',
+		description: 'Module-toggle toast with status icon, accent progress bar and dismiss control.',
+		nodes: [
+			makeNode(
+				'toast-root',
+				'panel',
+				'Notification Toast',
+				{ x: 40, y: 40, width: 320, height: 76 },
+				{
+					fillType: 'gradient',
+					fillColor: '#121217f5',
+					gradient: { type: 'linear', startColor: '#171822f5', endColor: '#0e0f14fa', angle: 135 },
+					radius: [10, 10, 10, 10],
+					border: { enabled: true, width: 1, color: '#31324799' },
+					shadow: { enabled: true, color: '#000000cc', blur: 20, spread: 3, offsetX: 0, offsetY: 6 },
+				},
+				{},
+				[
+					makeNode('toast-accent', 'rect', 'Accent Bar', { x: 48, y: 52, width: 3, height: 52 }, {
+						fillType: 'solid', fillColor: '#a855f7', radius: [2, 2, 2, 2],
+					}),
+					makeNode('toast-icon-bg', 'rect', 'Status Icon Background', { x: 60, y: 56, width: 28, height: 28 }, {
+						fillType: 'solid', fillColor: '#a855f733', radius: [14, 14, 14, 14],
+						border: { enabled: true, width: 1, color: '#a855f799' },
+					}),
+					label('toast-icon', 'Status Icon', { x: 60, y: 56, width: 28, height: 28 }, '✓', {
+						fontSize: 13, fontWeight: 'bold', textColor: '#c084fc', textAlign: 'center',
+					}),
+					label('toast-title', 'Toast Title', { x: 98, y: 56, width: 220, height: 14 }, '§d§lModule enabled', {
+						fontSize: 12, fontWeight: 'bold', textColor: '#f5f3ff',
+					}),
+					label('toast-body', 'Toast Body', { x: 98, y: 72, width: 240, height: 12 }, 'KillAura is now active on your client.', {
+						fontSize: 10, textColor: '#a1a1aa',
+					}),
+					makeNode('toast-progress', 'progressBar', 'Auto-dismiss Progress', { x: 98, y: 96, width: 230, height: 4 }, {
+						fillType: 'solid', fillColor: '#27272a', radius: [2, 2, 2, 2],
+					}, { progressBarProps: { value: 62, barColor: '#a855f7' } }),
+					label('toast-close', 'Dismiss', { x: 332, y: 48, width: 18, height: 14 }, '×', {
+						fontSize: 14, textColor: '#71717a', textAlign: 'center',
+					}),
+				]
+			),
+		],
+	},
+	{
+		id: 'scoreboard-hud',
+		name: 'Scoreboard HUD',
+		category: 'HUD',
+		description: 'Compact server scoreboard with title, divider, stat rows and a footer watermark.',
+		nodes: [
+			makeNode(
+				'sb-root',
+				'panel',
+				'Scoreboard Panel',
+				{ x: 720, y: 40, width: 200, height: 178 },
+				{
+					fillType: 'gradient',
+					fillColor: '#111218f2',
+					gradient: { type: 'linear', startColor: '#171822f5', endColor: '#0e0f14fa', angle: 135 },
+					radius: [8, 8, 8, 8],
+					border: { enabled: true, width: 1, color: '#31324799' },
+					shadow: { enabled: true, color: '#000000aa', blur: 16, spread: 2, offsetX: 0, offsetY: 4 },
+				},
+				{},
+				[
+					label('sb-title', 'Scoreboard Title', { x: 736, y: 52, width: 168, height: 14 }, '§e§lSCOREBOARD', {
+						fontSize: 12, fontWeight: 'bold', textColor: '#fef9c3',
+					}),
+					makeNode('sb-rule', 'divider', 'Title Divider', { x: 736, y: 70, width: 168, height: 1 }, {
+						fillType: 'solid', fillColor: '#ffffff22', radius: [0, 0, 0, 0],
+					}),
+					label('sb-label-1', 'Kills Label', { x: 736, y: 78, width: 100, height: 12 }, '§7Kills', { fontSize: 10, textColor: '#d4d4d8' }),
+					label('sb-value-1', 'Kills Value', { x: 846, y: 78, width: 58, height: 12 }, '§f12', { fontSize: 10, textColor: '#ffffff', textAlign: 'right' }),
+					label('sb-label-2', 'Deaths Label', { x: 736, y: 96, width: 100, height: 12 }, '§7Deaths', { fontSize: 10, textColor: '#d4d4d8' }),
+					label('sb-value-2', 'Deaths Value', { x: 846, y: 96, width: 58, height: 12 }, '§f3', { fontSize: 10, textColor: '#ffffff', textAlign: 'right' }),
+					label('sb-label-3', 'KD Label', { x: 736, y: 114, width: 100, height: 12 }, '§7K/D', { fontSize: 10, textColor: '#d4d4d8' }),
+					label('sb-value-3', 'KD Value', { x: 846, y: 114, width: 58, height: 12 }, '§a4.00', { fontSize: 10, textColor: '#ffffff', textAlign: 'right' }),
+					label('sb-label-4', 'Ping Label', { x: 736, y: 132, width: 100, height: 12 }, '§7Ping', { fontSize: 10, textColor: '#d4d4d8' }),
+					label('sb-value-4', 'Ping Value', { x: 846, y: 132, width: 58, height: 12 }, '§f16ms', { fontSize: 10, textColor: '#ffffff', textAlign: 'right' }),
+					label('sb-label-5', 'Online Label', { x: 736, y: 150, width: 100, height: 12 }, '§7Online', { fontSize: 10, textColor: '#d4d4d8' }),
+					label('sb-value-5', 'Online Value', { x: 846, y: 150, width: 58, height: 12 }, '§a1,204', { fontSize: 10, textColor: '#ffffff', textAlign: 'right' }),
+					makeNode('sb-footer-rule', 'divider', 'Footer Divider', { x: 736, y: 170, width: 168, height: 1 }, {
+						fillType: 'solid', fillColor: '#ffffff14', radius: [0, 0, 0, 0],
+					}),
+					label('sb-footer', 'Server Address', { x: 736, y: 178, width: 168, height: 10 }, '§8blossom.client', {
+						fontSize: 9, textColor: '#71717a',
+					}),
+				]
+			),
+		],
+	},
+	{
+		id: 'keystroke-hud',
+		name: 'Keystroke HUD (WASD)',
+		category: 'HUD',
+		description: 'Movement key display built from label-less Keybind chips inside a glass panel.',
+		nodes: [
+			makeNode(
+				'keys-panel',
+				'panel',
+				'Keystroke Panel',
+				{ x: 38, y: 414, width: 128, height: 82 },
+				{
+					fillType: 'gradient',
+					fillColor: '#121217e6',
+					gradient: { type: 'linear', startColor: '#1a1a24f5', endColor: '#101016f5', angle: 90 },
+					radius: [10, 10, 10, 10],
+					border: { enabled: true, width: 1, color: '#38384a80' },
+					shadow: { enabled: true, color: '#000000aa', blur: 14, spread: 2, offsetX: 0, offsetY: 4 },
+				},
+				{},
+				[
+					label('keys-title', 'Panel Label', { x: 46, y: 420, width: 100, height: 10 }, 'MOVEMENT', {
+						fontSize: 8, fontWeight: 'bold', textColor: '#71717a',
+					}),
+					makeNode('key-w', 'keybind', 'Key W', { x: 86, y: 434, width: 28, height: 18 }, {}, {
+						keybindProps: { label: '', keyLabel: 'W', labelColor: '#d4d4d8', keyColor: '#f4f4f5', keyTextColor: '#18181b', showLabel: false },
+					}),
+					makeNode('key-a', 'keybind', 'Key A', { x: 54, y: 456, width: 28, height: 18 }, {}, {
+						keybindProps: { label: '', keyLabel: 'A', labelColor: '#d4d4d8', keyColor: '#f4f4f5', keyTextColor: '#18181b', showLabel: false },
+					}),
+					makeNode('key-s', 'keybind', 'Key S', { x: 86, y: 456, width: 28, height: 18 }, {}, {
+						keybindProps: { label: '', keyLabel: 'S', labelColor: '#d4d4d8', keyColor: '#f4f4f5', keyTextColor: '#18181b', showLabel: false },
+					}),
+					makeNode('key-d', 'keybind', 'Key D', { x: 118, y: 456, width: 28, height: 18 }, {}, {
+						keybindProps: { label: '', keyLabel: 'D', labelColor: '#d4d4d8', keyColor: '#f4f4f5', keyTextColor: '#18181b', showLabel: false },
+					}),
+				]
+			),
+		],
+	},
+	{
+		id: 'clickgui-settings',
+		name: 'ClickGUI Settings Window',
+		category: 'ClickGUI',
+		description: 'Settings window with keybinds, dropdown, radio group, toggle and scrollbar.',
+		nodes: [
+			makeNode(
+				'set-root',
+				'panel',
+				'Settings Window',
+				{ x: 60, y: 50, width: 300, height: 270 },
+				{
+					fillType: 'gradient',
+					fillColor: '#13141cf5',
+					gradient: { type: 'linear', startColor: '#181924fa', endColor: '#101118fa', angle: 180 },
+					radius: [8, 8, 8, 8],
+					border: { enabled: true, width: 1, color: '#2d2e42cc' },
+					shadow: { enabled: true, color: '#000000dd', blur: 24, spread: 4, offsetX: 0, offsetY: 8 },
+				},
+				{},
+				[
+					makeNode('set-header', 'rect', 'Header Banner', { x: 60, y: 50, width: 300, height: 40 }, {
+						fillType: 'gradient', fillColor: '#8b5cf6',
+						gradient: { type: 'linear', startColor: '#7c3aed', endColor: '#9333ea', angle: 90 },
+						radius: [8, 8, 0, 0],
+					}),
+					label('set-title', 'Window Title', { x: 76, y: 62, width: 180, height: 16 }, '§lSETTINGS', {
+						fontSize: 13, fontWeight: 'bold', textColor: '#ffffff',
+					}),
+					label('set-close', 'Close Button', { x: 332, y: 60, width: 16, height: 16 }, '×', {
+						fontSize: 14, textColor: '#e9d5ff', textAlign: 'center',
+					}),
+					makeNode('set-bind-1', 'keybind', 'Toggle Sprint Keybind', { x: 76, y: 104, width: 252, height: 18 }, {}, {
+						keybindProps: { label: 'Toggle Sprint', keyLabel: 'R', labelColor: '#e4e4e7', keyColor: '#27272a', keyTextColor: '#fafafa', showLabel: true },
+					}),
+					makeNode('set-bind-2', 'keybind', 'ClickGUI Keybind', { x: 76, y: 130, width: 252, height: 18 }, {}, {
+						keybindProps: { label: 'Click GUI', keyLabel: 'RSHIFT', labelColor: '#e4e4e7', keyColor: '#27272a', keyTextColor: '#fafafa', showLabel: true },
+					}),
+					makeNode('set-rule', 'divider', 'Header Divider', { x: 76, y: 156, width: 252, height: 1 }, {
+						fillType: 'solid', fillColor: '#ffffff14', radius: [0, 0, 0, 0],
+					}),
+					label('set-mode-label', 'Mode Label', { x: 76, y: 166, width: 100, height: 12 }, 'Mode', {
+						fontSize: 10, textColor: '#a1a1aa',
+					}),
+					makeNode('set-dropdown', 'dropdown', 'Mode Dropdown', { x: 76, y: 182, width: 252, height: 30 }, {
+						fillType: 'solid', fillColor: '#18181b', radius: [6, 6, 6, 6],
+						border: { enabled: true, width: 1, color: '#3f3f46' },
+					}, {
+						dropdownProps: { value: 'Vanilla', placeholder: 'Select a mode', textColor: '#f4f4f5', placeholderColor: '#a1a1aa', chevronColor: '#a1a1aa' },
+					}),
+					makeNode('set-radio-legit', 'radio', 'Legit Option', { x: 76, y: 224, width: 110, height: 20 }, {
+						fillType: 'none', radius: [0, 0, 0, 0], border: { enabled: true, width: 1.5, color: '#52525b' },
+					}, {
+						radioProps: { label: 'Legit', checked: true, accentColor: '#a855f7', textColor: '#d4d4d8' },
+					}),
+					makeNode('set-radio-blatant', 'radio', 'Blatant Option', { x: 196, y: 224, width: 110, height: 20 }, {
+						fillType: 'none', radius: [0, 0, 0, 0], border: { enabled: true, width: 1.5, color: '#52525b' },
+					}, {
+						radioProps: { label: 'Blatant', checked: false, accentColor: '#a855f7', textColor: '#d4d4d8' },
+					}),
+					label('set-anim-label', 'Animations Label', { x: 76, y: 256, width: 120, height: 12 }, 'Animations', {
+						fontSize: 11, textColor: '#d4d4d8',
+					}),
+					makeNode('set-switch', 'switch', 'Animations Switch', { x: 290, y: 250, width: 38, height: 22 }, {
+						fillType: 'solid', fillColor: '#27272a', radius: [11, 11, 11, 11],
+					}, {
+						switchProps: { checked: true, accentColor: '#a855f7' },
+					}),
+					makeNode('set-scroll', 'scrollbar', 'Settings Scrollbar', { x: 344, y: 104, width: 5, height: 150 }, {
+						fillType: 'solid', fillColor: '#1d1e2b', radius: [2.5, 2.5, 2.5, 2.5],
+					}, {
+						scrollbarProps: { orientation: 'vertical', value: 25, thumbRatio: 0.3, thumbColor: '#a855f7' },
+					}),
+					label('set-footer', 'Window Footer', { x: 76, y: 286, width: 252, height: 12 }, '§8Right-click a module for options', {
+						fontSize: 9, textColor: '#71717a',
+					}),
+				]
+			),
+		],
+	},
 ];

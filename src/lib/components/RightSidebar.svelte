@@ -1,999 +1,1444 @@
 <script lang="ts">
-  import { editor } from '$lib/stores/editor.svelte';
-  import { MC_COLOR_CODES } from '$lib/types/schema';
-  import { generateKotlinNanoVG } from '$lib/codegen/kotlinNanoVG';
-  import { generateVanillaMinecraft } from '$lib/codegen/vanillaOpenGL';
-  import Button from '$lib/components/ui/button/button.svelte';
-  import Badge from '$lib/components/ui/badge/badge.svelte';
-  import Input from '$lib/components/ui/input/input.svelte';
-  import Switch from '$lib/components/ui/switch/switch.svelte';
-  import Slider from '$lib/components/ui/slider/slider.svelte';
-  import { Tabs, TabsContent, TabsList, TabsTrigger } from '$lib/components/ui/tabs';
-  import {
-    Sliders,
-    Code2,
-    Check,
-    Copy,
-    Type,
-    Move,
-    Paintbrush,
-    MousePointer2,
-    ChevronDown,
-    Component,
-  } from '@lucide/svelte';
+	import { onDestroy } from 'svelte';
+	import { editor } from '$lib/stores/editor.svelte';
+	import { MC_COLOR_CODES, type UINode } from '$lib/types/schema';
+	import { nodeTypeLabel } from '$lib/types/nodeCatalog';
+	import { copyText } from '$lib/utils/clipboard';
+	import { generateKotlinNanoVG } from '$lib/codegen/kotlinNanoVG';
+	import { generateVanillaMinecraft } from '$lib/codegen/vanillaOpenGL';
+	import Button from '$lib/components/ui/button/button.svelte';
+	import Badge from '$lib/components/ui/badge/badge.svelte';
+	import Input from '$lib/components/ui/input/input.svelte';
+	import Switch from '$lib/components/ui/switch/switch.svelte';
+	import Slider from '$lib/components/ui/slider/slider.svelte';
+	import { Textarea } from '$lib/components/ui/textarea';
+	import { Tabs, TabsContent, TabsList, TabsTrigger } from '$lib/components/ui/tabs';
+	import InspectorSection from '$lib/components/inspector/InspectorSection.svelte';
+	import ColorField from '$lib/components/inspector/ColorField.svelte';
+	import {
+		AlignCenterHorizontal,
+		AlignCenterVertical,
+		AlignEndHorizontal,
+		AlignEndVertical,
+		AlignStartHorizontal,
+		AlignStartVertical,
+		ArrowDown,
+		ArrowUp,
+		BringToFront,
+		Check,
+		ChevronDown,
+		Code2,
+		Component as ComponentIcon,
+		Copy,
+		LayoutGrid,
+		Lock,
+		Move,
+		MousePointer2,
+		Paintbrush,
+		SendToBack,
+		Sliders,
+		TextAlignCenter,
+		TextAlignEnd,
+		TextAlignStart,
+		Type,
+		Unlock,
+	} from '@lucide/svelte';
 
-  let activeTab = $state('inspector');
-  let codeTarget = $state<'kotlin' | 'vanilla' | 'json'>('kotlin');
-  let copyFeedback = $state(false);
+	let activeTab = $state('inspector');
+	let codeTarget = $state<'kotlin' | 'vanilla' | 'json'>('kotlin');
+	let copyFeedback = $state(false);
+	let copyError = $state(false);
+	let contentEl = $state<HTMLTextAreaElement | null>(null);
+	let feedbackTimer: ReturnType<typeof setTimeout> | undefined;
 
-  const selected = $derived(editor.selectedNode);
+	const selected = $derived(editor.selectedNode);
+	const alignTarget = $derived(
+		selected && editor.findParent(selected.id)?.parent ? 'parent' : 'screen'
+	);
 
-  const generatedCode = $derived.by(() => {
-    if (codeTarget === 'kotlin') {
-      return generateKotlinNanoVG(editor.nodes);
-    } else if (codeTarget === 'vanilla') {
-      return generateVanillaMinecraft(editor.nodes);
-    } else {
-      return JSON.stringify(editor.nodes, null, 2);
-    }
-  });
+	const generatedCode = $derived.by(() => {
+		if (activeTab !== 'code') return '';
+		if (codeTarget === 'kotlin') return generateKotlinNanoVG(editor.nodes);
+		if (codeTarget === 'vanilla') return generateVanillaMinecraft(editor.nodes);
+		return JSON.stringify(editor.exportDocument(), null, 2);
+	});
 
-  async function copyCode() {
-    try {
-      await navigator.clipboard.writeText(generatedCode);
-      copyFeedback = true;
-      setTimeout(() => (copyFeedback = false), 2000);
-    } catch (err) {
-      console.error(err);
-    }
-  }
+	onDestroy(() => {
+		if (feedbackTimer) clearTimeout(feedbackTimer);
+	});
 
-  function insertMcCode(code: string) {
-    if (!selected?.textProps) return;
-    editor.updateNode(selected.id, (n) => {
-      if (n.textProps) {
-        n.textProps.content += code;
-      }
-    });
-  }
+	const componentTypes = [
+		'switch',
+		'slider',
+		'progressBar',
+		'badge',
+		'checkbox',
+		'radio',
+		'input',
+		'dropdown',
+		'keybind',
+		'scrollbar',
+	];
 
-  type TransformKey = 'x' | 'y' | 'width' | 'height';
+	async function copyCode() {
+		const ok = await copyText(generatedCode);
+		copyFeedback = ok;
+		copyError = !ok;
+		if (feedbackTimer) clearTimeout(feedbackTimer);
+		feedbackTimer = setTimeout(() => {
+			copyFeedback = false;
+			copyError = false;
+		}, 2000);
+	}
 
-  function updateTransform(key: TransformKey, raw: string) {
-    if (!selected) return;
-    const value = parseFloat(raw);
-    if (Number.isNaN(value)) return;
+	function update(mutator: (node: UINode) => void) {
+		const node = editor.selectedNode;
+		if (node) editor.updateNode(node.id, mutator);
+	}
 
-    if (key === 'x' || key === 'y') {
-      editor.moveNode(
-        selected.id,
-        key === 'x' ? value : selected.transform.x,
-        key === 'y' ? value : selected.transform.y,
-      );
-      return;
-    }
+	type TransformKey = 'x' | 'y' | 'width' | 'height';
 
-    editor.updateNode(selected.id, (n) => {
-      n.transform[key] = Math.max(5, value);
-    });
-  }
+	function updateTransform(key: TransformKey, raw: string) {
+		const node = editor.selectedNode;
+		if (!node) return;
+		const value = parseFloat(raw);
+		if (!Number.isFinite(value)) return;
 
-  function setFillType(type: 'solid' | 'gradient' | 'none') {
-    if (!selected) return;
-    editor.updateNode(selected.id, (n) => {
-      n.style.fillType = type;
-      if (type === 'gradient' && !n.style.gradient) {
-        n.style.gradient = {
-          type: 'linear',
-          startColor: '#a1a1aa',
-          endColor: '#52525b',
-          angle: 90,
-        };
-      }
-    });
-  }
+		if (key === 'x' || key === 'y') {
+			editor.moveNode(
+				node.id,
+				key === 'x' ? value : node.transform.x,
+				key === 'y' ? value : node.transform.y
+			);
+			return;
+		}
 
-  // The native color picker only understands #RRGGBB. Keep the existing alpha.
-  function preserveAlpha(hex: string, previous: string): string {
-    return previous.length === 9 ? `${hex.slice(0, 7)}${previous.slice(7)}` : hex;
-  }
+		editor.updateNode(node.id, (target) => {
+			target.transform[key] = Math.max(1, value);
+		});
+	}
+
+	function setFillType(type: 'solid' | 'gradient' | 'none') {
+		update((node) => {
+			node.style.fillType = type;
+			if (
+				type === 'solid' &&
+				(!node.style.fillColor || node.style.fillColor === 'transparent')
+			) {
+				node.style.fillColor = '#2a2b3d';
+			}
+			if (type === 'gradient' && !node.style.gradient) {
+				node.style.gradient = {
+					type: 'linear',
+					startColor:
+						node.style.fillColor && node.style.fillColor !== 'transparent'
+							? node.style.fillColor
+							: '#a1a1aa',
+					endColor: '#52525b',
+					angle: 90,
+				};
+			}
+		});
+	}
+
+	function insertMcCode(code: string) {
+		const node = editor.selectedNode;
+		if (!node?.textProps) return;
+		const current = node.textProps.content;
+		const start = contentEl?.selectionStart ?? current.length;
+		const end = contentEl?.selectionEnd ?? current.length;
+		const next = `${current.slice(0, start)}${code}${current.slice(end)}`;
+		editor.updateNode(node.id, (target) => {
+			if (target.textProps) target.textProps.content = next;
+		});
+		requestAnimationFrame(() => {
+			if (!contentEl) return;
+			contentEl.focus();
+			const position = start + code.length;
+			contentEl.setSelectionRange(position, position);
+		});
+	}
+
+	function setAnchor(axis: 'horizontal' | 'vertical', value: string) {
+		const node = editor.selectedNode;
+		if (node) editor.setAnchor(node.id, axis, value);
+	}
+
+	function align(horizontal?: 'left' | 'center' | 'right', vertical?: 'top' | 'middle' | 'bottom') {
+		const node = editor.selectedNode;
+		if (node) editor.alignNode(node.id, horizontal, vertical, 'parent');
+	}
+
+	function segmentedClass(isActive: boolean): string {
+		return `h-6 rounded-[5px] px-1 text-[11px] font-medium transition-colors ${
+			isActive
+				? 'bg-background text-foreground shadow-xs dark:bg-input/70'
+				: 'text-muted-foreground hover:text-foreground'
+		}`;
+	}
 </script>
 
 <aside class="z-10 flex w-80 shrink-0 select-none flex-col border-l border-border bg-muted/30">
-  <Tabs bind:value={activeTab} class="flex h-full min-h-0 flex-col gap-0">
-    <div class="border-b border-border p-2">
-      <TabsList class="w-full">
-        <TabsTrigger value="inspector" class="gap-1.5 px-1.5 text-xs">
-          <Sliders class="size-3.5" />
-          Inspector
-        </TabsTrigger>
-        <TabsTrigger value="code" class="gap-1.5 px-1.5 text-xs">
-          <Code2 class="size-3.5" />
-          Code
-        </TabsTrigger>
-      </TabsList>
-    </div>
+	<Tabs bind:value={activeTab} class="flex h-full min-h-0 flex-col gap-0">
+		<div class="border-b border-border p-2">
+			<TabsList class="w-full">
+				<TabsTrigger value="inspector" class="gap-1.5 px-1.5 text-xs">
+					<Sliders class="size-3.5" />
+					Inspector
+				</TabsTrigger>
+				<TabsTrigger value="code" class="gap-1.5 px-1.5 text-xs">
+					<Code2 class="size-3.5" />
+					Code
+				</TabsTrigger>
+			</TabsList>
+		</div>
 
-    <!-- Inspector -->
-    <TabsContent value="inspector" class="m-0 min-h-0 flex-1 overflow-y-auto">
-      {#if !selected}
-        <div class="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
-          <div class="flex size-9 items-center justify-center rounded-lg border border-border bg-card">
-            <MousePointer2 class="size-4 text-muted-foreground" />
-          </div>
-          <div>
-            <p class="text-xs font-medium text-foreground">No selection</p>
-            <p class="mt-1 text-[11px] leading-relaxed text-muted-foreground">
-              Select an element on the canvas or from the layers panel to edit its properties.
-            </p>
-          </div>
-        </div>
-      {:else}
-        <!-- Element identity -->
-        <section class="flex items-center gap-2 border-b border-border px-4 py-3">
-          <Input
-            type="text"
-            value={selected.name}
-            oninput={(e) => {
-              const val = e.currentTarget.value;
-              editor.updateNode(selected.id, (n) => (n.name = val));
-            }}
-            class="h-8 flex-1 text-xs font-medium"
-            aria-label="Element name"
-          />
-          <Badge variant="secondary" class="h-5 shrink-0 px-1.5 text-[10px] capitalize text-muted-foreground">
-            {selected.type}
-          </Badge>
-        </section>
+		<!-- Inspector -->
+		<TabsContent value="inspector" class="m-0 min-h-0 flex-1 overflow-y-auto">
+			{#if !selected}
+				<div class="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
+					<div class="flex size-9 items-center justify-center rounded-lg border border-border bg-card">
+						<MousePointer2 class="size-4 text-muted-foreground" />
+					</div>
+					<div>
+						<p class="text-xs font-medium text-foreground">No selection</p>
+						<p class="mt-1 text-[11px] leading-relaxed text-muted-foreground">
+							Select an element on the canvas or from the layers panel to edit its properties.
+						</p>
+					</div>
+				</div>
+			{:else}
+				<!-- Identity -->
+				<section class="flex items-center gap-2 border-b border-border px-4 py-3">
+					<Input
+						type="text"
+						value={selected.name}
+						oninput={(e) => {
+							const value = e.currentTarget.value;
+							update((node) => (node.name = value));
+						}}
+						class="h-8 flex-1 text-xs font-medium"
+						aria-label="Element name"
+					/>
+					<Badge
+						variant="secondary"
+						class="h-5 shrink-0 px-1.5 text-[10px] text-muted-foreground"
+					>
+						{nodeTypeLabel(selected.type)}
+					</Badge>
+					<Button
+						variant={selected.locked ? 'secondary' : 'ghost'}
+						size="icon-xs"
+						onclick={() => update((node) => (node.locked = !node.locked))}
+						title={selected.locked ? 'Unlock element' : 'Lock element'}
+						aria-label={selected.locked ? 'Unlock element' : 'Lock element'}
+						aria-pressed={selected.locked}
+					>
+						{#if selected.locked}
+							<Lock class="size-3.5" />
+						{:else}
+							<Unlock class="size-3.5" />
+						{/if}
+					</Button>
+				</section>
 
-        <!-- Layout -->
-        <section class="space-y-3 border-b border-border px-4 py-4">
-          <div class="flex items-center gap-2">
-            <Move class="size-3.5 text-muted-foreground" />
-            <h2 class="text-xs font-medium text-foreground">Position & size</h2>
-          </div>
+				<!-- Arrange -->
+				<InspectorSection title="Arrange" icon={LayoutGrid}>
+					<div class="space-y-2">
+						<div class="flex items-center justify-between gap-2">
+							<span class="text-[10px] text-muted-foreground">Align in {alignTarget}</span>
+							<div class="flex items-center gap-0.5">
+								<Button
+									variant="ghost"
+									size="icon-xs"
+									onclick={() => align('left')}
+									title="Align left"
+									aria-label="Align left"
+								>
+									<AlignStartVertical class="size-3.5" />
+								</Button>
+								<Button
+									variant="ghost"
+									size="icon-xs"
+									onclick={() => align('center')}
+									title="Align horizontal center"
+									aria-label="Align horizontal center"
+								>
+									<AlignCenterVertical class="size-3.5" />
+								</Button>
+								<Button
+									variant="ghost"
+									size="icon-xs"
+									onclick={() => align('right')}
+									title="Align right"
+									aria-label="Align right"
+								>
+									<AlignEndVertical class="size-3.5" />
+								</Button>
+								<span class="mx-1 h-4 w-px bg-border"></span>
+								<Button
+									variant="ghost"
+									size="icon-xs"
+									onclick={() => align(undefined, 'top')}
+									title="Align top"
+									aria-label="Align top"
+								>
+									<AlignStartHorizontal class="size-3.5" />
+								</Button>
+								<Button
+									variant="ghost"
+									size="icon-xs"
+									onclick={() => align(undefined, 'middle')}
+									title="Align vertical center"
+									aria-label="Align vertical center"
+								>
+									<AlignCenterHorizontal class="size-3.5" />
+								</Button>
+								<Button
+									variant="ghost"
+									size="icon-xs"
+									onclick={() => align(undefined, 'bottom')}
+									title="Align bottom"
+									aria-label="Align bottom"
+								>
+									<AlignEndHorizontal class="size-3.5" />
+								</Button>
+							</div>
+						</div>
 
-          <div class="grid grid-cols-2 gap-2">
-            <div class="relative">
-              <span class="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 font-mono text-[10px] text-muted-foreground">X</span>
-              <Input
-                type="number"
-                value={Math.round(selected.transform.x)}
-                oninput={(e) => updateTransform('x', e.currentTarget.value)}
-                class="h-8 pl-6 font-mono text-xs tabular-nums"
-              />
-            </div>
-            <div class="relative">
-              <span class="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 font-mono text-[10px] text-muted-foreground">Y</span>
-              <Input
-                type="number"
-                value={Math.round(selected.transform.y)}
-                oninput={(e) => updateTransform('y', e.currentTarget.value)}
-                class="h-8 pl-6 font-mono text-xs tabular-nums"
-              />
-            </div>
-            <div class="relative">
-              <span class="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 font-mono text-[10px] text-muted-foreground">W</span>
-              <Input
-                type="number"
-                value={Math.round(selected.transform.width)}
-                oninput={(e) => updateTransform('width', e.currentTarget.value)}
-                class="h-8 pl-6 font-mono text-xs tabular-nums"
-              />
-            </div>
-            <div class="relative">
-              <span class="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 font-mono text-[10px] text-muted-foreground">H</span>
-              <Input
-                type="number"
-                value={Math.round(selected.transform.height)}
-                oninput={(e) => updateTransform('height', e.currentTarget.value)}
-                class="h-8 pl-6 font-mono text-xs tabular-nums"
-              />
-            </div>
-          </div>
+						<div class="flex items-center justify-between gap-2">
+							<span class="text-[10px] text-muted-foreground">Layer order</span>
+							<div class="flex items-center gap-0.5">
+								<Button
+									variant="ghost"
+									size="icon-xs"
+									onclick={() => editor.sendBackward(selected.id)}
+									title="Send backward (Ctrl+[)"
+									aria-label="Send backward"
+								>
+									<ArrowDown class="size-3.5" />
+								</Button>
+								<Button
+									variant="ghost"
+									size="icon-xs"
+									onclick={() => editor.bringForward(selected.id)}
+									title="Bring forward (Ctrl+])"
+									aria-label="Bring forward"
+								>
+									<ArrowUp class="size-3.5" />
+								</Button>
+								<Button
+									variant="ghost"
+									size="icon-xs"
+									onclick={() => editor.sendToBack(selected.id)}
+									title="Send to back (Ctrl+Shift+[)"
+									aria-label="Send to back"
+								>
+									<SendToBack class="size-3.5" />
+								</Button>
+								<Button
+									variant="ghost"
+									size="icon-xs"
+									onclick={() => editor.bringToFront(selected.id)}
+									title="Bring to front (Ctrl+Shift+])"
+									aria-label="Bring to front"
+								>
+									<BringToFront class="size-3.5" />
+								</Button>
+							</div>
+						</div>
+					</div>
+				</InspectorSection>
 
-          <div class="grid grid-cols-2 gap-2">
-            <label class="space-y-1">
-              <span class="block text-[10px] font-medium text-muted-foreground">Horizontal anchor</span>
-              <div class="relative">
-                <select
-                  value={selected.anchors.horizontal}
-                  onchange={(e) => {
-                    const val = e.currentTarget.value as any;
-                    editor.updateNode(selected.id, (n) => (n.anchors.horizontal = val));
-                  }}
-                  class="select-field"
-                >
-                  <option value="left">Left</option>
-                  <option value="center">Center</option>
-                  <option value="right">Right</option>
-                  <option value="stretch">Stretch</option>
-                </select>
-                <ChevronDown class="pointer-events-none absolute right-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-              </div>
-            </label>
+				<!-- Position & size -->
+				<InspectorSection title="Position & size" icon={Move}>
+					<div class="grid grid-cols-2 gap-2">
+						<div class="relative">
+							<span class="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 font-mono text-[10px] text-muted-foreground">X</span>
+							<Input
+								type="number"
+								value={Math.round(selected.transform.x)}
+								onchange={(e) => updateTransform('x', e.currentTarget.value)}
+								class="h-8 pl-6 font-mono text-xs tabular-nums"
+								aria-label="X position"
+							/>
+						</div>
+						<div class="relative">
+							<span class="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 font-mono text-[10px] text-muted-foreground">Y</span>
+							<Input
+								type="number"
+								value={Math.round(selected.transform.y)}
+								onchange={(e) => updateTransform('y', e.currentTarget.value)}
+								class="h-8 pl-6 font-mono text-xs tabular-nums"
+								aria-label="Y position"
+							/>
+						</div>
+						<div class="relative">
+							<span class="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 font-mono text-[10px] text-muted-foreground">W</span>
+							<Input
+								type="number"
+								min="1"
+								value={Math.round(selected.transform.width)}
+								onchange={(e) => updateTransform('width', e.currentTarget.value)}
+								class="h-8 pl-6 font-mono text-xs tabular-nums"
+								aria-label="Width"
+							/>
+						</div>
+						<div class="relative">
+							<span class="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 font-mono text-[10px] text-muted-foreground">H</span>
+							<Input
+								type="number"
+								min="1"
+								value={Math.round(selected.transform.height)}
+								onchange={(e) => updateTransform('height', e.currentTarget.value)}
+								class="h-8 pl-6 font-mono text-xs tabular-nums"
+								aria-label="Height"
+							/>
+						</div>
+					</div>
 
-            <label class="space-y-1">
-              <span class="block text-[10px] font-medium text-muted-foreground">Vertical anchor</span>
-              <div class="relative">
-                <select
-                  value={selected.anchors.vertical}
-                  onchange={(e) => {
-                    const val = e.currentTarget.value as any;
-                    editor.updateNode(selected.id, (n) => (n.anchors.vertical = val));
-                  }}
-                  class="select-field"
-                >
-                  <option value="top">Top</option>
-                  <option value="center">Center</option>
-                  <option value="bottom">Bottom</option>
-                  <option value="stretch">Stretch</option>
-                </select>
-                <ChevronDown class="pointer-events-none absolute right-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-              </div>
-            </label>
-          </div>
-        </section>
+					<div class="space-y-1.5">
+						<span class="block text-[10px] font-medium text-muted-foreground">
+							Horizontal anchor
+						</span>
+						<div class="grid grid-cols-4 gap-0.5 rounded-md bg-muted p-0.5">
+							{#each [
+								{ value: 'left', label: 'Left' },
+								{ value: 'center', label: 'Center' },
+								{ value: 'right', label: 'Right' },
+								{ value: 'stretch', label: 'Stretch' },
+							] as option (option.value)}
+								<button
+									onclick={() => setAnchor('horizontal', option.value)}
+									aria-pressed={selected.anchors.horizontal === option.value}
+									class={segmentedClass(selected.anchors.horizontal === option.value)}
+								>
+									{option.label}
+								</button>
+							{/each}
+						</div>
+						<span class="block text-[10px] text-muted-foreground/70">
+							Anchors snap the element against its parent or the screen.
+						</span>
+					</div>
 
-        <!-- Appearance -->
-        <section class="space-y-3 border-b border-border px-4 py-4">
-          <div class="flex items-center gap-2">
-            <Paintbrush class="size-3.5 text-muted-foreground" />
-            <h2 class="text-xs font-medium text-foreground">Appearance</h2>
-          </div>
+					<div class="space-y-1.5">
+						<span class="block text-[10px] font-medium text-muted-foreground">
+							Vertical anchor
+						</span>
+						<div class="grid grid-cols-4 gap-0.5 rounded-md bg-muted p-0.5">
+							{#each [
+								{ value: 'top', label: 'Top' },
+								{ value: 'center', label: 'Middle' },
+								{ value: 'bottom', label: 'Bottom' },
+								{ value: 'stretch', label: 'Stretch' },
+							] as option (option.value)}
+								<button
+									onclick={() => setAnchor('vertical', option.value)}
+									aria-pressed={selected.anchors.vertical === option.value}
+									class={segmentedClass(selected.anchors.vertical === option.value)}
+								>
+									{option.label}
+								</button>
+							{/each}
+						</div>
+					</div>
+				</InspectorSection>
 
-          <div class="space-y-1.5">
-            <span class="block text-[10px] font-medium text-muted-foreground">Fill</span>
-            <div class="grid grid-cols-3 gap-0.5 rounded-md bg-muted p-0.5">
-              {#each ['solid', 'gradient', 'none'] as type}
-                <button
-                  onclick={() => setFillType(type as 'solid' | 'gradient' | 'none')}
-                  class="h-6 rounded-[5px] text-[11px] font-medium capitalize transition-colors {selected.style.fillType === type
-                    ? 'bg-background text-foreground shadow-xs dark:bg-input/70'
-                    : 'text-muted-foreground hover:text-foreground'}"
-                >
-                  {type}
-                </button>
-              {/each}
-            </div>
-          </div>
+				<!-- Appearance -->
+				<InspectorSection title="Appearance" icon={Paintbrush}>
+					<div class="space-y-1.5">
+						<span class="block text-[10px] font-medium text-muted-foreground">Fill</span>
+						<div class="grid grid-cols-3 gap-0.5 rounded-md bg-muted p-0.5">
+							{#each ['solid', 'gradient', 'none'] as type (type)}
+								<button
+									onclick={() => setFillType(type as 'solid' | 'gradient' | 'none')}
+									aria-pressed={selected.style.fillType === type}
+									class="h-6 rounded-[5px] text-[11px] font-medium capitalize transition-colors {selected.style.fillType ===
+									type
+										? 'bg-background text-foreground shadow-xs dark:bg-input/70'
+										: 'text-muted-foreground hover:text-foreground'}"
+								>
+									{type}
+								</button>
+							{/each}
+						</div>
+					</div>
 
-          {#if selected.style.fillType === 'solid'}
-            <div class="flex items-center gap-2">
-              <input
-                type="color"
-                value={selected.style.fillColor.substring(0, 7)}
-                oninput={(e) => {
-                  const hex = e.currentTarget.value;
-                  editor.updateNode(selected.id, (n) => (n.style.fillColor = preserveAlpha(hex, n.style.fillColor)));
-                }}
-                class="color-input"
-                aria-label="Fill color"
-              />
-              <Input
-                type="text"
-                value={selected.style.fillColor}
-                oninput={(e) => {
-                  const hex = e.currentTarget.value;
-                  editor.updateNode(selected.id, (n) => (n.style.fillColor = hex));
-                }}
-                class="h-8 flex-1 font-mono text-xs"
-                placeholder="#RRGGBBAA"
-                aria-label="Fill color hex"
-              />
-            </div>
-          {:else if selected.style.fillType === 'gradient' && selected.style.gradient}
-            <div class="space-y-3 rounded-md border border-border bg-card p-2.5">
-              <div class="flex items-center gap-2">
-                <input
-                  type="color"
-                  value={selected.style.gradient.startColor.substring(0, 7)}
-                  oninput={(e) => {
-                    const hex = e.currentTarget.value;
-                    editor.updateNode(selected.id, (n) => {
-                      if (n.style.gradient) n.style.gradient.startColor = preserveAlpha(hex, n.style.gradient.startColor);
-                    });
-                  }}
-                  class="color-input size-7"
-                  aria-label="Gradient start color"
-                />
-                <Input
-                  type="text"
-                  value={selected.style.gradient.startColor}
-                  oninput={(e) => {
-                    const hex = e.currentTarget.value;
-                    editor.updateNode(selected.id, (n) => {
-                      if (n.style.gradient) n.style.gradient.startColor = hex;
-                    });
-                  }}
-                  class="h-7 flex-1 font-mono text-[11px]"
-                  aria-label="Gradient start hex"
-                />
-              </div>
+					{#if selected.style.fillType === 'solid'}
+						<ColorField
+							value={selected.style.fillColor}
+							ariaLabel="Fill color"
+							onchange={(value) => update((node) => (node.style.fillColor = value))}
+						/>
+					{:else if selected.style.fillType === 'gradient' && selected.style.gradient}
+						<div class="space-y-3 rounded-md border border-border bg-card p-2.5">
+							<label class="space-y-1">
+								<span class="block text-[10px] text-muted-foreground">Start color</span>
+								<ColorField
+									value={selected.style.gradient.startColor}
+									ariaLabel="Gradient start color"
+									onchange={(value) =>
+										update((node) => {
+											if (node.style.gradient) node.style.gradient.startColor = value;
+										})}
+								/>
+							</label>
 
-              <div class="flex items-center gap-2">
-                <input
-                  type="color"
-                  value={selected.style.gradient.endColor.substring(0, 7)}
-                  oninput={(e) => {
-                    const hex = e.currentTarget.value;
-                    editor.updateNode(selected.id, (n) => {
-                      if (n.style.gradient) n.style.gradient.endColor = preserveAlpha(hex, n.style.gradient.endColor);
-                    });
-                  }}
-                  class="color-input size-7"
-                  aria-label="Gradient end color"
-                />
-                <Input
-                  type="text"
-                  value={selected.style.gradient.endColor}
-                  oninput={(e) => {
-                    const hex = e.currentTarget.value;
-                    editor.updateNode(selected.id, (n) => {
-                      if (n.style.gradient) n.style.gradient.endColor = hex;
-                    });
-                  }}
-                  class="h-7 flex-1 font-mono text-[11px]"
-                  aria-label="Gradient end hex"
-                />
-              </div>
+							<label class="space-y-1">
+								<span class="block text-[10px] text-muted-foreground">End color</span>
+								<ColorField
+									value={selected.style.gradient.endColor}
+									ariaLabel="Gradient end color"
+									onchange={(value) =>
+										update((node) => {
+											if (node.style.gradient) node.style.gradient.endColor = value;
+										})}
+								/>
+							</label>
 
-              <div class="space-y-1">
-                <div class="flex items-center justify-between text-[10px] text-muted-foreground">
-                  <span class="font-medium">Angle</span>
-                  <span class="font-mono tabular-nums">{selected.style.gradient.angle ?? 90}°</span>
-                </div>
-                <Slider
-                  type="single"
-                  value={selected.style.gradient.angle ?? 90}
-                  onValueChange={(value) => {
-                    editor.updateNode(selected.id, (n) => {
-                      if (n.style.gradient) n.style.gradient.angle = value;
-                    });
-                  }}
-                  max={360}
-                  step={1}
-                  aria-label="Gradient angle"
-                />
-              </div>
-            </div>
-          {/if}
+							<div class="space-y-1">
+								<span class="block text-[10px] text-muted-foreground">Type</span>
+								<div class="grid grid-cols-2 gap-0.5 rounded-md bg-muted p-0.5">
+									{#each ['linear', 'radial'] as gradientType (gradientType)}
+										<button
+											onclick={() =>
+												update((node) => {
+													if (node.style.gradient)
+														node.style.gradient.type = gradientType as 'linear' | 'radial';
+												})}
+											aria-pressed={selected.style.gradient.type === gradientType}
+											class="h-6 rounded-[5px] text-[11px] font-medium capitalize transition-colors {selected.style.gradient.type ===
+											gradientType
+												? 'bg-background text-foreground shadow-xs dark:bg-input/70'
+												: 'text-muted-foreground hover:text-foreground'}"
+										>
+											{gradientType}
+										</button>
+									{/each}
+								</div>
+								{#if selected.style.gradient.type === 'radial'}
+									<p class="text-[10px] leading-relaxed text-muted-foreground">
+										Radial gradients render on canvas; code export falls back to the start color.
+									</p>
+								{/if}
+							</div>
 
-          <div class="space-y-1.5">
-            <span class="block text-[10px] font-medium text-muted-foreground">Corner radius</span>
-            <div class="grid grid-cols-4 gap-1">
-              {#each [0, 1, 2, 3] as idx}
-                <Input
-                  type="number"
-                  min="0"
-                  value={selected.style.radius[idx]}
-                  oninput={(e) => {
-                    const val = Math.max(0, parseInt(e.currentTarget.value) || 0);
-                    editor.updateNode(selected.id, (n) => (n.style.radius[idx] = val));
-                  }}
-                  class="h-7 px-1 text-center font-mono text-[11px]"
-                  aria-label={`Corner radius ${idx + 1}`}
-                />
-              {/each}
-            </div>
-          </div>
+							<div class="space-y-1">
+								<div class="flex items-center justify-between text-[10px] text-muted-foreground">
+									<span class="font-medium">Angle</span>
+									<span class="font-mono tabular-nums">
+										{selected.style.gradient.angle ?? 90}°
+									</span>
+								</div>
+								<Slider
+									type="single"
+									value={selected.style.gradient.angle ?? 90}
+									onValueChange={(value) =>
+										update((node) => {
+											if (node.style.gradient) node.style.gradient.angle = value;
+										})}
+									max={360}
+									step={1}
+									aria-label="Gradient angle"
+								/>
+							</div>
+						</div>
+					{/if}
 
-          <div class="space-y-2">
-            <div class="flex items-center justify-between">
-              <span class="text-[11px] font-medium text-muted-foreground">Drop shadow</span>
-              <Switch
-                checked={selected.style.shadow?.enabled ?? false}
-                aria-label="Drop shadow"
-                onCheckedChange={(checked) => {
-                  editor.updateNode(selected.id, (n) => {
-                    if (!n.style.shadow) {
-                      n.style.shadow = {
-                        enabled: checked,
-                        color: '#000000aa',
-                        blur: 16,
-                        spread: 2,
-                        offsetX: 0,
-                        offsetY: 4,
-                      };
-                    } else {
-                      n.style.shadow.enabled = checked;
-                    }
-                  });
-                }}
-              />
-            </div>
+					<div class="space-y-1.5">
+						<span class="block text-[10px] font-medium text-muted-foreground">Corner radius</span>
+						<div class="grid grid-cols-4 gap-1">
+							{#each ['TL', 'TR', 'BR', 'BL'] as label, index (label)}
+								<label class="space-y-0.5">
+									<span class="block text-center font-mono text-[9px] text-muted-foreground/70">
+										{label}
+									</span>
+									<Input
+										type="number"
+										min="0"
+										value={selected.style.radius[index]}
+										onchange={(e) => {
+											const value = Math.max(0, parseInt(e.currentTarget.value) || 0);
+											update((node) => (node.style.radius[index] = value));
+										}}
+										class="h-7 px-1 text-center font-mono text-[11px]"
+										aria-label={`Corner radius ${label}`}
+									/>
+								</label>
+							{/each}
+						</div>
+					</div>
 
-            {#if selected.style.shadow?.enabled}
-              <div class="space-y-2 rounded-md border border-border bg-card p-2.5">
-                <div class="flex items-center gap-2">
-                  <input
-                    type="color"
-                    value={selected.style.shadow.color.substring(0, 7)}
-                    oninput={(e) => {
-                      const hex = e.currentTarget.value;
-                      editor.updateNode(selected.id, (n) => {
-                        if (n.style.shadow) n.style.shadow.color = preserveAlpha(hex, n.style.shadow.color);
-                      });
-                    }}
-                    class="color-input size-7"
-                    aria-label="Shadow color"
-                  />
-                  <Input
-                    type="text"
-                    value={selected.style.shadow.color}
-                    oninput={(e) => {
-                      const hex = e.currentTarget.value;
-                      editor.updateNode(selected.id, (n) => {
-                        if (n.style.shadow) n.style.shadow.color = hex;
-                      });
-                    }}
-                    class="h-7 flex-1 font-mono text-[11px]"
-                    aria-label="Shadow hex"
-                  />
-                </div>
+					<!-- Border -->
+					<div class="space-y-2">
+						<div class="flex items-center justify-between">
+							<span class="text-[11px] font-medium text-muted-foreground">Border</span>
+							<Switch
+								checked={selected.style.border?.enabled ?? false}
+								aria-label="Border"
+								onCheckedChange={(checked) =>
+									update((node) => {
+										if (!node.style.border) {
+											node.style.border = {
+												enabled: checked,
+												width: 1,
+												color: '#3f3f46',
+											};
+										} else {
+											node.style.border.enabled = checked;
+										}
+									})}
+							/>
+						</div>
 
-                <div class="grid grid-cols-2 gap-2">
-                  <label class="space-y-1">
-                    <span class="block text-[10px] text-muted-foreground">Blur</span>
-                    <Input
-                      type="number"
-                      min="0"
-                      value={selected.style.shadow.blur}
-                      oninput={(e) => {
-                        const v = parseInt(e.currentTarget.value) || 0;
-                        editor.updateNode(selected.id, (n) => {
-                          if (n.style.shadow) n.style.shadow.blur = v;
-                        });
-                      }}
-                      class="h-7 font-mono text-[11px]"
-                    />
-                  </label>
-                  <label class="space-y-1">
-                    <span class="block text-[10px] text-muted-foreground">Spread</span>
-                    <Input
-                      type="number"
-                      min="0"
-                      value={selected.style.shadow.spread}
-                      oninput={(e) => {
-                        const v = parseInt(e.currentTarget.value) || 0;
-                        editor.updateNode(selected.id, (n) => {
-                          if (n.style.shadow) n.style.shadow.spread = v;
-                        });
-                      }}
-                      class="h-7 font-mono text-[11px]"
-                    />
-                  </label>
-                </div>
-              </div>
-            {/if}
-          </div>
-        </section>
+						{#if selected.style.border?.enabled}
+							<div class="space-y-2 rounded-md border border-border bg-card p-2.5">
+								<label class="flex items-center gap-2">
+									<span class="w-12 shrink-0 text-[10px] text-muted-foreground">Width</span>
+									<Input
+										type="number"
+										min="0"
+										step="0.5"
+										value={selected.style.border.width}
+										onchange={(e) => {
+											const value = Math.max(0, parseFloat(e.currentTarget.value) || 0);
+											update((node) => {
+												if (node.style.border) node.style.border.width = value;
+											});
+										}}
+										class="h-7 font-mono text-[11px]"
+										aria-label="Border width"
+									/>
+								</label>
+								<ColorField
+									value={selected.style.border.color}
+									ariaLabel="Border color"
+									onchange={(value) =>
+										update((node) => {
+											if (node.style.border) node.style.border.color = value;
+										})}
+								/>
+							</div>
+						{/if}
+					</div>
 
-        <!-- Component props -->
-        {#if ['switch', 'slider', 'progressBar', 'badge', 'checkbox', 'input'].includes(selected.type)}
-          <section class="space-y-3 border-b border-border px-4 py-4">
-            <div class="flex items-center gap-2">
-              <Component class="size-3.5 text-muted-foreground" />
-              <h2 class="text-xs font-medium text-foreground">Component</h2>
-            </div>
+					<!-- Shadow -->
+					<div class="space-y-2">
+						<div class="flex items-center justify-between">
+							<span class="text-[11px] font-medium text-muted-foreground">Drop shadow</span>
+							<Switch
+								checked={selected.style.shadow?.enabled ?? false}
+								aria-label="Drop shadow"
+								onCheckedChange={(checked) =>
+									update((node) => {
+										if (!node.style.shadow) {
+											node.style.shadow = {
+												enabled: checked,
+												color: '#000000aa',
+												blur: 16,
+												spread: 2,
+												offsetX: 0,
+												offsetY: 4,
+											};
+										} else {
+											node.style.shadow.enabled = checked;
+										}
+									})}
+							/>
+						</div>
 
-            {#if selected.type === 'switch' && selected.switchProps}
-              <div class="flex items-center justify-between">
-                <span class="text-[11px] font-medium text-muted-foreground">Checked</span>
-                <Switch
-                  checked={selected.switchProps.checked}
-                  aria-label="Switch checked"
-                  onCheckedChange={(checked) => {
-                    editor.updateNode(selected.id, (n) => {
-                      if (n.switchProps) n.switchProps.checked = checked;
-                    });
-                  }}
-                />
-              </div>
+						{#if selected.style.shadow?.enabled}
+							<div class="space-y-2 rounded-md border border-border bg-card p-2.5">
+								<ColorField
+									value={selected.style.shadow.color}
+									ariaLabel="Shadow color"
+									onchange={(value) =>
+										update((node) => {
+											if (node.style.shadow) node.style.shadow.color = value;
+										})}
+								/>
 
-              <div class="space-y-1.5">
-                <span class="block text-[10px] font-medium text-muted-foreground">Accent color</span>
-                <div class="flex items-center gap-2">
-                  <input
-                    type="color"
-                    value={selected.switchProps.accentColor.substring(0, 7)}
-                    oninput={(e) => {
-                      const hex = e.currentTarget.value;
-                      editor.updateNode(selected.id, (n) => {
-                        if (n.switchProps) n.switchProps.accentColor = preserveAlpha(hex, n.switchProps.accentColor);
-                      });
-                    }}
-                    class="color-input"
-                    aria-label="Switch accent color"
-                  />
-                  <Input
-                    type="text"
-                    value={selected.switchProps.accentColor}
-                    oninput={(e) => {
-                      const hex = e.currentTarget.value;
-                      editor.updateNode(selected.id, (n) => {
-                        if (n.switchProps) n.switchProps.accentColor = hex;
-                      });
-                    }}
-                    class="h-8 flex-1 font-mono text-xs"
-                    aria-label="Switch accent hex"
-                  />
-                </div>
-              </div>
-            {:else if selected.type === 'slider' && selected.sliderProps}
-              <div class="space-y-1.5">
-                <div class="flex items-center justify-between text-[10px] text-muted-foreground">
-                  <span class="font-medium">Value</span>
-                  <span class="font-mono tabular-nums">{selected.sliderProps.value}</span>
-                </div>
-                <Slider
-                  type="single"
-                  min={selected.sliderProps.min}
-                  max={selected.sliderProps.max}
-                  step={selected.sliderProps.step ?? 1}
-                  value={selected.sliderProps.value}
-                  onValueChange={(value) => {
-                    editor.updateNode(selected.id, (n) => {
-                      if (n.sliderProps) n.sliderProps.value = value;
-                    });
-                  }}
-                  aria-label="Slider value"
-                />
-              </div>
+								<div class="grid grid-cols-2 gap-2">
+									<label class="space-y-1">
+										<span class="block text-[10px] text-muted-foreground">Blur</span>
+										<Input
+											type="number"
+											min="0"
+											value={selected.style.shadow.blur}
+											onchange={(e) => {
+												const value = Math.max(0, parseInt(e.currentTarget.value) || 0);
+												update((node) => {
+													if (node.style.shadow) node.style.shadow.blur = value;
+												});
+											}}
+											class="h-7 font-mono text-[11px]"
+											aria-label="Shadow blur"
+										/>
+									</label>
+									<label class="space-y-1">
+										<span class="block text-[10px] text-muted-foreground">Spread</span>
+										<Input
+											type="number"
+											min="0"
+											value={selected.style.shadow.spread}
+											onchange={(e) => {
+												const value = Math.max(0, parseInt(e.currentTarget.value) || 0);
+												update((node) => {
+													if (node.style.shadow) node.style.shadow.spread = value;
+												});
+											}}
+											class="h-7 font-mono text-[11px]"
+											aria-label="Shadow spread"
+										/>
+									</label>
+									<label class="space-y-1">
+										<span class="block text-[10px] text-muted-foreground">Offset X</span>
+										<Input
+											type="number"
+											value={selected.style.shadow.offsetX}
+											onchange={(e) => {
+												const value = parseInt(e.currentTarget.value) || 0;
+												update((node) => {
+													if (node.style.shadow) node.style.shadow.offsetX = value;
+												});
+											}}
+											class="h-7 font-mono text-[11px]"
+											aria-label="Shadow offset X"
+										/>
+									</label>
+									<label class="space-y-1">
+										<span class="block text-[10px] text-muted-foreground">Offset Y</span>
+										<Input
+											type="number"
+											value={selected.style.shadow.offsetY}
+											onchange={(e) => {
+												const value = parseInt(e.currentTarget.value) || 0;
+												update((node) => {
+													if (node.style.shadow) node.style.shadow.offsetY = value;
+												});
+											}}
+											class="h-7 font-mono text-[11px]"
+											aria-label="Shadow offset Y"
+										/>
+									</label>
+								</div>
+							</div>
+						{/if}
+					</div>
 
-              <div class="grid grid-cols-3 gap-2">
-                <label class="space-y-1">
-                  <span class="block text-[10px] text-muted-foreground">Min</span>
-                  <Input
-                    type="number"
-                    value={selected.sliderProps.min}
-                    oninput={(e) => {
-                      const v = parseFloat(e.currentTarget.value) || 0;
-                      editor.updateNode(selected.id, (n) => {
-                        if (n.sliderProps) n.sliderProps.min = v;
-                      });
-                    }}
-                    class="h-7 font-mono text-[11px]"
-                  />
-                </label>
-                <label class="space-y-1">
-                  <span class="block text-[10px] text-muted-foreground">Max</span>
-                  <Input
-                    type="number"
-                    value={selected.sliderProps.max}
-                    oninput={(e) => {
-                      const v = parseFloat(e.currentTarget.value) || 0;
-                      editor.updateNode(selected.id, (n) => {
-                        if (n.sliderProps) n.sliderProps.max = v;
-                      });
-                    }}
-                    class="h-7 font-mono text-[11px]"
-                  />
-                </label>
-                <label class="space-y-1">
-                  <span class="block text-[10px] text-muted-foreground">Step</span>
-                  <Input
-                    type="number"
-                    min="1"
-                    value={selected.sliderProps.step ?? 1}
-                    oninput={(e) => {
-                      const v = Math.max(1, parseFloat(e.currentTarget.value) || 1);
-                      editor.updateNode(selected.id, (n) => {
-                        if (n.sliderProps) n.sliderProps.step = v;
-                      });
-                    }}
-                    class="h-7 font-mono text-[11px]"
-                  />
-                </label>
-              </div>
+					<div class="space-y-1">
+						<div class="flex items-center justify-between text-[10px] text-muted-foreground">
+							<span class="font-medium">Opacity</span>
+							<span class="font-mono tabular-nums">
+								{Math.round((selected.style.opacity ?? 1) * 100)}%
+							</span>
+						</div>
+						<Slider
+							type="single"
+							min={0}
+							max={100}
+							step={1}
+							value={Math.round((selected.style.opacity ?? 1) * 100)}
+							onValueChange={(value) =>
+								update((node) => {
+									node.style.opacity = Math.min(1, Math.max(0, value / 100));
+								})}
+							aria-label="Opacity"
+						/>
+					</div>
+				</InspectorSection>
 
-              <div class="space-y-1.5">
-                <span class="block text-[10px] font-medium text-muted-foreground">Accent color</span>
-                <div class="flex items-center gap-2">
-                  <input
-                    type="color"
-                    value={selected.sliderProps.accentColor.substring(0, 7)}
-                    oninput={(e) => {
-                      const hex = e.currentTarget.value;
-                      editor.updateNode(selected.id, (n) => {
-                        if (n.sliderProps) n.sliderProps.accentColor = preserveAlpha(hex, n.sliderProps.accentColor);
-                      });
-                    }}
-                    class="color-input"
-                    aria-label="Slider accent color"
-                  />
-                  <Input
-                    type="text"
-                    value={selected.sliderProps.accentColor}
-                    oninput={(e) => {
-                      const hex = e.currentTarget.value;
-                      editor.updateNode(selected.id, (n) => {
-                        if (n.sliderProps) n.sliderProps.accentColor = hex;
-                      });
-                    }}
-                    class="h-8 flex-1 font-mono text-xs"
-                    aria-label="Slider accent hex"
-                  />
-                </div>
-              </div>
-            {:else if selected.type === 'progressBar' && selected.progressBarProps}
-              <div class="space-y-1.5">
-                <div class="flex items-center justify-between text-[10px] text-muted-foreground">
-                  <span class="font-medium">Value</span>
-                  <span class="font-mono tabular-nums">{selected.progressBarProps.value}%</span>
-                </div>
-                <Slider
-                  type="single"
-                  min={0}
-                  max={100}
-                  step={1}
-                  value={selected.progressBarProps.value}
-                  onValueChange={(value) => {
-                    editor.updateNode(selected.id, (n) => {
-                      if (n.progressBarProps) n.progressBarProps.value = value;
-                    });
-                  }}
-                  aria-label="Progress value"
-                />
-              </div>
+				<!-- Component-specific -->
+				{#if componentTypes.includes(selected.type)}
+					<InspectorSection title="Component" icon={ComponentIcon}>
+						{#if selected.type === 'switch' && selected.switchProps}
+							<div class="flex items-center justify-between">
+								<span class="text-[11px] font-medium text-muted-foreground">Checked</span>
+								<Switch
+									checked={selected.switchProps.checked}
+									aria-label="Switch checked"
+									onCheckedChange={(checked) =>
+										update((node) => {
+											if (node.switchProps) node.switchProps.checked = checked;
+										})}
+								/>
+							</div>
+							<div class="space-y-1.5">
+								<span class="block text-[10px] font-medium text-muted-foreground">Accent color</span>
+								<ColorField
+									value={selected.switchProps.accentColor}
+									ariaLabel="Switch accent color"
+									onchange={(value) =>
+										update((node) => {
+											if (node.switchProps) node.switchProps.accentColor = value;
+										})}
+								/>
+							</div>
+						{:else if selected.type === 'slider' && selected.sliderProps}
+							<div class="space-y-1.5">
+								<div class="flex items-center justify-between text-[10px] text-muted-foreground">
+									<span class="font-medium">Value</span>
+									<span class="font-mono tabular-nums">{selected.sliderProps.value}</span>
+								</div>
+								<Slider
+									type="single"
+									min={selected.sliderProps.min}
+									max={selected.sliderProps.max}
+									step={selected.sliderProps.step ?? 1}
+									value={selected.sliderProps.value}
+									onValueChange={(value) =>
+										update((node) => {
+											if (node.sliderProps) node.sliderProps.value = value;
+										})}
+									aria-label="Slider value"
+								/>
+							</div>
+							<div class="grid grid-cols-3 gap-2">
+								<label class="space-y-1">
+									<span class="block text-[10px] text-muted-foreground">Min</span>
+									<Input
+										type="number"
+										value={selected.sliderProps.min}
+										onchange={(e) => {
+											const value = parseFloat(e.currentTarget.value) || 0;
+											update((node) => {
+												if (node.sliderProps) node.sliderProps.min = value;
+											});
+										}}
+										class="h-7 font-mono text-[11px]"
+										aria-label="Slider minimum"
+									/>
+								</label>
+								<label class="space-y-1">
+									<span class="block text-[10px] text-muted-foreground">Max</span>
+									<Input
+										type="number"
+										value={selected.sliderProps.max}
+										onchange={(e) => {
+											const value = parseFloat(e.currentTarget.value) || 0;
+											update((node) => {
+												if (node.sliderProps) node.sliderProps.max = value;
+											});
+										}}
+										class="h-7 font-mono text-[11px]"
+										aria-label="Slider maximum"
+									/>
+								</label>
+								<label class="space-y-1">
+									<span class="block text-[10px] text-muted-foreground">Step</span>
+									<Input
+										type="number"
+										min="0.01"
+										step="0.01"
+										value={selected.sliderProps.step ?? 1}
+										onchange={(e) => {
+											const value = Math.max(0.01, parseFloat(e.currentTarget.value) || 1);
+											update((node) => {
+												if (node.sliderProps) node.sliderProps.step = value;
+											});
+										}}
+										class="h-7 font-mono text-[11px]"
+										aria-label="Slider step"
+									/>
+								</label>
+							</div>
+							<div class="space-y-1.5">
+								<span class="block text-[10px] font-medium text-muted-foreground">Accent color</span>
+								<ColorField
+									value={selected.sliderProps.accentColor}
+									ariaLabel="Slider accent color"
+									onchange={(value) =>
+										update((node) => {
+											if (node.sliderProps) node.sliderProps.accentColor = value;
+										})}
+								/>
+							</div>
+						{:else if selected.type === 'progressBar' && selected.progressBarProps}
+							<div class="space-y-1.5">
+								<div class="flex items-center justify-between text-[10px] text-muted-foreground">
+									<span class="font-medium">Value</span>
+									<span class="font-mono tabular-nums">
+										{selected.progressBarProps.value}%
+									</span>
+								</div>
+								<Slider
+									type="single"
+									min={0}
+									max={100}
+									step={1}
+									value={selected.progressBarProps.value}
+									onValueChange={(value) =>
+										update((node) => {
+											if (node.progressBarProps) node.progressBarProps.value = value;
+										})}
+									aria-label="Progress value"
+								/>
+							</div>
+							<div class="space-y-1.5">
+								<span class="block text-[10px] font-medium text-muted-foreground">Bar color</span>
+								<ColorField
+									value={selected.progressBarProps.barColor}
+									ariaLabel="Progress bar color"
+									onchange={(value) =>
+										update((node) => {
+											if (node.progressBarProps) node.progressBarProps.barColor = value;
+										})}
+								/>
+							</div>
+						{:else if selected.type === 'badge' && selected.badgeProps}
+							<label class="space-y-1">
+								<span class="block text-[10px] font-medium text-muted-foreground">Label</span>
+								<Input
+									type="text"
+									value={selected.badgeProps.label}
+									oninput={(e) => {
+										const value = e.currentTarget.value;
+										update((node) => {
+											if (node.badgeProps) node.badgeProps.label = value;
+										});
+									}}
+									class="h-8 text-xs"
+									aria-label="Badge label"
+								/>
+							</label>
+							<div class="space-y-1.5">
+								<span class="block text-[10px] font-medium text-muted-foreground">Text color</span>
+								<ColorField
+									value={selected.badgeProps.textColor}
+									ariaLabel="Badge text color"
+									onchange={(value) =>
+										update((node) => {
+											if (node.badgeProps) node.badgeProps.textColor = value;
+										})}
+								/>
+							</div>
+						{:else if (selected.type === 'checkbox' && selected.checkboxProps) || (selected.type === 'radio' && selected.radioProps)}
+							{@const props =
+								selected.type === 'checkbox' ? selected.checkboxProps : selected.radioProps}
+							{#if props}
+								<label class="space-y-1">
+									<span class="block text-[10px] font-medium text-muted-foreground">Label</span>
+									<Input
+										type="text"
+										value={props.label}
+										oninput={(e) => {
+											const value = e.currentTarget.value;
+											update((node) => {
+												if (node.checkboxProps) node.checkboxProps.label = value;
+												if (node.radioProps) node.radioProps.label = value;
+											});
+										}}
+										class="h-8 text-xs"
+										aria-label="Option label"
+									/>
+								</label>
+								<div class="flex items-center justify-between">
+									<span class="text-[11px] font-medium text-muted-foreground">Checked</span>
+									<Switch
+										checked={props.checked}
+										aria-label="Option checked"
+										onCheckedChange={(checked) =>
+											update((node) => {
+												if (node.checkboxProps) node.checkboxProps.checked = checked;
+												if (node.radioProps) node.radioProps.checked = checked;
+											})}
+									/>
+								</div>
+								<div class="space-y-1.5">
+									<span class="block text-[10px] font-medium text-muted-foreground">Accent color</span>
+									<ColorField
+										value={props.accentColor}
+										ariaLabel="Option accent color"
+										onchange={(value) =>
+											update((node) => {
+												if (node.checkboxProps) node.checkboxProps.accentColor = value;
+												if (node.radioProps) node.radioProps.accentColor = value;
+											})}
+									/>
+								</div>
+								<div class="space-y-1.5">
+									<span class="block text-[10px] font-medium text-muted-foreground">Text color</span>
+									<ColorField
+										value={props.textColor}
+										ariaLabel="Option text color"
+										onchange={(value) =>
+											update((node) => {
+												if (node.checkboxProps) node.checkboxProps.textColor = value;
+												if (node.radioProps) node.radioProps.textColor = value;
+											})}
+									/>
+								</div>
+							{/if}
+						{:else if selected.type === 'input' && selected.inputProps}
+							<label class="space-y-1">
+								<span class="block text-[10px] font-medium text-muted-foreground">Value</span>
+								<Input
+									type="text"
+									value={selected.inputProps.value}
+									oninput={(e) => {
+										const value = e.currentTarget.value;
+										update((node) => {
+											if (node.inputProps) node.inputProps.value = value;
+										});
+									}}
+									class="h-8 text-xs"
+									aria-label="Input value"
+								/>
+							</label>
+							<label class="space-y-1">
+								<span class="block text-[10px] font-medium text-muted-foreground">Placeholder</span>
+								<Input
+									type="text"
+									value={selected.inputProps.placeholder}
+									oninput={(e) => {
+										const value = e.currentTarget.value;
+										update((node) => {
+											if (node.inputProps) node.inputProps.placeholder = value;
+										});
+									}}
+									class="h-8 text-xs"
+									aria-label="Input placeholder"
+								/>
+							</label>
+							<div class="space-y-1.5">
+								<span class="block text-[10px] font-medium text-muted-foreground">Text color</span>
+								<ColorField
+									value={selected.inputProps.textColor}
+									ariaLabel="Input text color"
+									onchange={(value) =>
+										update((node) => {
+											if (node.inputProps) node.inputProps.textColor = value;
+										})}
+								/>
+							</div>
+							<div class="space-y-1.5">
+								<span class="block text-[10px] font-medium text-muted-foreground">Placeholder color</span>
+								<ColorField
+									value={selected.inputProps.placeholderColor}
+									ariaLabel="Input placeholder color"
+									onchange={(value) =>
+										update((node) => {
+											if (node.inputProps) node.inputProps.placeholderColor = value;
+										})}
+								/>
+							</div>
+						{:else if selected.type === 'dropdown' && selected.dropdownProps}
+							<label class="space-y-1">
+								<span class="block text-[10px] font-medium text-muted-foreground">Value</span>
+								<Input
+									type="text"
+									value={selected.dropdownProps.value}
+									oninput={(e) => {
+										const value = e.currentTarget.value;
+										update((node) => {
+											if (node.dropdownProps) node.dropdownProps.value = value;
+										});
+									}}
+									class="h-8 text-xs"
+									aria-label="Dropdown value"
+								/>
+							</label>
+							<label class="space-y-1">
+								<span class="block text-[10px] font-medium text-muted-foreground">Placeholder</span>
+								<Input
+									type="text"
+									value={selected.dropdownProps.placeholder}
+									oninput={(e) => {
+										const value = e.currentTarget.value;
+										update((node) => {
+											if (node.dropdownProps) node.dropdownProps.placeholder = value;
+										});
+									}}
+									class="h-8 text-xs"
+									aria-label="Dropdown placeholder"
+								/>
+							</label>
+							<div class="space-y-1.5">
+								<span class="block text-[10px] font-medium text-muted-foreground">Text color</span>
+								<ColorField
+									value={selected.dropdownProps.textColor}
+									ariaLabel="Dropdown text color"
+									onchange={(value) =>
+										update((node) => {
+											if (node.dropdownProps) node.dropdownProps.textColor = value;
+										})}
+								/>
+							</div>
+							<div class="space-y-1.5">
+								<span class="block text-[10px] font-medium text-muted-foreground">Placeholder color</span>
+								<ColorField
+									value={selected.dropdownProps.placeholderColor}
+									ariaLabel="Dropdown placeholder color"
+									onchange={(value) =>
+										update((node) => {
+											if (node.dropdownProps) node.dropdownProps.placeholderColor = value;
+										})}
+								/>
+							</div>
+							<div class="space-y-1.5">
+								<span class="block text-[10px] font-medium text-muted-foreground">Chevron color</span>
+								<ColorField
+									value={selected.dropdownProps.chevronColor}
+									ariaLabel="Dropdown chevron color"
+									onchange={(value) =>
+										update((node) => {
+											if (node.dropdownProps) node.dropdownProps.chevronColor = value;
+										})}
+								/>
+							</div>
+						{:else if selected.type === 'keybind' && selected.keybindProps}
+							<label class="space-y-1">
+								<span class="block text-[10px] font-medium text-muted-foreground">Label</span>
+								<Input
+									type="text"
+									value={selected.keybindProps.label}
+									oninput={(e) => {
+										const value = e.currentTarget.value;
+										update((node) => {
+											if (node.keybindProps) node.keybindProps.label = value;
+										});
+									}}
+									class="h-8 text-xs"
+									aria-label="Keybind label"
+								/>
+							</label>
+							<label class="space-y-1">
+								<span class="block text-[10px] font-medium text-muted-foreground">Key</span>
+								<Input
+									type="text"
+									value={selected.keybindProps.keyLabel}
+									oninput={(e) => {
+										const value = e.currentTarget.value;
+										update((node) => {
+											if (node.keybindProps) node.keybindProps.keyLabel = value;
+										});
+									}}
+									class="h-8 font-mono text-xs"
+									aria-label="Keybind key"
+								/>
+							</label>
+							<div class="flex items-center justify-between">
+								<span class="text-[11px] font-medium text-muted-foreground">Show label</span>
+								<Switch
+									checked={selected.keybindProps.showLabel}
+									aria-label="Show keybind label"
+									onCheckedChange={(checked) =>
+										update((node) => {
+											if (node.keybindProps) node.keybindProps.showLabel = checked;
+										})}
+								/>
+							</div>
+							<div class="space-y-1.5">
+								<span class="block text-[10px] font-medium text-muted-foreground">Label color</span>
+								<ColorField
+									value={selected.keybindProps.labelColor}
+									ariaLabel="Keybind label color"
+									onchange={(value) =>
+										update((node) => {
+											if (node.keybindProps) node.keybindProps.labelColor = value;
+										})}
+								/>
+							</div>
+							<div class="space-y-1.5">
+								<span class="block text-[10px] font-medium text-muted-foreground">Key cap color</span>
+								<ColorField
+									value={selected.keybindProps.keyColor}
+									ariaLabel="Key cap color"
+									onchange={(value) =>
+										update((node) => {
+											if (node.keybindProps) node.keybindProps.keyColor = value;
+										})}
+								/>
+							</div>
+							<div class="space-y-1.5">
+								<span class="block text-[10px] font-medium text-muted-foreground">Key text color</span>
+								<ColorField
+									value={selected.keybindProps.keyTextColor}
+									ariaLabel="Key text color"
+									onchange={(value) =>
+										update((node) => {
+											if (node.keybindProps) node.keybindProps.keyTextColor = value;
+										})}
+								/>
+							</div>
+						{:else if selected.type === 'scrollbar' && selected.scrollbarProps}
+							<div class="space-y-1.5">
+								<span class="block text-[10px] font-medium text-muted-foreground">Orientation</span>
+								<div class="grid grid-cols-2 gap-0.5 rounded-md bg-muted p-0.5">
+									{#each ['vertical', 'horizontal'] as orientation (orientation)}
+										<button
+											onclick={() =>
+												update((node) => {
+													if (node.scrollbarProps)
+														node.scrollbarProps.orientation = orientation as
+															| 'vertical'
+															| 'horizontal';
+												})}
+											aria-pressed={selected.scrollbarProps.orientation === orientation}
+											class={segmentedClass(
+												selected.scrollbarProps.orientation === orientation
+											)}
+										>
+											{orientation}
+										</button>
+									{/each}
+								</div>
+							</div>
+							<div class="space-y-1.5">
+								<div class="flex items-center justify-between text-[10px] text-muted-foreground">
+									<span class="font-medium">Value</span>
+									<span class="font-mono tabular-nums">
+										{selected.scrollbarProps.value}%
+									</span>
+								</div>
+								<Slider
+									type="single"
+									min={0}
+									max={100}
+									step={1}
+									value={selected.scrollbarProps.value}
+									onValueChange={(value) =>
+										update((node) => {
+											if (node.scrollbarProps) node.scrollbarProps.value = value;
+										})}
+									aria-label="Scrollbar value"
+								/>
+							</div>
+							<div class="space-y-1.5">
+								<div class="flex items-center justify-between text-[10px] text-muted-foreground">
+									<span class="font-medium">Thumb size</span>
+									<span class="font-mono tabular-nums">
+										{Math.round(selected.scrollbarProps.thumbRatio * 100)}%
+									</span>
+								</div>
+								<Slider
+									type="single"
+									min={5}
+									max={100}
+									step={1}
+									value={Math.round(selected.scrollbarProps.thumbRatio * 100)}
+									onValueChange={(value) =>
+										update((node) => {
+											if (node.scrollbarProps)
+												node.scrollbarProps.thumbRatio = value / 100;
+										})}
+									aria-label="Scrollbar thumb size"
+								/>
+							</div>
+							<div class="space-y-1.5">
+								<span class="block text-[10px] font-medium text-muted-foreground">Thumb color</span>
+								<ColorField
+									value={selected.scrollbarProps.thumbColor}
+									ariaLabel="Scrollbar thumb color"
+									onchange={(value) =>
+										update((node) => {
+											if (node.scrollbarProps) node.scrollbarProps.thumbColor = value;
+										})}
+								/>
+							</div>
+						{/if}
+					</InspectorSection>
+				{/if}
 
-              <div class="space-y-1.5">
-                <span class="block text-[10px] font-medium text-muted-foreground">Bar color</span>
-                <div class="flex items-center gap-2">
-                  <input
-                    type="color"
-                    value={selected.progressBarProps.barColor.substring(0, 7)}
-                    oninput={(e) => {
-                      const hex = e.currentTarget.value;
-                      editor.updateNode(selected.id, (n) => {
-                        if (n.progressBarProps) n.progressBarProps.barColor = preserveAlpha(hex, n.progressBarProps.barColor);
-                      });
-                    }}
-                    class="color-input"
-                    aria-label="Progress bar color"
-                  />
-                  <Input
-                    type="text"
-                    value={selected.progressBarProps.barColor}
-                    oninput={(e) => {
-                      const hex = e.currentTarget.value;
-                      editor.updateNode(selected.id, (n) => {
-                        if (n.progressBarProps) n.progressBarProps.barColor = hex;
-                      });
-                    }}
-                    class="h-8 flex-1 font-mono text-xs"
-                    aria-label="Progress bar hex"
-                  />
-                </div>
-              </div>
-            {:else if selected.type === 'badge' && selected.badgeProps}
-              <label class="space-y-1">
-                <span class="block text-[10px] font-medium text-muted-foreground">Label</span>
-                <Input
-                  type="text"
-                  value={selected.badgeProps.label}
-                  oninput={(e) => {
-                    const label = e.currentTarget.value;
-                    editor.updateNode(selected.id, (n) => {
-                      if (n.badgeProps) n.badgeProps.label = label;
-                    });
-                  }}
-                  class="h-8 text-xs"
-                />
-              </label>
+				<!-- Typography -->
+				{#if selected.type === 'text' && selected.textProps}
+					<InspectorSection title="Typography" icon={Type} class="border-b-0">
+						<label class="block space-y-1">
+							<span class="block text-[10px] font-medium text-muted-foreground">Content</span>
+							<Textarea
+								bind:ref={contentEl}
+								rows={3}
+								value={selected.textProps.content}
+								oninput={(e) => {
+									const value = e.currentTarget.value;
+									update((node) => {
+										if (node.textProps) node.textProps.content = value;
+									});
+								}}
+								class="min-h-16 font-mono text-xs"
+								aria-label="Text content"
+							></Textarea>
+						</label>
 
-              <div class="space-y-1.5">
-                <span class="block text-[10px] font-medium text-muted-foreground">Text color</span>
-                <div class="flex items-center gap-2">
-                  <input
-                    type="color"
-                    value={selected.badgeProps.textColor.substring(0, 7)}
-                    oninput={(e) => {
-                      const hex = e.currentTarget.value;
-                      editor.updateNode(selected.id, (n) => {
-                        if (n.badgeProps) n.badgeProps.textColor = preserveAlpha(hex, n.badgeProps.textColor);
-                      });
-                    }}
-                    class="color-input"
-                    aria-label="Badge text color"
-                  />
-                  <Input
-                    type="text"
-                    value={selected.badgeProps.textColor}
-                    oninput={(e) => {
-                      const hex = e.currentTarget.value;
-                      editor.updateNode(selected.id, (n) => {
-                        if (n.badgeProps) n.badgeProps.textColor = hex;
-                      });
-                    }}
-                    class="h-8 flex-1 font-mono text-xs"
-                    aria-label="Badge text hex"
-                  />
-                </div>
-              </div>
-            {:else if selected.type === 'checkbox' && selected.checkboxProps}
-              <label class="space-y-1">
-                <span class="block text-[10px] font-medium text-muted-foreground">Label</span>
-                <Input
-                  type="text"
-                  value={selected.checkboxProps.label}
-                  oninput={(e) => {
-                    const label = e.currentTarget.value;
-                    editor.updateNode(selected.id, (n) => {
-                      if (n.checkboxProps) n.checkboxProps.label = label;
-                    });
-                  }}
-                  class="h-8 text-xs"
-                />
-              </label>
+						<div class="space-y-1.5">
+							<span class="block text-[10px] font-medium text-muted-foreground">
+								§ color palette
+							</span>
+							<div class="grid grid-cols-8 gap-1 rounded-md border border-border bg-card p-1.5">
+								{#each MC_COLOR_CODES as color (color.code)}
+									<button
+										onclick={() => insertMcCode(color.code)}
+										title={`${color.name} (${color.code})`}
+										style="background-color: {color.hex}"
+										class="h-5 rounded-sm border border-black/10 transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+										aria-label={`Insert ${color.name} color code`}
+									></button>
+								{/each}
+							</div>
+						</div>
 
-              <div class="flex items-center justify-between">
-                <span class="text-[11px] font-medium text-muted-foreground">Checked</span>
-                <Switch
-                  checked={selected.checkboxProps.checked}
-                  aria-label="Checkbox checked"
-                  onCheckedChange={(checked) => {
-                    editor.updateNode(selected.id, (n) => {
-                      if (n.checkboxProps) n.checkboxProps.checked = checked;
-                    });
-                  }}
-                />
-              </div>
+						<div class="grid grid-cols-2 gap-2">
+							<label class="space-y-1">
+								<span class="block text-[10px] text-muted-foreground">Font</span>
+								<div class="relative">
+									<select
+										value={selected.textProps.fontFamily}
+										onchange={(e) => {
+											const value = e.currentTarget.value as 'Inter' | 'Minecraftia' | 'JetBrains Mono';
+											update((node) => {
+												if (node.textProps) node.textProps.fontFamily = value;
+											});
+										}}
+										class="select-field"
+										aria-label="Font family"
+									>
+										<option value="Inter">Inter</option>
+										<option value="Minecraftia">Minecraftia</option>
+										<option value="JetBrains Mono">JetBrains Mono</option>
+									</select>
+									<ChevronDown class="pointer-events-none absolute right-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+								</div>
+							</label>
 
-              <div class="space-y-1.5">
-                <span class="block text-[10px] font-medium text-muted-foreground">Accent color</span>
-                <div class="flex items-center gap-2">
-                  <input
-                    type="color"
-                    value={selected.checkboxProps.accentColor.substring(0, 7)}
-                    oninput={(e) => {
-                      const hex = e.currentTarget.value;
-                      editor.updateNode(selected.id, (n) => {
-                        if (n.checkboxProps) n.checkboxProps.accentColor = preserveAlpha(hex, n.checkboxProps.accentColor);
-                      });
-                    }}
-                    class="color-input"
-                    aria-label="Checkbox accent color"
-                  />
-                  <Input
-                    type="text"
-                    value={selected.checkboxProps.accentColor}
-                    oninput={(e) => {
-                      const hex = e.currentTarget.value;
-                      editor.updateNode(selected.id, (n) => {
-                        if (n.checkboxProps) n.checkboxProps.accentColor = hex;
-                      });
-                    }}
-                    class="h-8 flex-1 font-mono text-xs"
-                    aria-label="Checkbox accent hex"
-                  />
-                </div>
-              </div>
+							<label class="space-y-1">
+								<span class="block text-[10px] text-muted-foreground">Size</span>
+								<Input
+									type="number"
+									min="6"
+									max="120"
+									value={selected.textProps.fontSize}
+									onchange={(e) => {
+										const value = Math.min(
+											120,
+											Math.max(6, parseInt(e.currentTarget.value) || 12)
+										);
+										update((node) => {
+											if (node.textProps) node.textProps.fontSize = value;
+										});
+									}}
+									class="h-8 font-mono text-xs tabular-nums"
+									aria-label="Font size"
+								/>
+							</label>
+						</div>
 
-              <div class="space-y-1.5">
-                <span class="block text-[10px] font-medium text-muted-foreground">Text color</span>
-                <div class="flex items-center gap-2">
-                  <input
-                    type="color"
-                    value={selected.checkboxProps.textColor.substring(0, 7)}
-                    oninput={(e) => {
-                      const hex = e.currentTarget.value;
-                      editor.updateNode(selected.id, (n) => {
-                        if (n.checkboxProps) n.checkboxProps.textColor = preserveAlpha(hex, n.checkboxProps.textColor);
-                      });
-                    }}
-                    class="color-input"
-                    aria-label="Checkbox text color"
-                  />
-                  <Input
-                    type="text"
-                    value={selected.checkboxProps.textColor}
-                    oninput={(e) => {
-                      const hex = e.currentTarget.value;
-                      editor.updateNode(selected.id, (n) => {
-                        if (n.checkboxProps) n.checkboxProps.textColor = hex;
-                      });
-                    }}
-                    class="h-8 flex-1 font-mono text-xs"
-                    aria-label="Checkbox text hex"
-                  />
-                </div>
-              </div>
-            {:else if selected.type === 'input' && selected.inputProps}
-              <label class="space-y-1">
-                <span class="block text-[10px] font-medium text-muted-foreground">Value</span>
-                <Input
-                  type="text"
-                  value={selected.inputProps.value}
-                  oninput={(e) => {
-                    const value = e.currentTarget.value;
-                    editor.updateNode(selected.id, (n) => {
-                      if (n.inputProps) n.inputProps.value = value;
-                    });
-                  }}
-                  class="h-8 text-xs"
-                />
-              </label>
+						{#if selected.textProps.fontFamily === 'Minecraftia'}
+							<p class="text-[10px] leading-relaxed text-muted-foreground">
+								Uses your installed Minecraftia font, with Silkscreen as the web fallback.
+							</p>
+						{/if}
 
-              <label class="space-y-1">
-                <span class="block text-[10px] font-medium text-muted-foreground">Placeholder</span>
-                <Input
-                  type="text"
-                  value={selected.inputProps.placeholder}
-                  oninput={(e) => {
-                    const placeholder = e.currentTarget.value;
-                    editor.updateNode(selected.id, (n) => {
-                      if (n.inputProps) n.inputProps.placeholder = placeholder;
-                    });
-                  }}
-                  class="h-8 text-xs"
-                />
-              </label>
+						<div class="grid grid-cols-2 gap-2">
+							<div class="space-y-1">
+								<span class="block text-[10px] text-muted-foreground">Weight</span>
+								<div class="grid grid-cols-2 gap-0.5 rounded-md bg-muted p-0.5">
+									{#each ['normal', 'bold'] as weight (weight)}
+										<button
+											onclick={() =>
+												update((node) => {
+													if (node.textProps) node.textProps.fontWeight = weight as 'normal' | 'bold';
+												})}
+											aria-pressed={selected.textProps.fontWeight === weight}
+											class={segmentedClass(selected.textProps.fontWeight === weight)}
+										>
+											{weight === 'bold' ? 'Bold' : 'Normal'}
+										</button>
+									{/each}
+								</div>
+							</div>
 
-              <div class="grid grid-cols-2 gap-2">
-                <div class="space-y-1.5">
-                  <span class="block text-[10px] font-medium text-muted-foreground">Text</span>
-                  <input
-                    type="color"
-                    value={selected.inputProps.textColor.substring(0, 7)}
-                    oninput={(e) => {
-                      const hex = e.currentTarget.value;
-                      editor.updateNode(selected.id, (n) => {
-                        if (n.inputProps) n.inputProps.textColor = preserveAlpha(hex, n.inputProps.textColor);
-                      });
-                    }}
-                    class="color-input"
-                    aria-label="Input text color"
-                  />
-                </div>
-                <div class="space-y-1.5">
-                  <span class="block text-[10px] font-medium text-muted-foreground">Placeholder</span>
-                  <input
-                    type="color"
-                    value={selected.inputProps.placeholderColor.substring(0, 7)}
-                    oninput={(e) => {
-                      const hex = e.currentTarget.value;
-                      editor.updateNode(selected.id, (n) => {
-                        if (n.inputProps) n.inputProps.placeholderColor = preserveAlpha(hex, n.inputProps.placeholderColor);
-                      });
-                    }}
-                    class="color-input"
-                    aria-label="Input placeholder color"
-                  />
-                </div>
-              </div>
-            {/if}
-          </section>
-        {/if}
+							<div class="space-y-1">
+								<span class="block text-[10px] text-muted-foreground">Align</span>
+								<div class="grid grid-cols-3 gap-0.5 rounded-md bg-muted p-0.5">
+									{#each [
+										{ value: 'left', icon: TextAlignStart },
+										{ value: 'center', icon: TextAlignCenter },
+										{ value: 'right', icon: TextAlignEnd },
+									] as option (option.value)}
+										<button
+											onclick={() =>
+												update((node) => {
+													if (node.textProps)
+														node.textProps.textAlign = option.value as 'left' | 'center' | 'right';
+												})}
+											aria-pressed={selected.textProps.textAlign === option.value}
+											class="{segmentedClass(selected.textProps.textAlign === option.value)} flex items-center justify-center"
+											aria-label={`Align text ${option.value}`}
+										>
+											<option.icon class="size-3" />
+										</button>
+									{/each}
+								</div>
+							</div>
+						</div>
 
-        <!-- Typography -->
-        {#if selected.type === 'text' && selected.textProps}
-          <section class="space-y-3 px-4 py-4">
-            <div class="flex items-center gap-2">
-              <Type class="size-3.5 text-muted-foreground" />
-              <h2 class="text-xs font-medium text-foreground">Typography</h2>
-            </div>
+						<div class="space-y-1.5">
+							<span class="block text-[10px] font-medium text-muted-foreground">Text color</span>
+							<ColorField
+								value={selected.textProps.textColor}
+								ariaLabel="Text color"
+								onchange={(value) =>
+									update((node) => {
+										if (node.textProps) node.textProps.textColor = value;
+									})}
+							/>
+						</div>
 
-            <label class="block space-y-1">
-              <span class="block text-[10px] font-medium text-muted-foreground">Content</span>
-              <textarea
-                rows="2"
-                value={selected.textProps.content}
-                oninput={(e) => {
-                  const text = e.currentTarget.value;
-                  editor.updateNode(selected.id, (n) => {
-                    if (n.textProps) n.textProps.content = text;
-                  });
-                }}
-                class="w-full resize-none rounded-md border border-input bg-transparent p-2 font-mono text-xs text-foreground outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30"
-              ></textarea>
-            </label>
+						<div class="flex items-center justify-between">
+							<span class="text-[11px] font-medium text-muted-foreground">Text shadow</span>
+							<Switch
+								checked={selected.textProps.hasShadow ?? false}
+								aria-label="Text shadow"
+								onCheckedChange={(checked) =>
+									update((node) => {
+										if (node.textProps) node.textProps.hasShadow = checked;
+									})}
+							/>
+						</div>
+					</InspectorSection>
+				{/if}
+			{/if}
+		</TabsContent>
 
-            <div class="space-y-1.5">
-              <span class="block text-[10px] font-medium text-muted-foreground">§ color palette</span>
-              <div class="grid grid-cols-8 gap-1 rounded-md border border-border bg-card p-1.5">
-                {#each MC_COLOR_CODES as color}
-                  <button
-                    onclick={() => insertMcCode(color.code)}
-                    title={`${color.name} (${color.code})`}
-                    style="background-color: {color.hex}"
-                    class="h-5 rounded-sm border border-black/10 transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  ></button>
-                {/each}
-              </div>
-            </div>
+		<!-- Live code -->
+		<TabsContent value="code" class="m-0 flex min-h-0 flex-1 flex-col gap-3 p-3">
+			<div class="flex items-center justify-between gap-2">
+				<div class="grid grid-cols-3 gap-0.5 rounded-md bg-muted p-0.5">
+					{#each [
+						{ id: 'kotlin', label: 'Kotlin' },
+						{ id: 'vanilla', label: 'Java' },
+						{ id: 'json', label: 'JSON' },
+					] as target (target.id)}
+						<button
+							onclick={() => (codeTarget = target.id as 'kotlin' | 'vanilla' | 'json')}
+							aria-pressed={codeTarget === target.id}
+							class="h-6 rounded-[5px] px-2 text-[11px] font-medium transition-colors {codeTarget ===
+							target.id
+								? 'bg-background text-foreground shadow-xs dark:bg-input/70'
+								: 'text-muted-foreground hover:text-foreground'}"
+						>
+							{target.label}
+						</button>
+					{/each}
+				</div>
 
-            <div class="grid grid-cols-2 gap-2">
-              <label class="space-y-1">
-                <span class="block text-[10px] font-medium text-muted-foreground">Font</span>
-                <div class="relative">
-                  <select
-                    value={selected.textProps.fontFamily}
-                    onchange={(e) => {
-                      const font = e.currentTarget.value as any;
-                      editor.updateNode(selected.id, (n) => {
-                        if (n.textProps) n.textProps.fontFamily = font;
-                      });
-                    }}
-                    class="select-field"
-                  >
-                    <option value="Inter">Inter</option>
-                    <option value="Minecraftia">Minecraftia</option>
-                    <option value="JetBrains Mono">JetBrains Mono</option>
-                  </select>
-                  <ChevronDown class="pointer-events-none absolute right-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-                </div>
-              </label>
+				<Button variant="outline" size="sm" onclick={copyCode} class="h-7 gap-1.5 px-2 text-xs">
+					{#if copyFeedback}
+						<Check class="size-3.5" />
+						Copied
+					{:else if copyError}
+						Copy failed
+					{:else}
+						<Copy class="size-3.5" />
+						Copy
+					{/if}
+				</Button>
+			</div>
 
-              <label class="space-y-1">
-                <span class="block text-[10px] font-medium text-muted-foreground">Size</span>
-                <Input
-                  type="number"
-                  min="6"
-                  max="72"
-                  value={selected.textProps.fontSize}
-                  oninput={(e) => {
-                    const size = parseInt(e.currentTarget.value) || 12;
-                    editor.updateNode(selected.id, (n) => {
-                      if (n.textProps) n.textProps.fontSize = size;
-                    });
-                  }}
-                  class="h-8 font-mono text-xs tabular-nums"
-                />
-              </label>
-            </div>
-
-            <div class="flex items-center justify-between">
-              <span class="text-[11px] font-medium text-muted-foreground">Text shadow</span>
-              <Switch
-                checked={selected.textProps.hasShadow ?? false}
-                aria-label="Text shadow"
-                onCheckedChange={(checked) => {
-                  editor.updateNode(selected.id, (n) => {
-                    if (n.textProps) n.textProps.hasShadow = checked;
-                  });
-                }}
-              />
-            </div>
-          </section>
-        {/if}
-      {/if}
-    </TabsContent>
-
-    <!-- Live code -->
-    <TabsContent value="code" class="m-0 flex min-h-0 flex-1 flex-col gap-3 p-3">
-      <div class="flex items-center justify-between gap-2">
-        <div class="grid grid-cols-3 gap-0.5 rounded-md bg-muted p-0.5">
-          {#each [
-            { id: 'kotlin', label: 'Kotlin' },
-            { id: 'vanilla', label: 'Java' },
-            { id: 'json', label: 'JSON' },
-          ] as target}
-            <button
-              onclick={() => (codeTarget = target.id as 'kotlin' | 'vanilla' | 'json')}
-              class="h-6 rounded-[5px] px-2 text-[11px] font-medium transition-colors {codeTarget === target.id
-                ? 'bg-background text-foreground shadow-xs dark:bg-input/70'
-                : 'text-muted-foreground hover:text-foreground'}"
-            >
-              {target.label}
-            </button>
-          {/each}
-        </div>
-
-        <Button variant="outline" size="sm" onclick={copyCode} class="h-7 gap-1.5 px-2 text-xs">
-          {#if copyFeedback}
-            <Check class="size-3.5" />
-            Copied
-          {:else}
-            <Copy class="size-3.5" />
-            Copy
-          {/if}
-        </Button>
-      </div>
-
-      <div class="code-surface min-h-0 flex-1 overflow-auto rounded-md border border-border p-3">
-        <pre class="whitespace-pre">{generatedCode}</pre>
-      </div>
-    </TabsContent>
-  </Tabs>
+			<div class="code-surface min-h-0 flex-1 overflow-auto rounded-md border border-border p-3">
+				<pre class="select-text whitespace-pre">{generatedCode}</pre>
+			</div>
+		</TabsContent>
+	</Tabs>
 </aside>

@@ -1,0 +1,458 @@
+import {
+	DOCUMENT_VERSION,
+	NODE_TYPES,
+	RESOLUTION_PRESETS,
+	type GLUIDocument,
+	type GuiScale,
+	type NodeStyle,
+	type NodeType,
+	type ResolutionPreset,
+	type Transform,
+	type UINode,
+} from '../types/schema';
+import { createNode, createNodeId } from './nodeFactory';
+
+const MAX_NODES = 4000;
+const MAX_DEPTH = 24;
+const MAX_CHILDREN = 300;
+const MAX_TEXT_LENGTH = 5000;
+
+const HEX_COLOR_RE = /^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
+
+export function isRecord(value: unknown): value is Record<string, unknown> {
+	return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function clampNumber(value: unknown, fallback: number, min: number, max: number): number {
+	const numeric = typeof value === 'number' && Number.isFinite(value) ? value : fallback;
+	return Math.min(max, Math.max(min, numeric));
+}
+
+function booleanOr(value: unknown, fallback: boolean): boolean {
+	return typeof value === 'boolean' ? value : fallback;
+}
+
+export function isHexColor(value: string): boolean {
+	return value === 'transparent' || HEX_COLOR_RE.test(value);
+}
+
+export function normalizeColor(value: unknown, fallback: string): string {
+	if (typeof value !== 'string') return fallback;
+	const trimmed = value.trim();
+	if (trimmed.toLowerCase() === 'transparent') return 'transparent';
+	if (!HEX_COLOR_RE.test(trimmed)) return fallback;
+	let clean = trimmed.slice(1).toLowerCase();
+	if (clean.length === 3) {
+		clean = clean
+			.split('')
+			.map((char) => char + char)
+			.join('');
+	}
+	return `#${clean}`;
+}
+
+function sanitizeRadius(
+	raw: unknown,
+	fallback: [number, number, number, number]
+): [number, number, number, number] {
+	if (!Array.isArray(raw) || raw.length !== 4) return [...fallback];
+	return raw.map((value, index) => clampNumber(value, fallback[index], 0, 10000)) as [
+		number,
+		number,
+		number,
+		number,
+	];
+}
+
+function sanitizeGradient(
+	raw: unknown,
+	base: NodeStyle['gradient']
+): NodeStyle['gradient'] {
+	if (!isRecord(raw)) return base ? { ...base } : undefined;
+	return {
+		type: raw.type === 'radial' ? 'radial' : 'linear',
+		startColor: normalizeColor(raw.startColor, '#a1a1aa'),
+		endColor: normalizeColor(raw.endColor, '#52525b'),
+		angle: Math.round(clampNumber(raw.angle, 90, 0, 360)),
+	};
+}
+
+function sanitizeBorder(raw: unknown, base: NodeStyle['border']): NodeStyle['border'] {
+	if (!isRecord(raw)) return base ? { ...base } : undefined;
+	return {
+		enabled: booleanOr(raw.enabled, base?.enabled ?? true),
+		width: clampNumber(raw.width, base?.width ?? 1, 0, 100),
+		color: normalizeColor(raw.color, base?.color ?? '#3f3f46'),
+	};
+}
+
+function sanitizeShadow(raw: unknown, base: NodeStyle['shadow']): NodeStyle['shadow'] {
+	if (!isRecord(raw)) return base ? { ...base } : undefined;
+	return {
+		enabled: booleanOr(raw.enabled, base?.enabled ?? true),
+		color: normalizeColor(raw.color, base?.color ?? '#000000aa'),
+		blur: clampNumber(raw.blur, base?.blur ?? 16, 0, 200),
+		spread: clampNumber(raw.spread, base?.spread ?? 0, 0, 100),
+		offsetX: clampNumber(raw.offsetX, base?.offsetX ?? 0, -200, 200),
+		offsetY: clampNumber(raw.offsetY, base?.offsetY ?? 0, -200, 200),
+	};
+}
+
+function sanitizeStyle(raw: unknown, base: NodeStyle): NodeStyle {
+	const source = isRecord(raw) ? raw : {};
+	const fillType =
+		source.fillType === 'gradient' || source.fillType === 'none' || source.fillType === 'solid'
+			? source.fillType
+			: base.fillType;
+
+	const next: NodeStyle = {
+		fillType,
+		fillColor: normalizeColor(source.fillColor, base.fillColor),
+		radius: sanitizeRadius(source.radius, base.radius),
+		opacity: clampNumber(source.opacity, base.opacity, 0, 1),
+	};
+
+	const gradient = sanitizeGradient(source.gradient, base.gradient);
+	if (gradient) next.gradient = gradient;
+	else if (fillType === 'gradient') {
+		next.gradient = {
+			type: 'linear',
+			startColor: next.fillColor,
+			endColor: '#00000000',
+			angle: 90,
+		};
+	}
+
+	const border = sanitizeBorder(source.border, base.border);
+	if (border) next.border = border;
+
+	const shadow = sanitizeShadow(source.shadow, base.shadow);
+	if (shadow) next.shadow = shadow;
+
+	return next;
+}
+
+function mergeProps<T extends object>(base: T | undefined, raw: unknown): T | undefined {
+	if (!base) return undefined;
+	const source = isRecord(raw) ? raw : {};
+	const out: Record<string, unknown> = { ...(base as Record<string, unknown>) };
+	for (const key of Object.keys(out)) {
+		const baseValue = out[key];
+		const nextValue = source[key];
+		if (typeof baseValue === 'number' && typeof nextValue === 'number' && Number.isFinite(nextValue)) {
+			out[key] = nextValue;
+		} else if (typeof baseValue === 'string' && typeof nextValue === 'string') {
+			out[key] = nextValue.slice(0, MAX_TEXT_LENGTH);
+		} else if (typeof baseValue === 'boolean' && typeof nextValue === 'boolean') {
+			out[key] = nextValue;
+		}
+	}
+	return out as T;
+}
+
+const FONT_FAMILIES = ['Inter', 'Minecraftia', 'JetBrains Mono'];
+const TEXT_ALIGNS = ['left', 'center', 'right'];
+
+function sanitizeProps(node: UINode): UINode {
+	switch (node.type) {
+		case 'text': {
+			const p = node.textProps;
+			if (!p) return node;
+			p.content = String(p.content ?? '').slice(0, MAX_TEXT_LENGTH);
+			p.fontSize = clampNumber(p.fontSize, 14, 6, 120);
+			p.fontFamily = FONT_FAMILIES.includes(p.fontFamily) ? p.fontFamily : 'Inter';
+			p.fontWeight = p.fontWeight === 'bold' ? 'bold' : 'normal';
+			p.textAlign = TEXT_ALIGNS.includes(p.textAlign)
+				? p.textAlign
+				: 'left';
+			p.textColor = normalizeColor(p.textColor, '#ffffff');
+			p.hasShadow = booleanOr(p.hasShadow, false);
+			break;
+		}
+		case 'slider': {
+			const p = node.sliderProps;
+			if (!p) return node;
+			p.min = clampNumber(p.min, 0, -1_000_000, 1_000_000);
+			p.max = clampNumber(p.max, 100, -1_000_000, 1_000_000);
+			if (p.max <= p.min) p.max = p.min + 1;
+			p.step = clampNumber(p.step, 1, 0.01, 1_000_000);
+			p.value = clampNumber(p.value, p.min, p.min, p.max);
+			p.accentColor = normalizeColor(p.accentColor, '#fafafa');
+			break;
+		}
+		case 'switch': {
+			const p = node.switchProps;
+			if (!p) return node;
+			p.checked = booleanOr(p.checked, false);
+			p.accentColor = normalizeColor(p.accentColor, '#fafafa');
+			break;
+		}
+		case 'progressBar': {
+			const p = node.progressBarProps;
+			if (!p) return node;
+			p.value = clampNumber(p.value, 0, 0, 100);
+			p.barColor = normalizeColor(p.barColor, '#fafafa');
+			break;
+		}
+		case 'badge': {
+			const p = node.badgeProps;
+			if (!p) return node;
+			p.label = String(p.label ?? '').slice(0, 500);
+			p.textColor = normalizeColor(p.textColor, '#18181b');
+			break;
+		}
+		case 'checkbox': {
+			const p = node.checkboxProps;
+			if (!p) return node;
+			p.label = String(p.label ?? '').slice(0, 500);
+			p.checked = booleanOr(p.checked, false);
+			p.accentColor = normalizeColor(p.accentColor, '#fafafa');
+			p.textColor = normalizeColor(p.textColor, '#f4f4f5');
+			break;
+		}
+		case 'radio': {
+			const p = node.radioProps;
+			if (!p) return node;
+			p.label = String(p.label ?? '').slice(0, 500);
+			p.checked = booleanOr(p.checked, false);
+			p.accentColor = normalizeColor(p.accentColor, '#fafafa');
+			p.textColor = normalizeColor(p.textColor, '#f4f4f5');
+			break;
+		}
+		case 'input': {
+			const p = node.inputProps;
+			if (!p) return node;
+			p.value = String(p.value ?? '').slice(0, 1000);
+			p.placeholder = String(p.placeholder ?? '').slice(0, 1000);
+			p.textColor = normalizeColor(p.textColor, '#f4f4f5');
+			p.placeholderColor = normalizeColor(p.placeholderColor, '#a1a1aa');
+			break;
+		}
+		case 'dropdown': {
+			const p = node.dropdownProps;
+			if (!p) return node;
+			p.value = String(p.value ?? '').slice(0, 500);
+			p.placeholder = String(p.placeholder ?? '').slice(0, 500);
+			p.textColor = normalizeColor(p.textColor, '#f4f4f5');
+			p.placeholderColor = normalizeColor(p.placeholderColor, '#a1a1aa');
+			p.chevronColor = normalizeColor(p.chevronColor, '#a1a1aa');
+			break;
+		}
+		case 'keybind': {
+			const p = node.keybindProps;
+			if (!p) return node;
+			p.label = String(p.label ?? '').slice(0, 500);
+			p.keyLabel = String(p.keyLabel ?? '').slice(0, 40);
+			p.labelColor = normalizeColor(p.labelColor, '#d4d4d8');
+			p.keyColor = normalizeColor(p.keyColor, '#27272a');
+			p.keyTextColor = normalizeColor(p.keyTextColor, '#fafafa');
+			p.showLabel = booleanOr(p.showLabel, true);
+			break;
+		}
+		case 'scrollbar': {
+			const p = node.scrollbarProps;
+			if (!p) return node;
+			p.orientation = p.orientation === 'horizontal' ? 'horizontal' : 'vertical';
+			p.value = clampNumber(p.value, 0, 0, 100);
+			p.thumbRatio = clampNumber(p.thumbRatio, 0.35, 0.05, 1);
+			p.thumbColor = normalizeColor(p.thumbColor, '#fafafa');
+			break;
+		}
+		default:
+			break;
+	}
+	return node;
+}
+
+interface NormalizeContext {
+	ids: Set<string>;
+	count: number;
+}
+
+export function normalizeNode(
+	raw: unknown,
+	context: NormalizeContext,
+	depth = 0
+): UINode | null {
+	if (!isRecord(raw) || depth > MAX_DEPTH || context.count >= MAX_NODES) return null;
+
+	const type = (NODE_TYPES as string[]).includes(String(raw.type))
+		? (raw.type as NodeType)
+		: 'rect';
+	const base = createNode(type);
+
+	let id =
+		typeof raw.id === 'string' && raw.id.length > 0 && raw.id.length <= 120
+			? raw.id
+			: createNodeId();
+	if (context.ids.has(id)) id = createNodeId();
+	context.ids.add(id);
+	context.count += 1;
+
+	const rawTransform = isRecord(raw.transform) ? raw.transform : {};
+	const transform: Transform = {
+		x: clampNumber(rawTransform.x, base.transform.x, -100000, 100000),
+		y: clampNumber(rawTransform.y, base.transform.y, -100000, 100000),
+		width: clampNumber(rawTransform.width, base.transform.width, 1, 100000),
+		height: clampNumber(rawTransform.height, base.transform.height, 1, 100000),
+	};
+	const rotation = Number(rawTransform.rotation);
+	if (Number.isFinite(rotation) && ((rotation % 360) + 360) % 360 !== 0) {
+		transform.rotation = ((rotation % 360) + 360) % 360;
+	}
+
+	const rawAnchors = isRecord(raw.anchors) ? raw.anchors : {};
+	const anchors = {
+		horizontal: (['left', 'center', 'right', 'stretch'] as const).includes(
+			rawAnchors.horizontal as never
+		)
+			? (rawAnchors.horizontal as UINode['anchors']['horizontal'])
+			: base.anchors.horizontal,
+		vertical: (['top', 'center', 'bottom', 'stretch'] as const).includes(
+			rawAnchors.vertical as never
+		)
+			? (rawAnchors.vertical as UINode['anchors']['vertical'])
+			: base.anchors.vertical,
+	};
+
+	const node: UINode = {
+		id,
+		name:
+			typeof raw.name === 'string' && raw.name.trim().length > 0
+				? raw.name.trim().slice(0, 80)
+				: base.name,
+		type,
+		visible: booleanOr(raw.visible, base.visible),
+		locked: booleanOr(raw.locked, base.locked),
+		transform,
+		anchors,
+		style: sanitizeStyle(raw.style, base.style),
+		children: [],
+	};
+
+	// Copy the type-specific props with runtime validation.
+	if (base.textProps) node.textProps = mergeProps(base.textProps, raw.textProps);
+	if (base.sliderProps) node.sliderProps = mergeProps(base.sliderProps, raw.sliderProps);
+	if (base.switchProps) node.switchProps = mergeProps(base.switchProps, raw.switchProps);
+	if (base.progressBarProps)
+		node.progressBarProps = mergeProps(base.progressBarProps, raw.progressBarProps);
+	if (base.badgeProps) node.badgeProps = mergeProps(base.badgeProps, raw.badgeProps);
+	if (base.checkboxProps)
+		node.checkboxProps = mergeProps(base.checkboxProps, raw.checkboxProps);
+	if (base.radioProps) node.radioProps = mergeProps(base.radioProps, raw.radioProps);
+	if (base.inputProps) node.inputProps = mergeProps(base.inputProps, raw.inputProps);
+	if (base.dropdownProps) node.dropdownProps = mergeProps(base.dropdownProps, raw.dropdownProps);
+	if (base.keybindProps) node.keybindProps = mergeProps(base.keybindProps, raw.keybindProps);
+	if (base.scrollbarProps) node.scrollbarProps = mergeProps(base.scrollbarProps, raw.scrollbarProps);
+
+	sanitizeProps(node);
+
+	if (Array.isArray(raw.children)) {
+		for (const child of raw.children.slice(0, MAX_CHILDREN)) {
+			const normalized = normalizeNode(child, context, depth + 1);
+			if (normalized) node.children.push(normalized);
+			if (context.count >= MAX_NODES) break;
+		}
+	}
+
+	return node;
+}
+
+export function normalizeNodes(rawNodes: unknown[], existingIds: Set<string> = new Set()): UINode[] {
+	const context: NormalizeContext = { ids: existingIds, count: 0 };
+	const nodes: UINode[] = [];
+	for (const raw of rawNodes) {
+		const node = normalizeNode(raw, context);
+		if (node) nodes.push(node);
+		if (context.count >= MAX_NODES) break;
+	}
+	return nodes;
+}
+
+export function normalizeSingleNode(raw: unknown, existingIds: Set<string> = new Set()): UINode | null {
+	return normalizeNode(raw, { ids: new Set(existingIds), count: 0 });
+}
+
+export function collectNodeIds(nodes: UINode[], into: Set<string> = new Set()): Set<string> {
+	for (const node of nodes) {
+		into.add(node.id);
+		collectNodeIds(node.children, into);
+	}
+	return into;
+}
+
+export function regenerateNodeIds(node: UINode): void {
+	node.id = createNodeId();
+	for (const child of node.children) regenerateNodeIds(child);
+}
+
+export type NormalizeDocumentResult =
+	| { ok: true; document: GLUIDocument; dropped: number }
+	| { ok: false; error: string };
+
+function sanitizeResolution(raw: unknown): ResolutionPreset {
+	const source = isRecord(raw) ? raw : {};
+	const width = Math.round(clampNumber(source.width, 1920, 320, 7680));
+	const height = Math.round(clampNumber(source.height, 1080, 240, 4320));
+	const preset = RESOLUTION_PRESETS.find((item) => item.width === width && item.height === height);
+	return {
+		name:
+			preset?.name ??
+			(typeof source.name === 'string' && source.name.trim().length > 0
+				? source.name.trim().slice(0, 60)
+				: `Custom (${width}x${height})`),
+		width,
+		height,
+	};
+}
+
+function sanitizeGuiScale(raw: unknown): GuiScale {
+	if (raw === 'auto') return 'auto';
+	if (raw === 1 || raw === 2 || raw === 3 || raw === 4) return raw;
+	return 2;
+}
+
+/** Accepts either a full document or a bare node array (legacy JSON export). */
+export function normalizeDocument(
+	raw: unknown,
+	existingIds: Set<string> = new Set()
+): NormalizeDocumentResult {
+	const source: Record<string, unknown> = Array.isArray(raw)
+		? { nodes: raw }
+		: isRecord(raw)
+			? raw
+			: {};
+
+	if (!Array.isArray(source.nodes)) {
+		return { ok: false, error: 'This file does not contain a "nodes" array.' };
+	}
+
+	const rawCount = source.nodes.length;
+	const nodes = normalizeNodes(source.nodes, existingIds);
+	if (rawCount > 0 && nodes.length === 0) {
+		return { ok: false, error: 'No valid UI nodes could be read from this file.' };
+	}
+
+	const document: GLUIDocument = {
+		version: DOCUMENT_VERSION,
+		name:
+			typeof source.name === 'string' && source.name.trim().length > 0
+				? source.name.trim().slice(0, 80)
+				: undefined,
+		savedAt:
+			typeof source.savedAt === 'number' && Number.isFinite(source.savedAt)
+				? source.savedAt
+				: undefined,
+		resolution: sanitizeResolution(source.resolution),
+		guiScale: sanitizeGuiScale(source.guiScale),
+		nodes,
+	};
+
+	return { ok: true, document, dropped: Math.max(0, rawCount - nodes.length) };
+}
+
+export function countNodesDeep(nodes: UINode[]): number {
+	let count = 0;
+	for (const node of nodes) count += 1 + countNodesDeep(node.children);
+	return count;
+}

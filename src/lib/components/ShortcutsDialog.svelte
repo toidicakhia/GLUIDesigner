@@ -1,0 +1,89 @@
+<script lang="ts">
+	import * as Dialog from '$lib/components/ui/dialog';
+	import { Kbd } from '$lib/components/ui/kbd';
+	import Button from '$lib/components/ui/button/button.svelte';
+	import { Keyboard } from '@lucide/svelte';
+
+	interface Props {
+		open: boolean;
+	}
+
+	let { open = $bindable(false) }: Props = $props();
+
+	const groups: { title: string; items: { label: string; keys: string[] }[] }[] = [
+		{
+			title: 'Canvas',
+			items: [
+				{ label: 'Pan', keys: ['Space + Drag', 'Middle drag', 'Alt + Drag'] },
+				{ label: 'Zoom at cursor', keys: ['Scroll'] },
+				{ label: 'Zoom in / out', keys: ['Ctrl +', 'Ctrl -'] },
+				{ label: 'Reset zoom', keys: ['Ctrl 0'] },
+			],
+		},
+		{
+			title: 'Editing',
+			items: [
+				{ label: 'Undo', keys: ['Ctrl Z'] },
+				{ label: 'Redo', keys: ['Ctrl Shift Z', 'Ctrl Y'] },
+				{ label: 'Duplicate', keys: ['Ctrl D'] },
+				{ label: 'Copy / Cut / Paste', keys: ['Ctrl C', 'Ctrl X', 'Ctrl V'] },
+				{ label: 'Delete selection', keys: ['Delete', 'Backspace'] },
+				{ label: 'Nudge 1px / 5px', keys: ['Arrows', 'Shift Arrows'] },
+				{ label: 'Forward / backward', keys: ['Ctrl ]', 'Ctrl ['] },
+				{ label: 'Save session', keys: ['Ctrl S'] },
+			],
+		},
+		{
+			title: 'Document',
+			items: [
+				{ label: 'Import document', keys: ['Ctrl O'] },
+				{ label: 'This shortcut sheet', keys: ['?'] },
+				{ label: 'Exit preview / deselect', keys: ['Esc'] },
+			],
+		},
+	];
+</script>
+
+<Dialog.Root bind:open>
+	<Dialog.Content class="sm:max-w-lg">
+		<Dialog.Header class="gap-1">
+			<Dialog.Title class="flex items-center gap-2 text-sm font-medium">
+				<Keyboard class="size-4 text-muted-foreground" />
+				Keyboard shortcuts
+			</Dialog.Title>
+			<Dialog.Description class="text-xs">
+				On macOS, use ⌘ in place of Ctrl. Shortcuts are disabled while typing in a field.
+			</Dialog.Description>
+		</Dialog.Header>
+
+		<div class="space-y-4">
+			{#each groups as group (group.title)}
+				<section class="space-y-2">
+					<h3 class="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+						{group.title}
+					</h3>
+					<dl class="space-y-1.5">
+						{#each group.items as item (item.label)}
+							<div class="flex items-center justify-between gap-3 rounded-md px-1 py-0.5">
+								<dt class="text-xs text-foreground">{item.label}</dt>
+								<dd class="flex shrink-0 flex-wrap items-center justify-end gap-1">
+									{#each item.keys as key (key)}
+										<Kbd>{key}</Kbd>
+									{/each}
+								</dd>
+							</div>
+						{/each}
+					</dl>
+				</section>
+			{/each}
+		</div>
+
+		<Dialog.Footer class="gap-2">
+			<Dialog.Close>
+				{#snippet child({ props })}
+					<Button variant="outline" {...props}>Close</Button>
+				{/snippet}
+			</Dialog.Close>
+		</Dialog.Footer>
+	</Dialog.Content>
+</Dialog.Root>

@@ -1,206 +1,383 @@
 import type { UINode } from '../types/schema';
+import {
+	commentText,
+	contrastHex,
+	escapeKotlin,
+	f,
+	hexToAwtRgb,
+	indent,
+} from './common';
 
-function hexToKotlinColor(hex: string): string {
-  // Parses #RRGGBBAA or #RRGGBB
-  if (!hex || hex === 'transparent') return 'Color(0, 0, 0, 0)';
-  const clean = hex.replace('#', '');
-  if (clean.length === 6) {
-    const r = parseInt(clean.substring(0, 2), 16);
-    const g = parseInt(clean.substring(2, 4), 16);
-    const b = parseInt(clean.substring(4, 6), 16);
-    if ([r, g, b].some(Number.isNaN)) return 'Color(255, 255, 255)';
-    return `Color(${r}, ${g}, ${b})`;
-  } else if (clean.length === 8) {
-    const r = parseInt(clean.substring(0, 2), 16);
-    const g = parseInt(clean.substring(2, 4), 16);
-    const b = parseInt(clean.substring(4, 6), 16);
-    const a = parseInt(clean.substring(6, 8), 16);
-    if ([r, g, b, a].some(Number.isNaN)) return 'Color(255, 255, 255)';
-    return `Color(${r}, ${g}, ${b}, ${a})`;
-  }
-  return `Color(255, 255, 255)`;
+function clamp(value: number, min: number, max: number): number {
+	return Math.min(max, Math.max(min, value));
 }
 
-function contrastHex(hex: string): string {
-  const clean = hex.replace('#', '');
-  if (clean.length < 6) return '#ffffff';
-  const r = parseInt(clean.substring(0, 2), 16);
-  const g = parseInt(clean.substring(2, 4), 16);
-  const b = parseInt(clean.substring(4, 6), 16);
-  if ([r, g, b].some((value) => Number.isNaN(value))) return '#ffffff';
-  const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  return luminance > 150 ? '#18181b' : '#ffffff';
+function fontRef(fontFamily: string, fontSize: number, bold: boolean): string {
+	const font = fontFamily === 'JetBrains Mono' ? 'CONSOLAS' : 'NUNITO';
+	const style = bold ? 'Style.BOLD' : 'Style.REGULAR';
+	return `NanoVGFonts.${font}[${f(fontSize)}, ${style}]`;
 }
 
-function approxTextX(text: string, x: number, width: number, fontSize: number): number {
-  return x + Math.max(6, (width - text.length * fontSize * 0.56) / 2);
+function alignmentRef(align: 'left' | 'center' | 'right'): string {
+	if (align === 'center') return 'TOP_CENTER';
+	if (align === 'right') return 'TOP_RIGHT';
+	return 'TOP_LEFT';
 }
 
 export function generateKotlinNanoVG(nodes: UINode[]): string {
-  const lines: string[] = [
-    'package net.bloom.client.ui.screens',
-    '',
-    'import net.bloom.client.ui.render.engine.nanovg.DrawHelper',
-    'import net.bloom.client.ui.render.engine.nanovg.font.NanoVGFonts',
-    'import java.awt.Color',
-    '',
-    '/** Generated with GL UI Designer for Minecraft 1.8.9 */',
-    'class GeneratedScreen {',
-    '    fun render(vg: Long, mouseX: Int, mouseY: Int, partialTicks: Float) {',
-  ];
+	const lines: string[] = [
+		'package net.bloom.client.ui.screens',
+		'',
+		'import net.bloom.client.utils.render.nanovg.Alignment',
+		'import net.bloom.client.utils.render.nanovg.NanoVGUtils',
+		'import net.bloom.client.utils.render.nanovg.font.NanoVGFonts',
+		'import net.bloom.client.utils.render.nanovg.font.Style',
+		'import java.awt.Color',
+		'',
+		'/**',
+		' * Generated with GL UI Designer for Minecraft 1.8.9.',
+		' *',
+		' * Targets the BlossomClient NanoVG API (NanoVGUtils + NanoVGFonts).',
+		' * Inter and Minecraftia map to Nunito, JetBrains Mono maps to Consolas.',
+		' * Gradient angles are approximated to horizontal or vertical fills.',
+		' */',
+		'class GeneratedScreen {',
+		'    fun render(mouseX: Int, mouseY: Int, partialTicks: Float) {',
+	];
 
-  function renderNode(node: UINode, indent: string) {
-    if (!node.visible) return;
+	function renderNode(node: UINode, level: number, inheritedOpacity: number) {
+		if (!node.visible) return;
 
-    const { x, y, width, height } = node.transform;
-    const { style, textProps, name } = node;
+		const alpha = clamp(inheritedOpacity * (node.style.opacity ?? 1), 0, 1);
+		if (alpha <= 0.001) return;
 
-    lines.push(`${indent}// Node: ${name} (${node.type})`);
+		const p = indent(level);
+		const { x, y, width, height } = node.transform;
+		const { style, textProps } = node;
+		const c = (hex: string) => hexToAwtRgb(hex, alpha);
+		const drawsOwnBase =
+			node.type === 'switch' || node.type === 'checkbox' || node.type === 'radio';
+		const [tl, tr, br, bl] = style.radius;
+		const uniformRadius = tl === tr && tr === br && br === bl;
 
-    // 1. Drop shadow if enabled
-    if (style.shadow?.enabled) {
-      const { color, blur, spread, offsetX, offsetY } = style.shadow;
-      const shadowColor = hexToKotlinColor(color);
-      const radius = node.style.radius[0] || 0;
-      lines.push(
-        `${indent}DrawHelper.drawShadow(vg, ${x + offsetX}f, ${y + offsetY}f, ${width}f, ${height}f, radius = ${radius}f, spread = ${spread}f, blur = ${blur}f, color = ${shadowColor})`
-      );
-    }
+		lines.push(`${p}// ${commentText(node.name)} (${node.type})`);
 
-    // 2. Background Shape (Solid or Gradient)
-    const [tl, tr, br, bl] = style.radius;
-    const isUniformRadius = tl === tr && tr === br && br === bl;
-    const paintsOwnBase = node.type === 'switch' || node.type === 'checkbox';
+		// 1. Shadow behind regular fills
+		if (
+			style.shadow?.enabled &&
+			!drawsOwnBase &&
+			style.fillType !== 'none' &&
+			width > 0 &&
+			height > 0
+		) {
+			const { color, blur, spread, offsetX, offsetY } = style.shadow;
+			lines.push(
+				`${p}NanoVGUtils.shadowRect(${f(x - spread)}, ${f(y - spread)}, ${f(width + spread * 2)}, ${f(height + spread * 2)}, radius = ${f(tl + spread)}, blur = ${f(Math.max(1, blur))}, shadowColor = ${c(color)}, offsetX = ${f(offsetX)}, offsetY = ${f(offsetY)})`
+			);
+		}
 
-    if (!paintsOwnBase && style.fillType === 'gradient' && style.gradient) {
-      const startCol = hexToKotlinColor(style.gradient.startColor);
-      const endCol = hexToKotlinColor(style.gradient.endColor);
-      const angle = style.gradient.angle || 90;
-      lines.push(
-        `${indent}DrawHelper.drawGradientRoundedRect(vg, ${x}f, ${y}f, ${width}f, ${height}f, radius = ${tl}f, startColor = ${startCol}, endColor = ${endCol}, angle = ${angle}f)`
-      );
-    } else if (!paintsOwnBase && style.fillType === 'solid') {
-      const col = hexToKotlinColor(style.fillColor);
-      if (isUniformRadius) {
-        lines.push(
-          `${indent}DrawHelper.drawRoundedRect(vg, ${x}f, ${y}f, ${width}f, ${height}f, radius = ${tl}f, color = ${col})`
-        );
-      } else {
-        lines.push(
-          `${indent}DrawHelper.drawRoundedRectVarying(vg, ${x}f, ${y}f, ${width}f, ${height}f, topL = ${tl}f, topR = ${tr}f, botR = ${br}f, botL = ${bl}f, color = ${col})`
-        );
-      }
-    }
+		// 2. Background fill
+		if (!drawsOwnBase && style.fillType === 'gradient' && style.gradient) {
+			const { startColor, endColor, angle, type } = style.gradient;
+			if (type === 'radial') {
+				lines.push(`${p}// Radial gradients fall back to the start color.`);
+				lines.push(
+					`${p}NanoVGUtils.roundrect(${f(x)}, ${f(y)}, ${f(width)}, ${f(height)}, ${f(tl)}, ${c(startColor)})`
+				);
+			} else {
+				if (!uniformRadius) {
+					lines.push(`${p}// Gradient corners use the top-left radius only.`);
+				}
+				const degrees = (((angle ?? 90) % 360) + 360) % 360;
+				const radians = (degrees * Math.PI) / 180;
+				const horizontal =
+					Math.abs(Math.cos(radians)) >= Math.abs(Math.sin(radians));
+				const reverse = horizontal
+					? degrees > 90 && degrees < 270
+					: degrees > 180;
+				const start = reverse ? endColor : startColor;
+				const end = reverse ? startColor : endColor;
+				const axis = horizontal ? 'H' : 'V';
+				const offAxis = Math.abs(((degrees % 90) + 90) % 90);
+				if (offAxis > 1 && offAxis < 89) {
+					lines.push(
+						`${p}// Gradient angle ${Math.round(degrees)}° normalised to ${horizontal ? 'horizontal' : 'vertical'}.`
+					);
+				}
+				lines.push(
+					`${p}NanoVGUtils.gradientRect${axis}(${f(x)}, ${f(y)}, ${f(width)}, ${f(height)}, ${c(start)}, ${c(end)}, ${f(tl)})`
+				);
+			}
+		} else if (!drawsOwnBase && style.fillType === 'solid') {
+			if (uniformRadius) {
+				lines.push(
+					`${p}NanoVGUtils.roundrect(${f(x)}, ${f(y)}, ${f(width)}, ${f(height)}, ${f(tl)}, ${c(style.fillColor)})`
+				);
+			} else {
+				lines.push(
+					`${p}NanoVGUtils.roundrectComplex(${f(x)}, ${f(y)}, ${f(width)}, ${f(height)}, floatArrayOf(${f(tl)}, ${f(tr)}, ${f(br)}, ${f(bl)}), ${c(style.fillColor)})`
+				);
+			}
+		}
 
-    // 3. Border / Outline if enabled
-    if (node.type !== 'checkbox' && style.border?.enabled) {
-      const borderColor = hexToKotlinColor(style.border.color);
-      lines.push(
-        `${indent}DrawHelper.drawRoundedOutline(vg, ${x}f, ${y}f, ${width}f, ${height}f, radius = ${tl}f, thickness = ${style.border.width}f, color = ${borderColor})`
-      );
-    }
+		// 3. Border (switch, checkbox and radio draw their own)
+		if (
+			node.type !== 'switch' &&
+			node.type !== 'checkbox' &&
+			node.type !== 'radio' &&
+			style.border?.enabled &&
+			style.border.width > 0
+		) {
+			if (!uniformRadius) {
+				lines.push(`${p}// Outlines use the top-left radius only.`);
+			}
+			lines.push(
+				`${p}NanoVGUtils.roundrectStroke(${f(x)}, ${f(y)}, ${f(width)}, ${f(height)}, ${f(tl)}, ${f(style.border.width)}, ${c(style.border.color)})`
+			);
+		}
 
-    // 4. Component-specific drawing
-    if (node.type === 'switch' && node.switchProps) {
-      const { checked, accentColor } = node.switchProps;
-      const radius = Math.min(width, height) / 2;
-      const track = checked ? accentColor : style.fillColor;
-      const knobSize = Math.max(6, height - 6);
-      const knobX = checked ? x + width - knobSize - 3 : x + 3;
-      const knobY = y + (height - knobSize) / 2;
-      const knobColor = checked ? contrastHex(accentColor) : '#fafafa';
-      lines.push(
-        `${indent}DrawHelper.drawRoundedRect(vg, ${x}f, ${y}f, ${width}f, ${height}f, radius = ${radius}f, color = ${hexToKotlinColor(track)})`
-      );
-      lines.push(
-        `${indent}DrawHelper.drawRoundedRect(vg, ${knobX}f, ${knobY}f, ${knobSize}f, ${knobSize}f, radius = ${knobSize / 2}f, color = ${hexToKotlinColor(knobColor)})`
-      );
-    } else if (node.type === 'slider' && node.sliderProps) {
-      const { min, max, value, accentColor } = node.sliderProps;
-      const progress = Math.min(1, Math.max(0, (value - min) / (max - min || 1)));
-      const knobRadius = Math.max(5, height / 2 + 1);
-      const knobX = x + knobRadius + progress * Math.max(0, width - knobRadius * 2);
-      const knobY = y + height / 2;
-      const fillWidth = Math.min(width, Math.max(height, knobX - x));
-      lines.push(
-        `${indent}DrawHelper.drawRoundedRect(vg, ${x}f, ${y}f, ${fillWidth}f, ${height}f, radius = ${height / 2}f, color = ${hexToKotlinColor(accentColor)})`
-      );
-      lines.push(
-        `${indent}DrawHelper.drawRoundedRect(vg, ${knobX - knobRadius}f, ${knobY - knobRadius}f, ${knobRadius * 2}f, ${knobRadius * 2}f, radius = ${knobRadius}f, color = ${hexToKotlinColor(accentColor)})`
-      );
-      lines.push(
-        `${indent}DrawHelper.drawRoundedOutline(vg, ${knobX - knobRadius}f, ${knobY - knobRadius}f, ${knobRadius * 2}f, ${knobRadius * 2}f, radius = ${knobRadius}f, thickness = 1f, color = ${hexToKotlinColor(contrastHex(accentColor))})`
-      );
-    } else if (node.type === 'progressBar' && node.progressBarProps) {
-      const { value, barColor } = node.progressBarProps;
-      const fillWidth = width * Math.min(1, Math.max(0, value / 100));
-      if (fillWidth > 0) {
-        const radius = Math.min(width / 2, height / 2, fillWidth / 2);
-        lines.push(
-          `${indent}DrawHelper.drawRoundedRect(vg, ${x}f, ${y}f, ${fillWidth}f, ${height}f, radius = ${radius}f, color = ${hexToKotlinColor(barColor)})`
-        );
-      }
-    } else if (node.type === 'badge' && node.badgeProps) {
-      const { label, textColor } = node.badgeProps;
-      const labelX = approxTextX(label, x, width, 11);
-      lines.push(
-        `${indent}DrawHelper.drawText(vg, "${label.replace(/"/g, '\\"')}", ${labelX}f, ${y + (height - 11) / 2}f, font = NanoVGFonts.INTER, size = 11f, color = ${hexToKotlinColor(textColor)}, shadow = false)`
-      );
-    } else if (node.type === 'checkbox' && node.checkboxProps) {
-      const { label, checked, accentColor, textColor } = node.checkboxProps;
-      const boxSize = Math.min(height, 16);
-      const boxY = y + (height - boxSize) / 2;
-      const boxColor = checked ? accentColor : '#00000000';
-      lines.push(
-        `${indent}DrawHelper.drawRoundedRect(vg, ${x}f, ${boxY}f, ${boxSize}f, ${boxSize}f, radius = ${Math.min(4, boxSize / 4)}f, color = ${hexToKotlinColor(boxColor)})`
-      );
-      lines.push(
-        `${indent}DrawHelper.drawRoundedOutline(vg, ${x}f, ${boxY}f, ${boxSize}f, ${boxSize}f, radius = ${Math.min(4, boxSize / 4)}f, thickness = ${style.border?.width ?? 1.5}f, color = ${hexToKotlinColor(checked ? accentColor : style.border?.color ?? '#52525b')})`
-      );
-      if (checked) {
-        lines.push(
-          `${indent}DrawHelper.drawText(vg, "✓", ${x + boxSize * 0.2}f, ${boxY + boxSize * 0.05}f, font = NanoVGFonts.INTER, size = ${boxSize * 0.8}f, color = ${hexToKotlinColor(contrastHex(accentColor))}, shadow = false)`
-        );
-      }
-      lines.push(
-        `${indent}DrawHelper.drawText(vg, "${label.replace(/"/g, '\\"')}", ${x + boxSize + 8}f, ${y + (height - 12) / 2}f, font = NanoVGFonts.INTER, size = 12f, color = ${hexToKotlinColor(textColor)}, shadow = false)`
-      );
-    } else if (node.type === 'input' && node.inputProps) {
-      const { value, placeholder, textColor, placeholderColor } = node.inputProps;
-      const text = value || placeholder;
-      if (text) {
-        lines.push(
-          `${indent}DrawHelper.drawText(vg, "${text.replace(/"/g, '\\"')}", ${x + 10}f, ${y + (height - 12) / 2}f, font = NanoVGFonts.INTER, size = 12f, color = ${hexToKotlinColor(value ? textColor : placeholderColor)}, shadow = false)`
-        );
-      }
-    }
+		// 4. Components
+		if (node.type === 'switch' && node.switchProps) {
+			const { checked, accentColor } = node.switchProps;
+			const trackW = Math.max(2, width);
+			const trackH = Math.max(2, height);
+			const radius = Math.min(trackW, trackH) / 2;
+			const knobSize = Math.min(Math.max(2, trackH - 6), Math.max(2, trackW - 4));
+			const pad = Math.min(3, Math.max(1, (trackH - knobSize) / 2));
+			const knobX = checked ? x + trackW - knobSize - pad : x + pad;
+			const knobY = y + (trackH - knobSize) / 2;
+			const knobColor = checked ? contrastHex(accentColor) : '#fafafa';
 
-    // 5. Text Content
-    if (node.type === 'text' && textProps) {
-      const textColor = hexToKotlinColor(textProps.textColor);
-      const fontRef =
-        textProps.fontFamily === 'JetBrains Mono'
-          ? 'NanoVGFonts.JETBRAINS_MONO'
-          : textProps.fontFamily === 'Minecraftia'
-          ? 'NanoVGFonts.MINECRAFT'
-          : 'NanoVGFonts.INTER';
-      const escapedText = textProps.content.replace(/"/g, '\\"');
-      lines.push(
-        `${indent}DrawHelper.drawText(vg, "${escapedText}", ${x}f, ${y}f, font = ${fontRef}, size = ${textProps.fontSize}f, color = ${textColor}, shadow = ${textProps.hasShadow ?? false})`
-      );
-    }
+			if (style.shadow?.enabled) {
+				const { color, blur, offsetX, offsetY } = style.shadow;
+				lines.push(
+					`${p}NanoVGUtils.shadowRect(${f(x)}, ${f(y)}, ${f(trackW)}, ${f(trackH)}, radius = ${f(radius)}, blur = ${f(Math.max(1, blur))}, shadowColor = ${c(color)}, offsetX = ${f(offsetX)}, offsetY = ${f(offsetY)})`
+				);
+			}
+			lines.push(
+				`${p}NanoVGUtils.roundrect(${f(x)}, ${f(y)}, ${f(trackW)}, ${f(trackH)}, ${f(radius)}, ${c(checked ? accentColor : style.fillColor)})`
+			);
+			if (style.border?.enabled && style.border.width > 0) {
+				lines.push(
+					`${p}NanoVGUtils.roundrectStroke(${f(x)}, ${f(y)}, ${f(trackW)}, ${f(trackH)}, ${f(radius)}, ${f(style.border.width)}, ${c(style.border.color)})`
+				);
+			}
+			lines.push(
+				`${p}NanoVGUtils.roundrect(${f(knobX)}, ${f(knobY)}, ${f(knobSize)}, ${f(knobSize)}, ${f(knobSize / 2)}, ${c(knobColor)})`
+			);
+		} else if (node.type === 'slider' && node.sliderProps) {
+			const { min, max, value, accentColor } = node.sliderProps;
+			const progress = clamp((value - min) / (max - min || 1), 0, 1);
+			const knobRadius = Math.max(1, Math.min(height / 2 + 1, width / 2));
+			const travel = Math.max(0, width - knobRadius * 2);
+			const knobX = x + knobRadius + progress * travel;
+			const knobY = y + height / 2;
+			const fillWidth = Math.min(width, Math.max(0, knobX - x));
+			if (fillWidth > 0) {
+				lines.push(
+					`${p}NanoVGUtils.roundrect(${f(x)}, ${f(y)}, ${f(fillWidth)}, ${f(height)}, ${f(height / 2)}, ${c(accentColor)})`
+				);
+			}
+			lines.push(
+				`${p}NanoVGUtils.circle(${f(knobX)}, ${f(knobY)}, ${f(knobRadius)}, ${c(accentColor)})`
+			);
+			lines.push(
+				`${p}NanoVGUtils.circle(${f(knobX)}, ${f(knobY)}, ${f(knobRadius)}, 1f, ${c(contrastHex(accentColor))})`
+			);
+		} else if (node.type === 'progressBar' && node.progressBarProps) {
+			const { value, barColor } = node.progressBarProps;
+			const fillWidth = width * clamp(value / 100, 0, 1);
+			if (fillWidth > 0) {
+				const radius = Math.min(width / 2, height / 2, fillWidth / 2);
+				lines.push(
+					`${p}NanoVGUtils.roundrect(${f(x)}, ${f(y)}, ${f(fillWidth)}, ${f(height)}, ${f(radius)}, ${c(barColor)})`
+				);
+			}
+		} else if (node.type === 'badge' && node.badgeProps) {
+			const { label, textColor } = node.badgeProps;
+			if (label) {
+				lines.push(
+					`${p}${fontRef('Inter', 11, true)}.text("${escapeKotlin(label)}", ${f(x)}, ${f(y)}, ${f(width)}, ${f(height)}, ${c(textColor)}, Alignment.CENTER)`
+				);
+			}
+		} else if (node.type === 'checkbox' && node.checkboxProps) {
+			const { label, checked, accentColor, textColor } = node.checkboxProps;
+			const boxSize = Math.max(0, Math.min(height, 16, width));
+			const boxY = y + (height - boxSize) / 2;
+			const boxRadius = Math.min(4, boxSize / 4);
+			const borderColor = checked ? accentColor : (style.border?.color ?? '#52525b');
+			const borderWidth = style.border?.width ?? 1.5;
 
-    // Recursively render children
-    for (const child of node.children) {
-      renderNode(child, indent);
-    }
-  }
+			if (style.shadow?.enabled) {
+				const { color, blur, offsetX, offsetY } = style.shadow;
+				lines.push(
+					`${p}NanoVGUtils.shadowRect(${f(x)}, ${f(boxY)}, ${f(boxSize)}, ${f(boxSize)}, radius = ${f(boxRadius)}, blur = ${f(Math.max(1, blur))}, shadowColor = ${c(color)}, offsetX = ${f(offsetX)}, offsetY = ${f(offsetY)})`
+				);
+			}
+			if (checked) {
+				lines.push(
+					`${p}NanoVGUtils.roundrect(${f(x)}, ${f(boxY)}, ${f(boxSize)}, ${f(boxSize)}, ${f(boxRadius)}, ${c(accentColor)})`
+				);
+			} else if (style.fillType === 'solid') {
+				lines.push(
+					`${p}NanoVGUtils.roundrect(${f(x)}, ${f(boxY)}, ${f(boxSize)}, ${f(boxSize)}, ${f(boxRadius)}, ${c(style.fillColor)})`
+				);
+			}
+			lines.push(
+				`${p}NanoVGUtils.roundrectStroke(${f(x)}, ${f(boxY)}, ${f(boxSize)}, ${f(boxSize)}, ${f(boxRadius)}, ${f(borderWidth)}, ${c(borderColor)})`
+			);
+			if (checked && boxSize > 4) {
+				const checkColor = c(contrastHex(accentColor));
+				const checkWidth = Math.max(1.5, boxSize * 0.12);
+				lines.push(
+					`${p}NanoVGUtils.line(${f(x + boxSize * 0.25)}, ${f(boxY + boxSize * 0.52)}, ${f(x + boxSize * 0.44)}, ${f(boxY + boxSize * 0.72)}, ${f(checkWidth)}, ${checkColor})`
+				);
+				lines.push(
+					`${p}NanoVGUtils.line(${f(x + boxSize * 0.44)}, ${f(boxY + boxSize * 0.72)}, ${f(x + boxSize * 0.78)}, ${f(boxY + boxSize * 0.3)}, ${f(checkWidth)}, ${checkColor})`
+				);
+			}
+			if (label) {
+				lines.push(
+					`${p}${fontRef('Inter', 12, false)}.text("${escapeKotlin(label)}", ${f(x + boxSize + 8)}, ${f(y)}, ${f(Math.max(0, width - boxSize - 8))}, ${f(height)}, ${c(textColor)}, Alignment.CENTER_LEFT)`
+				);
+			}
+		} else if (node.type === 'radio' && node.radioProps) {
+			const { label, checked, accentColor, textColor } = node.radioProps;
+			const size = Math.max(0, Math.min(height, 16, width));
+			const cx = x + size / 2;
+			const cy = y + height / 2;
+			const borderColor = checked ? accentColor : (style.border?.color ?? '#52525b');
+			const borderWidth = Math.max(1, style.border?.width ?? 1.5);
 
-  for (const rootNode of nodes) {
-    renderNode(rootNode, '        ');
-  }
+			if (style.shadow?.enabled) {
+				const { color, blur, offsetX, offsetY } = style.shadow;
+				lines.push(
+					`${p}NanoVGUtils.shadowRect(${f(x)}, ${f(y + (height - size) / 2)}, ${f(size)}, ${f(size)}, radius = ${f(size / 2)}, blur = ${f(Math.max(1, blur))}, shadowColor = ${c(color)}, offsetX = ${f(offsetX)}, offsetY = ${f(offsetY)})`
+				);
+			}
+			if (checked) {
+				lines.push(
+					`${p}NanoVGUtils.circle(${f(cx)}, ${f(cy)}, ${f(size / 2)}, ${c(accentColor)})`
+				);
+				lines.push(
+					`${p}NanoVGUtils.circle(${f(cx)}, ${f(cy)}, ${f(Math.max(1.5, size * 0.22))}, ${c(contrastHex(accentColor))})`
+				);
+			}
+			lines.push(
+				`${p}NanoVGUtils.circle(${f(cx)}, ${f(cy)}, ${f(Math.max(0, size / 2 - borderWidth / 2))}, ${f(borderWidth)}, ${c(borderColor)})`
+			);
+			if (label) {
+				lines.push(
+					`${p}${fontRef('Inter', 12, false)}.text("${escapeKotlin(label)}", ${f(x + size + 8)}, ${f(y)}, ${f(Math.max(0, width - size - 8))}, ${f(height)}, ${c(textColor)}, Alignment.CENTER_LEFT)`
+				);
+			}
+		} else if (node.type === 'input' && node.inputProps) {
+			const { value, placeholder, textColor, placeholderColor } = node.inputProps;
+			const text = value || placeholder;
+			if (text) {
+				lines.push(
+					`${p}${fontRef('Inter', 12, false)}.text("${escapeKotlin(text)}", ${f(x + 10)}, ${f(y)}, ${f(Math.max(0, width - 20))}, ${f(height)}, ${c(value ? textColor : placeholderColor)}, Alignment.CENTER_LEFT)`
+				);
+			}
+		} else if (node.type === 'dropdown' && node.dropdownProps) {
+			const { value, placeholder, textColor, placeholderColor, chevronColor } =
+				node.dropdownProps;
+			const text = value || placeholder;
+			if (text) {
+				lines.push(
+					`${p}${fontRef('Inter', 12, false)}.text("${escapeKotlin(text)}", ${f(x + 10)}, ${f(y)}, ${f(Math.max(0, width - 32))}, ${f(height)}, ${c(value ? textColor : placeholderColor)}, Alignment.CENTER_LEFT)`
+				);
+			}
+			const ccx = x + width - 14;
+			const ccy = y + height / 2;
+			const chevron = Math.min(8, height * 0.4);
+			lines.push(
+				`${p}NanoVGUtils.triangle(${f(ccx - chevron / 2)}, ${f(ccy - chevron / 4)}, ${f(ccx + chevron / 2)}, ${f(ccy - chevron / 4)}, ${f(ccx)}, ${f(ccy + chevron / 4)}, ${c(chevronColor)})`
+			);
+		} else if (node.type === 'keybind' && node.keybindProps) {
+			const { label, keyLabel, labelColor, keyColor, keyTextColor, showLabel } =
+				node.keybindProps;
+			const capHeight = clamp(height, 12, 18);
+			const capY = y + (height - capHeight) / 2;
+			const capWidth = Math.min(
+				Math.max(1, width),
+				Math.max(18, keyLabel.length * 6 + 10)
+			);
+			const capX = showLabel ? x + width - capWidth : x + (width - capWidth) / 2;
+			if (showLabel && label) {
+				lines.push(
+					`${p}${fontRef('Inter', 12, false)}.text("${escapeKotlin(label)}", ${f(x)}, ${f(y)}, ${f(Math.max(0, width - capWidth - 8))}, ${f(height)}, ${c(labelColor)}, Alignment.CENTER_LEFT)`
+				);
+			}
+			lines.push(
+				`${p}NanoVGUtils.roundrect(${f(capX)}, ${f(capY)}, ${f(capWidth)}, ${f(capHeight)}, ${f(Math.min(4, capHeight / 3))}, ${c(keyColor)})`
+			);
+			lines.push(
+				`${p}${fontRef('Inter', 10, true)}.text("${escapeKotlin(keyLabel || '?')}", ${f(capX)}, ${f(capY)}, ${f(capWidth)}, ${f(capHeight)}, ${c(keyTextColor)}, Alignment.CENTER)`
+			);
+		} else if (node.type === 'scrollbar' && node.scrollbarProps) {
+			const { orientation, value, thumbRatio, thumbColor } = node.scrollbarProps;
+			const vertical = orientation !== 'horizontal';
+			const trackLength = vertical ? height : width;
+			const thickness = vertical ? width : height;
+			const ratio = clamp(thumbRatio, 0.05, 1);
+			const thumbLength = Math.min(
+				trackLength,
+				Math.max(Math.min(thickness, 12), trackLength * ratio)
+			);
+			const offset =
+				(Math.max(0, trackLength - thumbLength) * clamp(value, 0, 100)) / 100;
+			const radius = Math.min(thickness / 2, 4);
+			if (vertical) {
+				lines.push(
+					`${p}NanoVGUtils.roundrect(${f(x)}, ${f(y + offset)}, ${f(thickness)}, ${f(thumbLength)}, ${f(radius)}, ${c(thumbColor)})`
+				);
+			} else {
+				lines.push(
+					`${p}NanoVGUtils.roundrect(${f(x + offset)}, ${f(y)}, ${f(thumbLength)}, ${f(thickness)}, ${f(radius)}, ${c(thumbColor)})`
+				);
+			}
+		}
 
-  lines.push('    }');
-  lines.push('}');
-  return lines.join('\n');
+		// 5. Text content (NVGFont parses § formatting itself)
+		if (node.type === 'text' && textProps) {
+			const contentLines = String(textProps.content ?? '').split('\n');
+			const lineHeight = textProps.fontSize * 1.2;
+			const blockHeight = textProps.fontSize + (contentLines.length - 1) * lineHeight;
+			const top = y + (height - blockHeight) / 2;
+			const font = fontRef(
+				textProps.fontFamily,
+				textProps.fontSize,
+				textProps.fontWeight === 'bold'
+			);
+			const alignment = alignmentRef(textProps.textAlign);
+			const shadowColor = hexToAwtRgb('#000000a6', alpha);
+
+			contentLines.forEach((line, index) => {
+				if (!line) return;
+				const boxY = top + index * lineHeight;
+				if (textProps.hasShadow) {
+					lines.push(
+						`${p}${font}.text("${escapeKotlin(line)}", ${f(x)}, ${f(boxY + 1)}, ${f(width)}, ${f(lineHeight)}, ${shadowColor}, Alignment.${alignment})`
+					);
+				}
+				lines.push(
+					`${p}${font}.text("${escapeKotlin(line)}", ${f(x)}, ${f(boxY)}, ${f(width)}, ${f(lineHeight)}, ${c(textProps.textColor)}, Alignment.${alignment})`
+				);
+			});
+		}
+
+		for (const child of node.children) {
+			renderNode(child, level + 1, alpha);
+		}
+	}
+
+	for (const rootNode of nodes) {
+		renderNode(rootNode, 2, 1);
+	}
+
+	lines.push('    }');
+	lines.push('}');
+	lines.push('');
+	return lines.join('\n');
 }

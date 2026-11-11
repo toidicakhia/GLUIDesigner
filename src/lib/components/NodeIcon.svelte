@@ -1,0 +1,51 @@
+<script lang="ts">
+	import type { Component } from 'svelte';
+	import {
+		Badge as BadgeIcon,
+		Box,
+		CircleDot,
+		Gauge,
+		GalleryVerticalEnd,
+		Keyboard,
+		Minus,
+		PanelTop,
+		SlidersHorizontal,
+		Square,
+		SquareCheck,
+		SquareChevronDown,
+		TextCursorInput,
+		ToggleRight,
+		Type,
+	} from '@lucide/svelte';
+	import type { NodeType } from '$lib/types/schema';
+
+	interface Props {
+		type: NodeType;
+		class?: string;
+	}
+
+	let { type, class: className = 'size-3.5' }: Props = $props();
+
+	const ICONS: Record<NodeType, Component<{ class?: string }>> = {
+		frame: PanelTop,
+		panel: PanelTop,
+		rect: Square,
+		divider: Minus,
+		text: Type,
+		button: Box,
+		badge: BadgeIcon,
+		keybind: Keyboard,
+		switch: ToggleRight,
+		slider: SlidersHorizontal,
+		progressBar: Gauge,
+		checkbox: SquareCheck,
+		radio: CircleDot,
+		input: TextCursorInput,
+		dropdown: SquareChevronDown,
+		scrollbar: GalleryVerticalEnd,
+	};
+
+	const Icon = $derived(ICONS[type] ?? Square);
+</script>
+
+<Icon class={className} />

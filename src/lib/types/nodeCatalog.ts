@@ -1,0 +1,41 @@
+import type { NodeType } from './schema';
+
+export type NodeGroup = 'Layout' | 'Content' | 'Controls';
+
+export interface NodeCatalogEntry {
+	label: string;
+	description: string;
+	group: NodeGroup;
+}
+
+export const NODE_CATALOG: Record<NodeType, NodeCatalogEntry> = {
+	frame: { label: 'Frame', description: 'Group container for related elements', group: 'Layout' },
+	panel: { label: 'Window / Panel', description: 'Container with border and shadow', group: 'Layout' },
+	rect: { label: 'Rounded rect', description: 'Shape with custom radius and fill', group: 'Layout' },
+	divider: { label: 'Divider', description: 'Hairline separator between rows', group: 'Layout' },
+	text: { label: 'Minecraft text', description: 'Label with § color codes', group: 'Content' },
+	button: { label: 'Action button', description: 'Clickable button with a label', group: 'Content' },
+	badge: { label: 'Badge', description: 'Small status or count label', group: 'Content' },
+	keybind: { label: 'Keybind', description: 'Setting row with a key cap', group: 'Content' },
+	switch: { label: 'Switch', description: 'On/off toggle with a knob', group: 'Controls' },
+	slider: { label: 'Slider', description: 'Range control with thumb', group: 'Controls' },
+	progressBar: { label: 'Progress bar', description: 'Track with a value fill', group: 'Controls' },
+	checkbox: { label: 'Checkbox', description: 'Box with label and check state', group: 'Controls' },
+	radio: { label: 'Radio option', description: 'Single-choice option with a dot', group: 'Controls' },
+	input: { label: 'Input field', description: 'Text field with placeholder', group: 'Controls' },
+	dropdown: { label: 'Dropdown', description: 'Select field with a chevron', group: 'Controls' },
+	scrollbar: { label: 'Scrollbar', description: 'Track and thumb for long lists', group: 'Controls' },
+};
+
+export const PALETTE_GROUPS: { title: NodeGroup; types: NodeType[] }[] = [
+	{ title: 'Layout', types: ['panel', 'rect', 'divider'] },
+	{ title: 'Content', types: ['text', 'button', 'badge', 'keybind'] },
+	{
+		title: 'Controls',
+		types: ['switch', 'slider', 'progressBar', 'checkbox', 'radio', 'input', 'dropdown', 'scrollbar'],
+	},
+];
+
+export function nodeTypeLabel(type: NodeType): string {
+	return NODE_CATALOG[type]?.label ?? type;
+}
