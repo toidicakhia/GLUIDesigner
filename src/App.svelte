@@ -1,17 +1,29 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import Topbar from '$lib/components/Topbar.svelte';
+	import Ribbon from '$lib/components/Ribbon.svelte';
 	import LeftSidebar from '$lib/components/LeftSidebar.svelte';
 	import CanvasArea from '$lib/components/CanvasArea.svelte';
 	import RightSidebar from '$lib/components/RightSidebar.svelte';
 	import ExportModal from '$lib/components/ExportModal.svelte';
+	import ImportDialog from '$lib/components/ImportDialog.svelte';
+	import ShortcutsDialog from '$lib/components/ShortcutsDialog.svelte';
+	import CommandPalette from '$lib/components/CommandPalette.svelte';
 	import { editor } from '$lib/stores/editor.svelte';
 	import { theme } from '$lib/stores/theme.svelte';
 	import { TriangleAlert, X } from '@lucide/svelte';
 
 	let isExportOpen = $state(false);
+	let isImportOpen = $state(false);
+	let isShortcutsOpen = $state(false);
+	let isCommandOpen = $state(false);
 	let sessionReady = $state(false);
 	let saveTimer: ReturnType<typeof setTimeout> | undefined;
+
+	function isTypingTarget(target: EventTarget | null): boolean {
+		const element = target as HTMLElement | null;
+		return Boolean(element?.closest('input, textarea, select, [contenteditable="true"]'));
+	}
 
 	onMount(() => {
 		theme.init();
@@ -26,12 +38,28 @@
 				editor.saveSession();
 			}
 		};
+		const handleCommandPalette = (event: KeyboardEvent) => {
+			const mod = event.ctrlKey || event.metaKey;
+			if (!mod || event.key.toLowerCase() !== 'k') return;
+			if (
+				editor.previewMode ||
+				document.querySelector('[role="dialog"]') ||
+				isTypingTarget(event.target)
+			) {
+				return;
+			}
+			event.preventDefault();
+			isCommandOpen = true;
+		};
+
 		window.addEventListener('beforeunload', flushSession);
 		document.addEventListener('visibilitychange', flushWhenHidden);
+		window.addEventListener('keydown', handleCommandPalette);
 
 		return () => {
 			window.removeEventListener('beforeunload', flushSession);
 			document.removeEventListener('visibilitychange', flushWhenHidden);
+			window.removeEventListener('keydown', handleCommandPalette);
 			if (saveTimer) clearTimeout(saveTimer);
 		};
 	});
@@ -64,7 +92,12 @@
 	</div>
 {:else}
 	<div class="flex h-screen w-screen flex-col overflow-hidden bg-background font-sans text-foreground">
-		<Topbar onExportClick={() => (isExportOpen = true)} />
+		<Topbar
+			onExportClick={() => (isExportOpen = true)}
+			onImportClick={() => (isImportOpen = true)}
+			onShortcutsClick={() => (isShortcutsOpen = true)}
+		/>
+		<Ribbon onCommandPalette={() => (isCommandOpen = true)} />
 
 		<main class="relative flex flex-1 overflow-hidden">
 			<LeftSidebar />
@@ -75,6 +108,13 @@
 {/if}
 
 <ExportModal open={isExportOpen} onClose={() => (isExportOpen = false)} />
+<ImportDialog bind:open={isImportOpen} />
+<ShortcutsDialog bind:open={isShortcutsOpen} />
+<CommandPalette
+	bind:open={isCommandOpen}
+	onImport={() => (isImportOpen = true)}
+	onExport={() => (isExportOpen = true)}
+/>
 
 {#if editor.sessionWarning}
 	<div

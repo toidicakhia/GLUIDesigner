@@ -9,6 +9,12 @@
 
 ## 🌟 Features
 
+- **Figma-style Ribbon**:
+  - Tool strip for **Move (V)**, **Hand (H)**, **Frame (F)**, **Rectangle (R)** and **Text (T)**.
+  - Grouped **Insert**, **Arrange** and **View** sections, plus a command palette (`Ctrl+K`).
+  - Draw frames, rectangles and text directly on the canvas — drag for custom bounds, click for sensible defaults. Hold `Shift` while drawing to constrain to a square.
+  - **Smart guides**: edges and centers snap to nearby elements and to the screen, with Figma-style pink alignment lines. Snap-to-grid remains independent.
+  - **Rulers** (`Shift+R`) with minor ticks and world-space labels that follow pan and zoom.
 - **WYSIWYG Canvas for Minecraft 1.8.9**:
   - Simulates Minecraft `ScaledResolution` across all `GUI Scale` values (`1x`, `2x`, `3x`, `4x`, plus `Auto`).
   - Screen resolution presets (`1920x1080`, `1280x720`, `854x480`, `640x360`).
@@ -26,12 +32,13 @@
 - **Layer Tree**:
   - Recursive, collapsible tree for deeply nested panels, cards and labels.
   - Per-layer visibility, lock, duplicate and delete, with expand/collapse-all controls.
+  - Double-click a layer name to rename it inline.
   - Align to parent/screen, plus bring-forward/back and to-front/to-back ordering.
 - **Editing Workflow**:
   - Select, drag, resize, duplicate (`Ctrl+D`), copy/cut/paste (`Ctrl+C/X/V`).
   - 80-step undo/redo that restores the selection with each step.
   - Full-screen **preview mode** with no editor chrome.
-  - Keyboard shortcut sheet (`?`) and a shortcut for every common action.
+  - Keyboard shortcut sheet (`?`), a searchable command palette (`Ctrl+K`) and a shortcut for every common action.
 - **Session Persistence**:
   - Autosaves the document, selection and viewport to `localStorage`.
   - Restores safely: malformed or older sessions are validated and backed up instead of crashing.
@@ -76,9 +83,13 @@
 
 | Action | Shortcut |
 | --- | --- |
+| Move / Hand tools | `V` / `H` |
+| Frame / Rectangle / Text tools | `F` / `R` / `T` |
 | Pan | Space-drag / Alt-drag / middle-drag |
 | Zoom | Scroll (at cursor), `Ctrl` `+` / `-` |
 | Reset zoom / fit screen | `Ctrl+0` / toolbar button |
+| Rulers | `Shift+R` |
+| Command palette | `Ctrl+K` |
 | Undo / redo | `Ctrl+Z` / `Ctrl+Shift+Z` |
 | Duplicate / copy / cut / paste | `Ctrl+D` / `Ctrl+C` / `Ctrl+X` / `Ctrl+V` |
 | Nudge 1px / 5px | Arrows / `Shift` + arrows |
@@ -86,7 +97,7 @@
 | Save session | `Ctrl+S` |
 | Import document | `Ctrl+O` |
 | Shortcut sheet | `?` |
-| Exit preview / deselect | `Esc` |
+| Exit preview / deselect / cancel tool | `Esc` |
 
 ---
 

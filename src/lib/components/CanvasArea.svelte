@@ -2,13 +2,31 @@
 	import { onMount } from 'svelte';
 	import { editor } from '$lib/stores/editor.svelte';
 	import { theme } from '$lib/stores/theme.svelte';
+	import type { UINode } from '$lib/types/schema';
 	import { CanvasRenderer, type HandleType } from '$lib/canvas/renderer';
 	import Button from '$lib/components/ui/button/button.svelte';
 	import Separator from '$lib/components/ui/separator/separator.svelte';
 	import { ZoomIn, ZoomOut, Maximize2, MousePointer, X } from '@lucide/svelte';
 
+	type DrawingTool = 'frame' | 'rect' | 'text';
+
+	interface Draft {
+		x: number;
+		y: number;
+		width: number;
+		height: number;
+		tool: DrawingTool;
+	}
+
+	interface SnapTargets {
+		xs: number[];
+		ys: number[];
+	}
+
 	let canvasEl: HTMLCanvasElement;
 	let containerEl: HTMLDivElement;
+	let rulerTopEl = $state<HTMLCanvasElement | null>(null);
+	let rulerLeftEl = $state<HTMLCanvasElement | null>(null);
 	let renderer: CanvasRenderer | null = null;
 
 	let isPanning = $state(false);
@@ -16,6 +34,15 @@
 	let activeHandle = $state<HandleType | null>(null);
 	let spaceDown = $state(false);
 	let cursor = $state('default');
+
+	let draft = $state<Draft | null>(null);
+	let guides = $state<{ x: number | null; y: number | null }>({ x: null, y: null });
+
+	let creating = false;
+	let draftStartX = 0;
+	let draftStartY = 0;
+	let intendedParentId: string | null = null;
+	let dragTargets: SnapTargets = { xs: [], ys: [] };
 
 	let startMouseX = 0;
 	let startMouseY = 0;
@@ -26,6 +53,9 @@
 
 	let mcMouseX = $state(0);
 	let mcMouseY = $state(0);
+
+	const RULER_HEIGHT = 20;
+	const RULER_WIDTH = 28;
 
 	const HANDLE_CURSORS: Record<HandleType, string> = {
 		tl: 'nwse-resize',
@@ -52,6 +82,10 @@
 		return Math.round(value / editor.gridSize) * editor.gridSize;
 	}
 
+	function clearGuides() {
+		if (guides.x !== null || guides.y !== null) guides = { x: null, y: null };
+	}
+
 	function requestDraw() {
 		if (!renderer || !canvasEl) return;
 		renderer.render(editor.nodes, editor.selectedId, {
@@ -65,6 +99,7 @@
 			gridSize: editor.gridSize,
 			theme: theme.current,
 			showSelection: !editor.previewMode,
+			guides,
 		});
 	}
 
@@ -79,8 +114,42 @@
 		void editor.showGrid;
 		void editor.gridSize;
 		void editor.previewMode;
+		void guides;
 		void theme.current;
 		requestDraw();
+	});
+
+	$effect(() => {
+		if (!editor.smartGuides || editor.activeTool !== 'select') clearGuides();
+	});
+
+	$effect(() => {
+		// Cancel a pending drawing when the active tool changes.
+		void editor.activeTool;
+		if (creating) {
+			creating = false;
+			draft = null;
+			clearGuides();
+		}
+	});
+
+	$effect(() => {
+		const tool = editor.activeTool;
+		if (isPanning || isDraggingNode || activeHandle) return;
+		if (editor.previewMode) cursor = 'grab';
+		else if (tool === 'hand' || spaceDown) cursor = 'grab';
+		else if (tool !== 'select') cursor = 'crosshair';
+		else cursor = 'default';
+	});
+
+	$effect(() => {
+		void editor.showRulers;
+		void editor.zoom;
+		void editor.panX;
+		void editor.panY;
+		void theme.current;
+		void editor.previewMode;
+		drawRulers();
 	});
 
 	function resizeCanvas() {
@@ -100,16 +169,21 @@
 			renderer = new CanvasRenderer(ctx);
 			requestDraw();
 		}
+		drawRulers();
 	}
 
 	function updateHoverCursor(e: MouseEvent) {
 		if (!renderer || isPanning || isDraggingNode || activeHandle) return;
-		if (spaceDown) {
+		if (spaceDown || editor.activeTool === 'hand') {
 			cursor = 'grab';
 			return;
 		}
 		if (editor.previewMode) {
 			cursor = 'grab';
+			return;
+		}
+		if (editor.activeTool !== 'select') {
+			cursor = 'crosshair';
 			return;
 		}
 		const { worldX, worldY } = getCanvasCoords(e);
@@ -125,12 +199,87 @@
 		else cursor = 'default';
 	}
 
+	function collectSubtreeIds(node: UINode, into: Set<string>) {
+		into.add(node.id);
+		for (const child of node.children) collectSubtreeIds(child, into);
+	}
+
+	function collectSnapTargets(exclude: UINode): SnapTargets {
+		const screen = editor.scaledResolution;
+		const xs = [0, screen.width / 2, screen.width];
+		const ys = [0, screen.height / 2, screen.height];
+		const skipped = new Set<string>();
+		collectSubtreeIds(exclude, skipped);
+
+		const visit = (nodes: UINode[]) => {
+			for (const node of nodes) {
+				if (!node.visible) continue;
+				if (!skipped.has(node.id)) {
+					const { x, y, width, height } = node.transform;
+					xs.push(x, x + width / 2, x + width);
+					ys.push(y, y + height / 2, y + height);
+				}
+				visit(node.children);
+			}
+		};
+		visit(editor.nodes);
+		return { xs, ys };
+	}
+
+	function snapWithTargets(node: UINode, rawX: number, rawY: number) {
+		const width = node.transform.width;
+		const height = node.transform.height;
+		const threshold = 6 / editor.zoom;
+		const xEdges = [rawX, rawX + width / 2, rawX + width];
+		const yEdges = [rawY, rawY + height / 2, rawY + height];
+
+		let bestX: number | null = null;
+		let bestXDelta = 0;
+		let bestXDistance = threshold + 1;
+		for (const target of dragTargets.xs) {
+			for (const edge of xEdges) {
+				const delta = target - edge;
+				const distance = Math.abs(delta);
+				if (distance < bestXDistance) {
+					bestXDistance = distance;
+					bestX = target;
+					bestXDelta = delta;
+				}
+			}
+		}
+
+		let bestY: number | null = null;
+		let bestYDelta = 0;
+		let bestYDistance = threshold + 1;
+		for (const target of dragTargets.ys) {
+			for (const edge of yEdges) {
+				const delta = target - edge;
+				const distance = Math.abs(delta);
+				if (distance < bestYDistance) {
+					bestYDistance = distance;
+					bestY = target;
+					bestYDelta = delta;
+				}
+			}
+		}
+
+		return {
+			x: bestX !== null ? rawX + bestXDelta : snap(rawX),
+			y: bestY !== null ? rawY + bestYDelta : snap(rawY),
+			guides: { x: bestX, y: bestY },
+		};
+	}
+
 	function handleMouseDown(e: MouseEvent) {
 		const { worldX, worldY } = getCanvasCoords(e);
 		startMouseX = e.clientX;
 		startMouseY = e.clientY;
 
-		if (e.button === 1 || (e.button === 0 && (e.altKey || spaceDown))) {
+		if (
+			e.button === 1 ||
+			(e.button === 0 && (e.altKey || spaceDown)) ||
+			(e.button === 0 && editor.activeTool === 'hand' && !editor.previewMode)
+		) {
 			e.preventDefault();
 			isPanning = true;
 			cursor = 'grabbing';
@@ -146,6 +295,18 @@
 		}
 
 		if (e.button !== 0 || !renderer) return;
+
+		if (editor.activeTool !== 'select') {
+			const tool = editor.activeTool;
+			if (tool !== 'frame' && tool !== 'rect' && tool !== 'text') return;
+			creating = true;
+			draftStartX = worldX;
+			draftStartY = worldY;
+			intendedParentId = editor.findContainerAt(worldX, worldY)?.id ?? null;
+			draft = { x: worldX, y: worldY, width: 0, height: 0, tool };
+			cursor = 'crosshair';
+			return;
+		}
 
 		const selected = editor.selectedNode;
 		const hit = renderer.hitTest(editor.nodes, selected, worldX, worldY, editor.zoom);
@@ -164,6 +325,7 @@
 				isDraggingNode = true;
 				startNodeX = hit.node.transform.x;
 				startNodeY = hit.node.transform.y;
+				dragTargets = collectSnapTargets(hit.node);
 			}
 		} else {
 			editor.selectNode(null);
@@ -186,6 +348,29 @@
 			return;
 		}
 
+		if (creating && draft) {
+			const startX = editor.snapToGrid ? snap(draftStartX) : draftStartX;
+			const startY = editor.snapToGrid ? snap(draftStartY) : draftStartY;
+			const currentX = editor.snapToGrid ? snap(worldX) : worldX;
+			const currentY = editor.snapToGrid ? snap(worldY) : worldY;
+			let dx = currentX - startX;
+			let dy = currentY - startY;
+			if (e.shiftKey && draft.tool !== 'text') {
+				const size = Math.max(Math.abs(dx), Math.abs(dy));
+				dx = (dx < 0 ? -1 : 1) * size;
+				dy = (dy < 0 ? -1 : 1) * size;
+			}
+			draft = {
+				x: Math.min(startX, startX + dx),
+				y: Math.min(startY, startY + dy),
+				width: Math.abs(dx),
+				height: Math.abs(dy),
+				tool: draft.tool,
+			};
+			cursor = 'crosshair';
+			return;
+		}
+
 		const selected = editor.selectedNode;
 		if (!selected) {
 			updateHoverCursor(e);
@@ -196,13 +381,21 @@
 		const dy = (e.clientY - startMouseY) / editor.zoom;
 
 		if (isDraggingNode && !selected.locked) {
-			editor.moveNode(selected.id, snap(startNodeX + dx), snap(startNodeY + dy));
+			if (editor.smartGuides) {
+				const snapped = snapWithTargets(selected, startNodeX + dx, startNodeY + dy);
+				editor.moveNode(selected.id, snapped.x, snapped.y);
+				guides = snapped.guides;
+			} else {
+				editor.moveNode(selected.id, snap(startNodeX + dx), snap(startNodeY + dy));
+				clearGuides();
+			}
 			cursor = 'grabbing';
 			return;
 		}
 
 		if (activeHandle && !selected.locked) {
 			const MIN_SIZE = 2;
+			clearGuides();
 			editor.updateNode(selected.id, (node) => {
 				let x = startNodeX;
 				let y = startNodeY;
@@ -240,11 +433,50 @@
 		updateHoverCursor(e);
 	}
 
+	function finishDraft() {
+		if (!draft) return;
+		const tool = draft.tool;
+		let { x, y, width, height } = draft;
+
+		if (width < 4 || height < 4) {
+			const defaults =
+				tool === 'frame'
+					? { width: 220, height: 140 }
+					: tool === 'rect'
+						? { width: 120, height: 80 }
+						: { width: 160, height: 20 };
+			x = draft.x;
+			y = draft.y;
+			width = defaults.width;
+			height = defaults.height;
+		}
+
+		const nodeType = tool === 'frame' ? 'frame' : tool === 'rect' ? 'rect' : 'text';
+		editor.addNodeAt(
+			nodeType,
+			{
+				x: Math.round(x),
+				y: Math.round(y),
+				width: Math.max(1, Math.round(width)),
+				height: Math.max(1, Math.round(height)),
+			},
+			intendedParentId
+		);
+		editor.activeTool = 'select';
+		creating = false;
+		draft = null;
+		intendedParentId = null;
+		clearGuides();
+	}
+
 	function handleMouseUp() {
+		if (creating) finishDraft();
 		isPanning = false;
 		isDraggingNode = false;
 		activeHandle = null;
-		cursor = spaceDown ? 'grab' : 'default';
+		dragTargets = { xs: [], ys: [] };
+		clearGuides();
+		cursor = spaceDown ? 'grab' : editor.activeTool !== 'select' ? 'crosshair' : 'default';
 	}
 
 	function handleWheel(e: WheelEvent) {
@@ -271,7 +503,7 @@
 	function fitView() {
 		if (!containerEl) return;
 		const screen = editor.scaledResolution;
-		const padding = 96;
+		const padding = 120;
 		const zoom = Math.min(
 			Math.max(
 				Math.min(
@@ -285,6 +517,101 @@
 		editor.zoom = Math.round(zoom * 100) / 100;
 		editor.panX = (containerEl.clientWidth - screen.width * editor.zoom) / 2;
 		editor.panY = (containerEl.clientHeight - screen.height * editor.zoom) / 2;
+	}
+
+	function chooseRulerStep(zoom: number): number {
+		const steps = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 5000];
+		for (const step of steps) {
+			if (step * zoom >= 56) return step;
+		}
+		return 10000;
+	}
+
+	function sizeCanvas(canvas: HTMLCanvasElement, width: number, height: number, dpr: number) {
+		const pixelWidth = Math.max(1, Math.round(width * dpr));
+		const pixelHeight = Math.max(1, Math.round(height * dpr));
+		if (canvas.width !== pixelWidth) canvas.width = pixelWidth;
+		if (canvas.height !== pixelHeight) canvas.height = pixelHeight;
+		canvas.style.width = `${width}px`;
+		canvas.style.height = `${height}px`;
+	}
+
+	function drawRulers() {
+		if (!editor.showRulers || editor.previewMode || !containerEl) return;
+		if (!rulerTopEl || !rulerLeftEl) return;
+
+		const dpr = window.devicePixelRatio || 1;
+		const width = Math.max(1, containerEl.clientWidth);
+		const height = Math.max(1, containerEl.clientHeight);
+		const step = chooseRulerStep(editor.zoom);
+		const minor = step / 5;
+		const dark = theme.current === 'dark';
+
+		const background = dark ? 'rgba(18, 18, 18, 0.94)' : 'rgba(250, 250, 250, 0.96)';
+		const tick = dark ? 'rgba(255, 255, 255, 0.28)' : 'rgba(0, 0, 0, 0.22)';
+		const label = dark ? 'rgba(255, 255, 255, 0.55)' : 'rgba(0, 0, 0, 0.55)';
+
+		const topCtx = rulerTopEl.getContext('2d');
+		if (topCtx) {
+			sizeCanvas(rulerTopEl, width, RULER_HEIGHT, dpr);
+			topCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+			topCtx.fillStyle = background;
+			topCtx.fillRect(0, 0, width, RULER_HEIGHT);
+			topCtx.font = '9px Inter, sans-serif';
+			topCtx.textAlign = 'left';
+			topCtx.textBaseline = 'middle';
+
+			const startWorld = Math.floor((0 - editor.panX) / editor.zoom / step) * step;
+			const endWorld = (width - editor.panX) / editor.zoom;
+			for (let world = startWorld; world <= endWorld; world += step) {
+				for (let index = 1; index < 5; index++) {
+					const minorWorld = world + minor * index;
+					const minorX = editor.panX + minorWorld * editor.zoom;
+					if (minorX < 0 || minorX > width) continue;
+					topCtx.fillStyle = tick;
+					topCtx.fillRect(Math.round(minorX), RULER_HEIGHT - 4, 1, 4);
+				}
+				const x = editor.panX + world * editor.zoom;
+				if (x < 0 || x > width) continue;
+				topCtx.fillStyle = tick;
+				topCtx.fillRect(Math.round(x), RULER_HEIGHT - 8, 1, 8);
+				topCtx.fillStyle = label;
+				topCtx.fillText(String(world), x + 3, 6);
+			}
+			topCtx.fillStyle = tick;
+			topCtx.fillRect(0, RULER_HEIGHT - 1, width, 1);
+		}
+
+		const leftCtx = rulerLeftEl.getContext('2d');
+		if (leftCtx) {
+			sizeCanvas(rulerLeftEl, RULER_WIDTH, height, dpr);
+			leftCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+			leftCtx.fillStyle = background;
+			leftCtx.fillRect(0, 0, RULER_WIDTH, height);
+			leftCtx.font = '8px Inter, sans-serif';
+			leftCtx.textAlign = 'right';
+			leftCtx.textBaseline = 'middle';
+
+			const startWorld = Math.floor((0 - editor.panY) / editor.zoom / step) * step;
+			const endWorld = (height - editor.panY) / editor.zoom;
+			for (let world = startWorld; world <= endWorld; world += step) {
+				for (let index = 1; index < 5; index++) {
+					const minorWorld = world + minor * index;
+					const minorY = editor.panY + minorWorld * editor.zoom;
+					if (minorY < 0 || minorY > height) continue;
+					leftCtx.fillStyle = tick;
+					leftCtx.fillRect(RULER_WIDTH - 4, Math.round(minorY), 4, 1);
+				}
+				const y = editor.panY + world * editor.zoom;
+				if (y < 0 || y > height) continue;
+				leftCtx.fillStyle = tick;
+				leftCtx.fillRect(RULER_WIDTH - 8, Math.round(y), 8, 1);
+				leftCtx.fillStyle = label;
+				leftCtx.fillText(String(world), RULER_WIDTH - 10, y);
+			}
+			leftCtx.fillStyle = tick;
+			leftCtx.fillRect(RULER_WIDTH - 1, 0, 1, height);
+		}
 	}
 
 	function isTypingTarget(target: EventTarget | null): boolean {
@@ -303,7 +630,9 @@
 		const element = target as HTMLElement | null;
 		if (!element) return false;
 		return Boolean(
-			element.closest('[role="slider"], [role="tab"], [role="checkbox"], [role="radio"], [role="switch"]')
+			element.closest(
+				'[role="slider"], [role="tab"], [role="checkbox"], [role="radio"], [role="switch"]'
+			)
 		);
 	}
 
@@ -332,9 +661,48 @@
 
 		const mod = e.ctrlKey || e.metaKey;
 
+		if (!mod && !e.altKey) {
+			const key = e.key.toLowerCase();
+			if (key === 'v') {
+				editor.activeTool = 'select';
+				return;
+			}
+			if (key === 'h') {
+				editor.activeTool = 'hand';
+				return;
+			}
+			if (key === 'f') {
+				editor.activeTool = 'frame';
+				return;
+			}
+			if (key === 'r' && e.shiftKey) {
+				editor.showRulers = !editor.showRulers;
+				return;
+			}
+			if (key === 'r') {
+				editor.activeTool = 'rect';
+				return;
+			}
+			if (key === 't') {
+				editor.activeTool = 'text';
+				return;
+			}
+		}
+
 		if (e.key === 'Escape') {
-			if (editor.previewMode) editor.previewMode = false;
-			else editor.selectNode(null);
+			if (creating) {
+				creating = false;
+				draft = null;
+				intendedParentId = null;
+				editor.activeTool = 'select';
+				clearGuides();
+			} else if (editor.previewMode) {
+				editor.previewMode = false;
+			} else if (editor.activeTool !== 'select') {
+				editor.activeTool = 'select';
+			} else {
+				editor.selectNode(null);
+			}
 			return;
 		}
 
@@ -395,20 +763,37 @@
 		isPanning = false;
 		isDraggingNode = false;
 		activeHandle = null;
+		creating = false;
+		draft = null;
+		intendedParentId = null;
 		spaceDown = false;
+		dragTargets = { xs: [], ys: [] };
+		clearGuides();
 		cursor = 'default';
 	}
 
 	function handleKeyUp(e: KeyboardEvent) {
 		if (e.code === 'Space') {
 			spaceDown = false;
-			if (!isPanning && !isDraggingNode && !activeHandle) cursor = 'default';
+			if (!isPanning && !isDraggingNode && !activeHandle) {
+				if (editor.activeTool === 'hand' || spaceDown) cursor = 'grab';
+				else if (editor.activeTool !== 'select') cursor = 'crosshair';
+				else cursor = 'default';
+			}
 		}
 	}
 
 	function handleGridSizeChange(e: Event) {
 		const value = Number((e.target as HTMLSelectElement).value);
 		if (Number.isFinite(value)) editor.gridSize = Math.min(100, Math.max(1, value));
+	}
+
+	function handleFitViewEvent() {
+		fitView();
+	}
+
+	function handleZoomResetEvent() {
+		zoomTo(1);
 	}
 
 	onMount(() => {
@@ -421,6 +806,8 @@
 		window.addEventListener('mouseup', handleMouseUp);
 		window.addEventListener('blur', handleWindowBlur);
 		window.addEventListener('resize', resizeCanvas);
+		window.addEventListener('gl-ui:fit-view', handleFitViewEvent);
+		window.addEventListener('gl-ui:zoom-reset', handleZoomResetEvent);
 
 		return () => {
 			resizeObserver.disconnect();
@@ -430,6 +817,8 @@
 			window.removeEventListener('mouseup', handleMouseUp);
 			window.removeEventListener('blur', handleWindowBlur);
 			window.removeEventListener('resize', resizeCanvas);
+			window.removeEventListener('gl-ui:fit-view', handleFitViewEvent);
+			window.removeEventListener('gl-ui:zoom-reset', handleZoomResetEvent);
 		};
 	});
 </script>
@@ -444,6 +833,42 @@
 		tabindex="0"
 		aria-label="UI design canvas. Drag elements to move them, use the handles to resize, scroll to zoom."
 	></canvas>
+
+	{#if editor.showRulers && !editor.previewMode}
+		<canvas
+			bind:this={rulerTopEl}
+			class="pointer-events-none absolute left-0 top-0 z-[5] h-5 w-full"
+			aria-hidden="true"
+		></canvas>
+		<canvas
+			bind:this={rulerLeftEl}
+			class="pointer-events-none absolute left-0 top-0 z-[5] h-full w-7"
+			aria-hidden="true"
+		></canvas>
+		<div
+			class="pointer-events-none absolute left-0 top-0 z-[6] h-5 w-7 border-b border-r border-border bg-background/95"
+		></div>
+	{/if}
+
+	{#if draft}
+		{@const left = editor.panX + draft.x * editor.zoom}
+		{@const top = editor.panY + draft.y * editor.zoom}
+		<div
+			class="pointer-events-none absolute z-20 border border-dashed border-primary bg-primary/10"
+			style:left={`${left}px`}
+			style:top={`${top}px`}
+			style:width={`${draft.width * editor.zoom}px`}
+			style:height={`${draft.height * editor.zoom}px`}
+		>
+			{#if draft.width > 0 && draft.height > 0}
+				<span
+					class="absolute -bottom-6 left-0 rounded bg-primary px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-primary-foreground shadow"
+				>
+					{Math.round(draft.width)} × {Math.round(draft.height)}
+				</span>
+			{/if}
+		</div>
+	{/if}
 
 	{#if editor.previewMode}
 		<div

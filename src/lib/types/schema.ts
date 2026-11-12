@@ -35,6 +35,8 @@ export const NODE_TYPES: NodeType[] = [
 	'scrollbar',
 ];
 
+export type EditorTool = 'select' | 'hand' | 'frame' | 'rect' | 'text';
+
 export type AnchorHorizontal = 'left' | 'center' | 'right' | 'stretch';
 export type AnchorVertical = 'top' | 'center' | 'bottom' | 'stretch';
 

@@ -1,6 +1,7 @@
 import {
 	DOCUMENT_VERSION,
 	scaledResolution,
+	type EditorTool,
 	type GLUIDocument,
 	type GuiScale,
 	type NodeType,
@@ -33,6 +34,8 @@ interface SessionSnapshot {
 	resolution: ResolutionPreset;
 	showGrid: boolean;
 	snapToGrid: boolean;
+	smartGuides: boolean;
+	showRulers: boolean;
 	gridSize: number;
 }
 
@@ -61,8 +64,13 @@ class EditorState {
 	});
 	showGrid = $state(true);
 	snapToGrid = $state(true);
+	smartGuides = $state(true);
+	showRulers = $state(false);
 	gridSize = $state(10);
 	previewMode = $state(false);
+
+	// Active design tool
+	activeTool = $state<EditorTool>('select');
 
 	// History for undo/redo
 	historyPast = $state<string[]>([]);
@@ -107,6 +115,8 @@ class EditorState {
 			resolution: this.resolution,
 			showGrid: this.showGrid,
 			snapToGrid: this.snapToGrid,
+			smartGuides: this.smartGuides,
+			showRulers: this.showRulers,
 			gridSize: this.gridSize,
 		};
 	}
@@ -149,6 +159,8 @@ class EditorState {
 			this.panY = numberOr(data.panY, 60);
 			this.showGrid = typeof data.showGrid === 'boolean' ? data.showGrid : true;
 			this.snapToGrid = typeof data.snapToGrid === 'boolean' ? data.snapToGrid : true;
+			this.smartGuides = typeof data.smartGuides === 'boolean' ? data.smartGuides : true;
+			this.showRulers = typeof data.showRulers === 'boolean' ? data.showRulers : false;
 			this.gridSize = numberOr(data.gridSize, 10, 1, 100);
 
 			this.historyPast = [];
@@ -307,8 +319,93 @@ class EditorState {
 
 	// ---------------------------------------------------------------- mutations
 
+	setTool(tool: EditorTool) {
+		this.activeTool = tool;
+	}
+
 	selectNode(id: string | null) {
 		this.selectedId = id;
+	}
+
+	/** Adds a node using the current selection as the target container. */
+	addNodeSmart(type: NodeType): UINode {
+		const selected = this.selectedNode;
+		let parentId: string | undefined;
+
+		if (selected) {
+			if (selected.type === 'panel' || selected.type === 'frame') {
+				parentId = selected.id;
+			} else {
+				const parent = this.findParent(selected.id)?.parent;
+				if (parent?.type === 'panel' || parent?.type === 'frame') {
+					parentId = parent.id;
+				}
+			}
+		}
+
+		return this.addNode(type, parentId);
+	}
+
+	/** Creates a node with explicit bounds, used by the canvas drawing tools. */
+	addNodeAt(
+		type: NodeType,
+		bounds: { x: number; y: number; width: number; height: number },
+		parentId?: string | null
+	): UINode {
+		this.recordHistory(true);
+		const node = createNode(type);
+		node.transform.x = bounds.x;
+		node.transform.y = bounds.y;
+		node.transform.width = Math.max(1, bounds.width);
+		node.transform.height = Math.max(1, bounds.height);
+
+		if (parentId) {
+			const parent = this.findNode(parentId);
+			if (parent) parent.children.push(node);
+			else this.nodes.push(node);
+		} else {
+			this.nodes.push(node);
+		}
+
+		this.selectedId = node.id;
+		this.touch();
+		return node;
+	}
+
+	/** Finds the deepest visible panel/frame containing a world point. */
+	findContainerAt(x: number, y: number): UINode | null {
+		const visit = (list: UINode[]): UINode | null => {
+			for (let index = list.length - 1; index >= 0; index--) {
+				const node = list[index];
+				if (!node.visible || node.locked) continue;
+				const deeper = visit(node.children);
+				if (deeper) return deeper;
+				if (node.type === 'panel' || node.type === 'frame') {
+					const { x: nx, y: ny, width, height } = node.transform;
+					if (x >= nx && x <= nx + width && y >= ny && y <= ny + height) {
+						return node;
+					}
+				}
+			}
+			return null;
+		};
+		return visit(this.nodes);
+	}
+
+	alignSelected(
+		horizontal?: AlignHorizontal,
+		vertical?: AlignVertical,
+		relativeTo: 'parent' | 'screen' = 'parent'
+	) {
+		if (this.selectedId) this.alignNode(this.selectedId, horizontal, vertical, relativeTo);
+	}
+
+	orderSelected(action: 'forward' | 'backward' | 'front' | 'back') {
+		if (!this.selectedId) return;
+		if (action === 'forward') this.bringForward(this.selectedId);
+		else if (action === 'backward') this.sendBackward(this.selectedId);
+		else if (action === 'front') this.bringToFront(this.selectedId);
+		else this.sendToBack(this.selectedId);
 	}
 
 	moveNode(id: string, x: number, y: number) {

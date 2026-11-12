@@ -9,7 +9,7 @@ export interface NodeCatalogEntry {
 }
 
 export const NODE_CATALOG: Record<NodeType, NodeCatalogEntry> = {
-	frame: { label: 'Frame', description: 'Group container for related elements', group: 'Layout' },
+	frame: { label: 'Frame', description: 'Outline container for grouping elements', group: 'Layout' },
 	panel: { label: 'Window / Panel', description: 'Container with border and shadow', group: 'Layout' },
 	rect: { label: 'Rounded rect', description: 'Shape with custom radius and fill', group: 'Layout' },
 	divider: { label: 'Divider', description: 'Hairline separator between rows', group: 'Layout' },
@@ -28,7 +28,7 @@ export const NODE_CATALOG: Record<NodeType, NodeCatalogEntry> = {
 };
 
 export const PALETTE_GROUPS: { title: NodeGroup; types: NodeType[] }[] = [
-	{ title: 'Layout', types: ['panel', 'rect', 'divider'] },
+	{ title: 'Layout', types: ['frame', 'panel', 'rect', 'divider'] },
 	{ title: 'Content', types: ['text', 'button', 'badge', 'keybind'] },
 	{
 		title: 'Controls',

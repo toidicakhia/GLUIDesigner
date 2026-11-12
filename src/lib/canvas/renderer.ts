@@ -26,6 +26,7 @@ export interface CanvasViewport {
 	gridSize?: number;
 	theme: CanvasTheme;
 	showSelection?: boolean;
+	guides?: { x: number | null; y: number | null };
 }
 
 interface CanvasPalette {
@@ -152,6 +153,10 @@ export class CanvasRenderer {
 			this.renderNode(node, 1);
 		}
 
+		if (viewport.guides && (viewport.guides.x !== null || viewport.guides.y !== null)) {
+			this.drawGuides(viewport.guides, screen.width, screen.height, viewport.zoom);
+		}
+
 		if (selectedId && viewport.showSelection !== false) {
 			const selected = this.findVisibleNode(selectedId, nodes);
 			if (selected) {
@@ -174,6 +179,30 @@ export class CanvasRenderer {
 		ctx.clearRect(0, 0, canvas.width, canvas.height);
 		ctx.scale(pixelRatio, pixelRatio);
 		for (const node of nodes) this.renderNode(node, 1);
+		ctx.restore();
+	}
+
+	private drawGuides(
+		guides: { x: number | null; y: number | null },
+		width: number,
+		height: number,
+		zoom: number
+	) {
+		const { ctx } = this;
+		ctx.save();
+		ctx.strokeStyle = '#ff3d8b';
+		ctx.lineWidth = 1 / zoom;
+		ctx.setLineDash([4 / zoom, 4 / zoom]);
+		ctx.beginPath();
+		if (guides.x !== null) {
+			ctx.moveTo(guides.x, 0);
+			ctx.lineTo(guides.x, height);
+		}
+		if (guides.y !== null) {
+			ctx.moveTo(0, guides.y);
+			ctx.lineTo(width, guides.y);
+		}
+		ctx.stroke();
 		ctx.restore();
 	}
 

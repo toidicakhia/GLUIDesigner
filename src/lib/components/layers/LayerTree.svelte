@@ -19,6 +19,41 @@
 	}
 
 	let { nodes, expanded, onToggleExpanded }: Props = $props();
+
+	let renamingId = $state<string | null>(null);
+	let renameValue = $state('');
+
+	function startRename(node: UINode) {
+		renamingId = node.id;
+		renameValue = node.name;
+	}
+
+	function commitRename() {
+		const id = renamingId;
+		if (!id) return;
+		const value = renameValue.trim();
+		if (value) editor.updateNode(id, (target) => (target.name = value));
+		renamingId = null;
+	}
+
+	function cancelRename() {
+		renamingId = null;
+	}
+
+	function focusRename(node: HTMLInputElement) {
+		node.focus();
+		node.select();
+	}
+
+	function handleRenameKey(event: KeyboardEvent) {
+		if (event.key === 'Enter') {
+			event.preventDefault();
+			commitRename();
+		} else if (event.key === 'Escape') {
+			event.preventDefault();
+			cancelRename();
+		}
+	}
 </script>
 
 {#snippet layerList(list: UINode[])}
@@ -50,8 +85,26 @@
 					</button>
 
 					<div class="min-w-0 flex-1 pr-1 transition-[padding] group-hover/layer:pr-[5.25rem] group-focus-within/layer:pr-[5.25rem]">
-						<button
+								{#if renamingId === node.id}
+									<div class="flex min-h-7 w-full min-w-0 items-center gap-1.5 py-1">
+										<NodeIcon type={node.type} class="size-3.5 shrink-0 text-muted-foreground" />
+										<input
+											use:focusRename
+											bind:value={renameValue}
+											onkeydown={handleRenameKey}
+											onblur={commitRename}
+											class="h-6 min-w-0 flex-1 rounded-sm border border-ring bg-background px-1 text-xs text-foreground outline-none"
+											aria-label="Layer name"
+										/>
+									</div>
+								{:else}
+									<button
 							onclick={() => editor.selectNode(node.id)}
+									ondblclick={(event) => {
+										event.stopPropagation();
+										startRename(node);
+									}}
+									title="Double-click to rename"
 							data-layer-select
 							class="flex min-h-7 w-full min-w-0 items-center gap-1.5 rounded-sm py-1.5 text-left"
 						>
@@ -76,7 +129,8 @@
 								</span>
 							{/if}
 						</button>
-					</div>
+								{/if}
+							</div>
 
 					<div class="pointer-events-none absolute right-1 top-1/2 flex -translate-y-1/2 items-center rounded-md bg-accent px-0.5 opacity-0 shadow-xs transition-opacity group-hover/layer:pointer-events-auto group-hover/layer:opacity-100 group-focus-within/layer:pointer-events-auto group-focus-within/layer:opacity-100">
 						<button

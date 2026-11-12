@@ -8,18 +8,14 @@
 	import Badge from '$lib/components/ui/badge/badge.svelte';
 	import Separator from '$lib/components/ui/separator/separator.svelte';
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
-	import ImportDialog from '$lib/components/ImportDialog.svelte';
-	import ShortcutsDialog from '$lib/components/ShortcutsDialog.svelte';
 	import {
 		Check,
 		ChevronDown,
 		Code2,
 		Eraser,
 		Eye,
-		Grid,
 		Keyboard,
 		LayoutTemplate,
-		Magnet,
 		Monitor,
 		Moon,
 		PanelsTopLeft,
@@ -32,17 +28,17 @@
 
 	interface Props {
 		onExportClick: () => void;
+		onImportClick: () => void;
+		onShortcutsClick: () => void;
 	}
 
-	let { onExportClick }: Props = $props();
+	let { onExportClick, onImportClick, onShortcutsClick }: Props = $props();
 
 	let presetId = $state('');
 	let saveFeedback = $state(false);
 	let clearOpen = $state(false);
 	let templateOpen = $state(false);
 	let pendingTemplateId = $state<string | null>(null);
-	let importOpen = $state(false);
-	let shortcutsOpen = $state(false);
 	let saveTimer: ReturnType<typeof setTimeout> | undefined;
 
 	const pendingTemplate = $derived(
@@ -75,10 +71,10 @@
 
 			if (mod && event.key.toLowerCase() === 'o') {
 				event.preventDefault();
-				importOpen = true;
+				onImportClick();
 			} else if ((mod && event.key === '/') || event.key === '?') {
 				event.preventDefault();
-				shortcutsOpen = true;
+				onShortcutsClick();
 			}
 		};
 
@@ -209,30 +205,6 @@
 		<Separator orientation="vertical" class="mx-1 h-5" />
 
 		<Button
-			variant={editor.showGrid ? 'secondary' : 'ghost'}
-			size="icon-sm"
-			onclick={() => (editor.showGrid = !editor.showGrid)}
-			title="Toggle grid"
-			aria-label="Toggle grid"
-			aria-pressed={editor.showGrid}
-		>
-			<Grid class="size-3.5" />
-		</Button>
-
-		<Button
-			variant={editor.snapToGrid ? 'secondary' : 'ghost'}
-			size="icon-sm"
-			onclick={() => (editor.snapToGrid = !editor.snapToGrid)}
-			title="Snap to grid"
-			aria-label="Snap to grid"
-			aria-pressed={editor.snapToGrid}
-		>
-			<Magnet class="size-3.5" />
-		</Button>
-
-		<Separator orientation="vertical" class="mx-1 h-5" />
-
-		<Button
 			variant="ghost"
 			size="icon-sm"
 			disabled={!editor.canUndo}
@@ -260,7 +232,7 @@
 		<Button
 			variant="ghost"
 			size="icon-sm"
-			onclick={() => (shortcutsOpen = true)}
+			onclick={onShortcutsClick}
 			title="Keyboard shortcuts (?)"
 			aria-label="Keyboard shortcuts"
 		>
@@ -270,7 +242,7 @@
 		<Button
 			variant="ghost"
 			size="icon-sm"
-			onclick={() => (importOpen = true)}
+			onclick={onImportClick}
 			title="Import JSON document (Ctrl+O)"
 			aria-label="Import document"
 		>
@@ -357,5 +329,3 @@
 	oncancel={() => (pendingTemplateId = null)}
 />
 
-<ImportDialog bind:open={importOpen} />
-<ShortcutsDialog bind:open={shortcutsOpen} />

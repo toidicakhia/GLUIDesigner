@@ -69,21 +69,7 @@
 	}
 
 	function addElement(type: NodeType) {
-		const selected = editor.selectedNode;
-		let parentId: string | undefined;
-
-		if (selected) {
-			if (selected.type === 'panel' || selected.type === 'frame') {
-				parentId = selected.id;
-			} else {
-				const parent = editor.findParent(selected.id)?.parent;
-				if (parent?.type === 'panel' || parent?.type === 'frame') {
-					parentId = parent.id;
-				}
-			}
-		}
-
-		editor.addNode(type, parentId);
+		editor.addNodeSmart(type);
 	}
 
 	function requestTemplate(id: string) {

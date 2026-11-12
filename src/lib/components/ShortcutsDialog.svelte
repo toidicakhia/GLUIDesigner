@@ -21,6 +21,14 @@
 			],
 		},
 		{
+			title: 'Tools',
+			items: [
+				{ label: 'Move / Hand', keys: ['V', 'H'] },
+				{ label: 'Frame / Rectangle / Text', keys: ['F', 'R', 'T'] },
+				{ label: 'Toggle rulers', keys: ['Shift R'] },
+			],
+		},
+		{
 			title: 'Editing',
 			items: [
 				{ label: 'Undo', keys: ['Ctrl Z'] },
@@ -36,6 +44,7 @@
 		{
 			title: 'Document',
 			items: [
+				{ label: 'Command palette', keys: ['Ctrl K'] },
 				{ label: 'Import document', keys: ['Ctrl O'] },
 				{ label: 'This shortcut sheet', keys: ['?'] },
 				{ label: 'Exit preview / deselect', keys: ['Esc'] },

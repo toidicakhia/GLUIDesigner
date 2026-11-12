@@ -61,7 +61,12 @@ export function createNode(type: NodeType): UINode {
 				locked: false,
 				transform: { x: 40, y: 40, width: 200, height: 120 },
 				anchors,
-				style: style({ fillType: 'none', fillColor: '#00000000', radius: [0, 0, 0, 0] }),
+				style: style({
+					fillType: 'none',
+					fillColor: '#00000000',
+					radius: [8, 8, 8, 8],
+					border: { enabled: true, width: 1, color: '#71717a66' },
+				}),
 				children: [],
 			};
 
