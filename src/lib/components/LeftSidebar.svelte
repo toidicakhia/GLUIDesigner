@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { slide } from 'svelte/transition';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { editor } from '$lib/stores/editor.svelte';
 	import { PALETTE_GROUPS, NODE_CATALOG } from '$lib/types/nodeCatalog';
@@ -67,7 +68,10 @@
 	}
 </script>
 
-<aside class="z-10 flex w-64 shrink-0 select-none flex-col border-r border-border bg-muted/30">
+<aside
+	transition:slide={{ axis: 'x', duration: 200 }}
+	class="z-10 flex w-64 shrink-0 select-none flex-col border-r border-border bg-muted/30"
+>
 	<Tabs bind:value={activeTab} class="flex h-full min-h-0 flex-col gap-0">
 		<div class="border-b border-border p-2">
 			<TabsList class="w-full">
