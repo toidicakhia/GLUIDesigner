@@ -139,7 +139,7 @@
 				<LeftSidebar />
 			{/if}
 			<CanvasArea />
-			{#if editor.showRightSidebar}
+			{#if editor.showRightSidebar && editor.selectedIds.length > 0}
 				<RightSidebar />
 			{/if}
 		</main>

@@ -714,6 +714,16 @@
 		cursor = spaceDown ? 'grab' : editor.activeTool !== 'select' ? 'crosshair' : 'default';
 	}
 
+	function handleDblClick(e: MouseEvent) {
+		if (e.button !== 0 || !renderer || editor.previewMode) return;
+		const { worldX, worldY } = getCanvasCoords(e);
+		const hit = renderer.hitTest(editor.nodes, editor.selectedNode, worldX, worldY, editor.zoom);
+		if (hit.node) {
+			editor.selectNode(hit.node.id);
+			editor.showRightSidebar = true;
+		}
+	}
+
 	function handleWheel(e: WheelEvent) {
 		e.preventDefault();
 		const { screenX, screenY } = getCanvasCoords(e);
@@ -1106,6 +1116,7 @@
 	<canvas
 		bind:this={canvasEl}
 		onmousedown={handleMouseDown}
+		ondblclick={handleDblClick}
 		oncontextmenu={handleContextMenu}
 		onwheel={handleWheel}
 		style:cursor={cursor}
