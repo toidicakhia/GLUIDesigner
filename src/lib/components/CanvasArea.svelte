@@ -132,6 +132,10 @@
 	}
 
 	$effect(() => {
+		// `revision` is the invalidation signal for nested node mutations. The
+		// actual render happens in requestAnimationFrame, so nested properties
+		// are not read inside this effect and would otherwise be untracked.
+		void editor.revision;
 		void editor.nodes;
 		void editor.selectedId;
 		void editor.selectedIds;
@@ -1027,6 +1031,15 @@
 	}
 
 	onMount(() => {
+		let destroyed = false;
+		const handleFontsLoaded = () => {
+			if (!destroyed) requestDraw();
+		};
+		// Canvas text uses webfonts; repaint once they finish loading so a cold
+		// page load does not keep fallback glyphs forever.
+		document.fonts?.addEventListener('loadingdone', handleFontsLoaded);
+		void document.fonts?.ready.then(handleFontsLoaded);
+
 		resizeCanvas();
 		const resizeObserver = new ResizeObserver(() => resizeCanvas());
 		resizeObserver.observe(containerEl);
@@ -1040,6 +1053,8 @@
 		window.addEventListener('gl-ui:zoom-reset', handleZoomResetEvent);
 
 		return () => {
+			destroyed = true;
+			document.fonts?.removeEventListener('loadingdone', handleFontsLoaded);
 			resizeObserver.disconnect();
 			window.removeEventListener('keydown', handleKeyDown);
 			window.removeEventListener('keyup', handleKeyUp);
