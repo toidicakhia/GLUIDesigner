@@ -54,8 +54,8 @@
 </script>
 
 <Dialog.Root bind:open>
-	<Dialog.Content class="sm:max-w-lg">
-		<Dialog.Header class="gap-1">
+	<Dialog.Content class="flex max-h-[85vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-lg">
+		<Dialog.Header class="shrink-0 gap-1 border-b border-border p-4 pr-12">
 			<Dialog.Title class="flex items-center gap-2 text-sm font-medium">
 				<Keyboard class="size-4 text-muted-foreground" />
 				Keyboard shortcuts
@@ -65,7 +65,7 @@
 			</Dialog.Description>
 		</Dialog.Header>
 
-		<div class="space-y-4">
+		<div class="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
 			{#each groups as group (group.title)}
 				<section class="space-y-2">
 					<h3 class="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
@@ -74,7 +74,7 @@
 					<dl class="space-y-1.5">
 						{#each group.items as item (item.label)}
 							<div class="flex items-center justify-between gap-3 rounded-md px-1 py-0.5">
-								<dt class="text-xs text-foreground">{item.label}</dt>
+								<dt class="min-w-0 flex-1 text-xs text-foreground">{item.label}</dt>
 								<dd class="flex shrink-0 flex-wrap items-center justify-end gap-1">
 									{#each item.keys as key (key)}
 										<Kbd>{key}</Kbd>
@@ -87,10 +87,10 @@
 			{/each}
 		</div>
 
-		<Dialog.Footer class="gap-2">
+		<Dialog.Footer class="m-0 shrink-0 gap-2 border-t px-4 py-3">
 			<Dialog.Close>
 				{#snippet child({ props })}
-					<Button variant="outline" {...props}>Close</Button>
+					<Button variant="outline" size="sm" class="h-8 text-xs" {...props}>Close</Button>
 				{/snippet}
 			</Dialog.Close>
 		</Dialog.Footer>

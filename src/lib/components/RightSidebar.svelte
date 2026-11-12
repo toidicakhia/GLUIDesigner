@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
+	import { slide } from 'svelte/transition';
 	import { editor } from '$lib/stores/editor.svelte';
 	import { MC_COLOR_CODES, type NodeAnimation, type UINode } from '$lib/types/schema';
 	import { nodeTypeLabel } from '$lib/types/nodeCatalog';
@@ -419,7 +420,10 @@
 	});
 </script>
 
-<aside class="z-10 flex w-80 shrink-0 select-none flex-col border-l border-border bg-muted/30">
+<aside
+	transition:slide={{ axis: 'x', duration: 200 }}
+	class="z-10 flex w-80 shrink-0 select-none flex-col border-l border-border bg-muted/30"
+>
 	<div class="border-b border-border p-2">
 		<div class="flex h-8 items-center gap-1.5 px-2 text-xs font-medium text-foreground">
 			<Sliders class="size-3.5 text-muted-foreground" />

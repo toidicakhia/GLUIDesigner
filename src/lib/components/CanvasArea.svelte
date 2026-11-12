@@ -1172,7 +1172,7 @@
 		</Button>
 	{:else}
 		<div
-			class="absolute bottom-3 left-3 z-10 flex h-8 items-center rounded-md border border-border bg-background/90 px-1 shadow-sm backdrop-blur"
+			class="absolute bottom-3 left-1/2 z-10 flex h-8 -translate-x-1/2 items-center rounded-md border border-border bg-background/90 px-1 shadow-sm backdrop-blur"
 		>
 			<div class="flex items-center gap-1.5 px-2 text-muted-foreground">
 				<MousePointer class="size-3" />
