@@ -4,6 +4,7 @@ export type NodeType =
 	| 'rect'
 	| 'divider'
 	| 'text'
+	| 'image'
 	| 'button'
 	| 'slider'
 	| 'switch'
@@ -22,6 +23,7 @@ export const NODE_TYPES: NodeType[] = [
 	'rect',
 	'divider',
 	'text',
+	'image',
 	'button',
 	'slider',
 	'switch',
@@ -157,6 +159,16 @@ export interface ScrollbarProps {
 	thumbColor: string;
 }
 
+export interface ImageProps {
+	src: string; // Data URL or remote URL used by the editor and PNG export
+	assetPath: string; // Resource path used by code generation, e.g. textures/gui/logo.png
+	naturalWidth: number;
+	naturalHeight: number;
+	fit: 'stretch' | 'contain' | 'cover';
+	tint: string; // #rrggbbaa, white means no tint
+	smoothing: boolean; // false keeps pixel art crisp
+}
+
 export interface UINode {
 	id: string;
 	name: string;
@@ -166,7 +178,10 @@ export interface UINode {
 	transform: Transform;
 	anchors: Anchors;
 	style: NodeStyle;
+	/** Clips descendants to this node's rounded-rect bounds. */
+	clipContent?: boolean;
 	textProps?: TextProps;
+	imageProps?: ImageProps;
 	sliderProps?: SliderProps;
 	switchProps?: SwitchProps;
 	progressBarProps?: ProgressBarProps;

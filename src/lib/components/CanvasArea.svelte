@@ -86,7 +86,9 @@
 		if (guides.x !== null || guides.y !== null) guides = { x: null, y: null };
 	}
 
-	function requestDraw() {
+	let drawFrame = 0;
+
+	function drawNow() {
 		if (!renderer || !canvasEl) return;
 		renderer.render(editor.nodes, editor.selectedId, {
 			zoom: editor.zoom,
@@ -100,6 +102,14 @@
 			theme: theme.current,
 			showSelection: !editor.previewMode,
 			guides,
+		});
+	}
+
+	function requestDraw() {
+		if (!renderer || !canvasEl || drawFrame) return;
+		drawFrame = requestAnimationFrame(() => {
+			drawFrame = 0;
+			drawNow();
 		});
 	}
 
@@ -166,7 +176,7 @@
 		const ctx = canvasEl.getContext('2d');
 		if (ctx) {
 			ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-			renderer = new CanvasRenderer(ctx);
+			renderer = new CanvasRenderer(ctx, requestDraw);
 			requestDraw();
 		}
 		drawRulers();
@@ -636,10 +646,20 @@
 		);
 	}
 
+	function isButtonTarget(target: EventTarget | null): boolean {
+		const element = target as HTMLElement | null;
+		return Boolean(element?.closest('button, a, [role="button"]'));
+	}
+
 	function handleKeyDown(e: KeyboardEvent) {
 		if (document.querySelector('[role="dialog"]')) return;
 
-		if (e.code === 'Space' && !isTypingTarget(e.target) && !isArrowWidget(e.target)) {
+		if (
+			e.code === 'Space' &&
+			!isTypingTarget(e.target) &&
+			!isArrowWidget(e.target) &&
+			!isButtonTarget(e.target)
+		) {
 			e.preventDefault();
 			if (!spaceDown) spaceDown = true;
 			if (!isPanning && !isDraggingNode) cursor = 'grab';
@@ -661,8 +681,25 @@
 
 		const mod = e.ctrlKey || e.metaKey;
 
+		// Preview is a read-only view: keep zoom and exit shortcuts, block
+		// everything that could mutate the document.
+		if (editor.previewMode) {
+			if (e.key === 'Escape') {
+				editor.previewMode = false;
+				return;
+			}
+			if (mod && (e.key === '0' || e.key === '=' || e.key === '+' || e.key === '-')) {
+				e.preventDefault();
+				if (e.key === '0') zoomTo(1);
+				else zoomTo(editor.zoom * (e.key === '-' ? 1 / 1.2 : 1.2));
+			}
+			return;
+		}
+
+		const lowerKey = e.key.toLowerCase();
+
 		if (!mod && !e.altKey) {
-			const key = e.key.toLowerCase();
+			const key = lowerKey;
 			if (key === 'v') {
 				editor.activeTool = 'select';
 				return;
@@ -708,31 +745,31 @@
 
 		if (e.key === 'Delete' || e.key === 'Backspace') {
 			if (editor.selectedId) editor.removeNode(editor.selectedId);
-		} else if (e.key === 'z' && mod && !e.shiftKey) {
+		} else if (lowerKey === 'z' && mod && !e.shiftKey) {
 			e.preventDefault();
 			editor.undo();
-		} else if ((e.key === 'y' && mod) || (e.key === 'z' && mod && e.shiftKey)) {
+		} else if ((lowerKey === 'y' && mod) || (lowerKey === 'z' && mod && e.shiftKey)) {
 			e.preventDefault();
 			editor.redo();
-		} else if (e.key === 'd' && mod) {
+		} else if (lowerKey === 'd' && mod) {
 			e.preventDefault();
 			if (editor.selectedId) editor.duplicateNode(editor.selectedId);
-		} else if (e.key === 'c' && mod) {
+		} else if (lowerKey === 'c' && mod) {
 			e.preventDefault();
 			void editor.copySelected();
-		} else if (e.key === 'x' && mod) {
+		} else if (lowerKey === 'x' && mod) {
 			e.preventDefault();
 			void editor.cutSelected();
-		} else if (e.key === 'v' && mod) {
+		} else if (lowerKey === 'v' && mod) {
 			e.preventDefault();
 			void editor.paste();
-		} else if (e.key === ']' && mod) {
+		} else if ((lowerKey === ']' || lowerKey === '}') && mod) {
 			e.preventDefault();
 			if (editor.selectedId) {
 				if (e.shiftKey) editor.bringToFront(editor.selectedId);
 				else editor.bringForward(editor.selectedId);
 			}
-		} else if (e.key === '[' && mod) {
+		} else if ((lowerKey === '[' || lowerKey === '{') && mod) {
 			e.preventDefault();
 			if (editor.selectedId) {
 				if (e.shiftKey) editor.sendToBack(editor.selectedId);
@@ -819,6 +856,7 @@
 			window.removeEventListener('resize', resizeCanvas);
 			window.removeEventListener('gl-ui:fit-view', handleFitViewEvent);
 			window.removeEventListener('gl-ui:zoom-reset', handleZoomResetEvent);
+			if (drawFrame) cancelAnimationFrame(drawFrame);
 		};
 	});
 </script>

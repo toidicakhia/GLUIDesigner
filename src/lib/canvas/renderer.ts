@@ -6,6 +6,8 @@ import {
 	type TextProps,
 	type UINode,
 } from '../types/schema';
+import { ensureImage, getTintedImage, isImageReady } from './imageCache';
+import { fitImageRect } from '../utils/imageFit';
 
 export type HandleType = 'tl' | 'tr' | 'bl' | 'br' | 't' | 'b' | 'l' | 'r';
 export type CanvasTheme = 'dark' | 'light';
@@ -101,9 +103,11 @@ function parseHexColor(hex: string): { r: number; g: number; b: number } {
 
 export class CanvasRenderer {
 	private ctx: CanvasRenderingContext2D;
+	private onAssetReady?: () => void;
 
-	constructor(ctx: CanvasRenderingContext2D) {
+	constructor(ctx: CanvasRenderingContext2D, onAssetReady?: () => void) {
 		this.ctx = ctx;
+		this.onAssetReady = onAssetReady;
 	}
 
 	render(nodes: UINode[], selectedId: string | null, viewport: CanvasViewport) {
@@ -256,13 +260,13 @@ export class CanvasRenderer {
 			this.paintFill(node);
 		}
 
-		if (
+		const drawsBorder =
 			node.type !== 'switch' &&
 			node.type !== 'checkbox' &&
 			node.type !== 'radio' &&
-			style.border?.enabled &&
-			style.border.width > 0
-		) {
+			Boolean(style.border?.enabled) &&
+			(style.border?.width ?? 0) > 0;
+		if (drawsBorder && node.type !== 'image' && style.border) {
 			this.strokeRoundedRect(
 				x,
 				y,
@@ -276,12 +280,35 @@ export class CanvasRenderer {
 
 		this.renderComponent(node);
 
+		// Images paint over the fill, so their border must sit on top of them.
+		if (drawsBorder && node.type === 'image' && style.border) {
+			this.strokeRoundedRect(
+				x,
+				y,
+				width,
+				height,
+				style.radius,
+				style.border.color,
+				style.border.width
+			);
+		}
+
 		if (node.type === 'text' && node.textProps) {
 			this.renderMinecraftText(node);
 		}
 
-		for (const child of node.children) {
-			this.renderNode(child, alpha);
+		if (node.clipContent && node.children.length > 0) {
+			ctx.save();
+			this.drawRoundedPath(x, y, width, height, style.radius);
+			ctx.clip();
+			for (const child of node.children) {
+				this.renderNode(child, alpha);
+			}
+			ctx.restore();
+		} else {
+			for (const child of node.children) {
+				this.renderNode(child, alpha);
+			}
 		}
 
 		ctx.restore();
@@ -421,10 +448,71 @@ export class CanvasRenderer {
 		return luminance > 150 ? '#18181b' : '#ffffff';
 	}
 
+	private renderImage(node: UINode) {
+		const props = node.imageProps;
+		const { ctx } = this;
+		const { x, y, width, height } = node.transform;
+		const radius = node.style.radius;
+
+		ctx.save();
+		if (props && (props.fit === 'cover' || radius.some((value) => value > 0))) {
+			this.drawRoundedPath(x, y, width, height, radius);
+			ctx.clip();
+		}
+
+		const image = props ? ensureImage(props.src, this.onAssetReady) : null;
+		if (!props || !image || !isImageReady(image)) {
+			this.drawImagePlaceholder(x, y, width, height);
+			ctx.restore();
+			return;
+		}
+
+		const naturalWidth = Math.max(1, props.naturalWidth || image.naturalWidth);
+		const naturalHeight = Math.max(1, props.naturalHeight || image.naturalHeight);
+		const rect = fitImageRect({ x, y, width, height }, naturalWidth, naturalHeight, props.fit);
+		ctx.imageSmoothingEnabled = props.smoothing;
+		ctx.drawImage(
+			getTintedImage(props.src, image, props.tint),
+			rect.x,
+			rect.y,
+			rect.width,
+			rect.height
+		);
+		ctx.restore();
+	}
+
+	private drawImagePlaceholder(x: number, y: number, width: number, height: number) {
+		if (width <= 0 || height <= 0) return;
+		const { ctx } = this;
+		ctx.save();
+		ctx.strokeStyle = 'rgba(148, 163, 184, 0.6)';
+		ctx.lineWidth = 1;
+		ctx.setLineDash([4, 4]);
+		ctx.strokeRect(x + 0.5, y + 0.5, Math.max(0, width - 1), Math.max(0, height - 1));
+		ctx.setLineDash([]);
+		ctx.beginPath();
+		ctx.moveTo(x, y);
+		ctx.lineTo(x + width, y + height);
+		ctx.moveTo(x + width, y);
+		ctx.lineTo(x, y + height);
+		ctx.stroke();
+		ctx.fillStyle = 'rgba(226, 232, 240, 0.85)';
+		ctx.font = '600 10px Inter, sans-serif';
+		ctx.textAlign = 'center';
+		ctx.textBaseline = 'middle';
+		ctx.fillText('IMAGE', x + width / 2, y + height / 2);
+		ctx.restore();
+	}
+
 	private renderComponent(node: UINode) {
 		const { ctx } = this;
 		const { x, y, width, height } = node.transform;
 		const style: NodeStyle = node.style;
+
+		if (node.type === 'image' && node.imageProps) {
+			this.renderImage(node);
+			return;
+		}
 
 		if (node.type === 'switch' && node.switchProps) {
 			const { checked, accentColor } = node.switchProps;
@@ -893,6 +981,33 @@ export class CanvasRenderer {
 		ctx.restore();
 	}
 
+	/** Mirrors drawRoundedPath so clipped children ignore the rounded cut-outs. */
+	private pointInClip(
+		px: number,
+		py: number,
+		x: number,
+		y: number,
+		width: number,
+		height: number,
+		radius: [number, number, number, number]
+	): boolean {
+		if (px < x || px > x + width || py < y || py > y + height) return false;
+		const limit = Math.max(0, Math.min(width, height) / 2);
+		const [tl, tr, br, bl] = radius.map((value) =>
+			Math.min(limit, Math.max(0, Number.isFinite(value) ? value : 0))
+		);
+		const outsideCorner = (dx: number, dy: number, r: number) =>
+			r > 0 && dx < r && dy < r && (dx - r) ** 2 + (dy - r) ** 2 > r * r;
+		const lx = px - x;
+		const ly = py - y;
+		return !(
+			outsideCorner(lx, ly, tl) ||
+			outsideCorner(width - lx, ly, tr) ||
+			outsideCorner(width - lx, height - ly, br) ||
+			outsideCorner(lx, height - ly, bl)
+		);
+	}
+
 	private renderGizmo(node: UINode, zoom: number, palette: CanvasPalette) {
 		const { ctx } = this;
 		const { x, y, width, height, rotation } = node.transform;
@@ -1024,18 +1139,24 @@ export class CanvasRenderer {
 				localY = cy + dx * Math.sin(angle) + dy * Math.cos(angle);
 			}
 
+			const { x, y, width, height } = node.transform;
+			const inside =
+				localX >= x && localX <= x + width && localY >= y && localY <= y + height;
+			const insideClip = !node.clipContent
+				? true
+				: this.pointInClip(localX, localY, x, y, width, height, node.style.radius);
+
 			// Children live in the parent's rotated coordinate space, so they
-			// receive the already-unrotated point.
-			for (let i = node.children.length - 1; i >= 0; i--) {
-				const found = checkNode(node.children[i], localX, localY);
-				if (found) return found;
+			// receive the already-unrotated point. A clipped container only
+			// exposes children that fall inside its rounded bounds.
+			if (insideClip) {
+				for (let i = node.children.length - 1; i >= 0; i--) {
+					const found = checkNode(node.children[i], localX, localY);
+					if (found) return found;
+				}
 			}
 
-			const { x, y, width, height } = node.transform;
-			if (localX >= x && localX <= x + width && localY >= y && localY <= y + height) {
-				return node;
-			}
-			return null;
+			return inside ? node : null;
 		};
 
 		for (let i = nodes.length - 1; i >= 0; i--) {

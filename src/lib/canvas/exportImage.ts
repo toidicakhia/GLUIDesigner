@@ -1,18 +1,22 @@
 import type { UINode } from '../types/schema';
 import { CanvasRenderer } from './renderer';
+import { preloadImages } from './imageCache';
 
 /**
  * Renders the node tree to a transparent PNG at Minecraft's scaled GUI
  * resolution. pixelRatio controls the output density (2 = two image pixels per
- * scaled GUI pixel).
+ * scaled GUI pixel). Images are preloaded so the synchronous canvas pass can
+ * draw them.
  */
-export function renderScreenPng(
+export async function renderScreenPng(
 	nodes: UINode[],
 	width: number,
 	height: number,
 	pixelRatio = 2
-): string {
+): Promise<string> {
 	if (typeof document === 'undefined') return '';
+
+	await preloadImages(nodes);
 	const MAX_DIMENSION = 4096;
 	const safeRatio = Math.max(1, Math.min(4, pixelRatio));
 	const ratio = Math.max(

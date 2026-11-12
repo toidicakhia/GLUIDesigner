@@ -14,6 +14,7 @@ export const NODE_CATALOG: Record<NodeType, NodeCatalogEntry> = {
 	rect: { label: 'Rounded rect', description: 'Shape with custom radius and fill', group: 'Layout' },
 	divider: { label: 'Divider', description: 'Hairline separator between rows', group: 'Layout' },
 	text: { label: 'Minecraft text', description: 'Label with § color codes', group: 'Content' },
+	image: { label: 'Image / Texture', description: 'PNG texture, sprite or icon', group: 'Content' },
 	button: { label: 'Action button', description: 'Clickable button with a label', group: 'Content' },
 	badge: { label: 'Badge', description: 'Small status or count label', group: 'Content' },
 	keybind: { label: 'Keybind', description: 'Setting row with a key cap', group: 'Content' },
@@ -29,7 +30,7 @@ export const NODE_CATALOG: Record<NodeType, NodeCatalogEntry> = {
 
 export const PALETTE_GROUPS: { title: NodeGroup; types: NodeType[] }[] = [
 	{ title: 'Layout', types: ['frame', 'panel', 'rect', 'divider'] },
-	{ title: 'Content', types: ['text', 'button', 'badge', 'keybind'] },
+	{ title: 'Content', types: ['text', 'image', 'button', 'badge', 'keybind'] },
 	{
 		title: 'Controls',
 		types: ['switch', 'slider', 'progressBar', 'checkbox', 'radio', 'input', 'dropdown', 'scrollbar'],

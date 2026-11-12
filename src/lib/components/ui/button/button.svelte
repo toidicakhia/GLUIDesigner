@@ -64,6 +64,7 @@
 		aria-disabled={disabled}
 		role={disabled ? "link" : undefined}
 		tabindex={disabled ? -1 : undefined}
+		onmousedown={(event) => event.preventDefault()}
 		{...restProps}
 	>
 		{@render children?.()}
@@ -75,6 +76,7 @@
 		class={cn(buttonVariants({ variant, size }), className)}
 		{type}
 		{disabled}
+		onmousedown={(event) => event.preventDefault()}
 		{...restProps}
 	>
 		{@render children?.()}

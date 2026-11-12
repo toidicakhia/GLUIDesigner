@@ -45,6 +45,20 @@ export function hexToMCColorInt(hex: string, opacity = 1): string {
 	return toMCColorInt(scaleAlpha(parseColor(hex), opacity));
 }
 
+/** Parse a colour into 0..1 floats for GlStateManager.color(...) calls. */
+export function hexToFloats(hex: string, opacity = 1): Rgba {
+	const color = scaleAlpha(parseColor(hex), opacity);
+	const round = (value: number) => Math.round((value / 255) * 1000) / 1000;
+	return { r: round(color.r), g: round(color.g), b: round(color.b), a: round(color.a) };
+}
+
+/** Treat transparent / zero-alpha tints as "no tint" in every backend. */
+export function effectiveTint(tint: string): string {
+	const value = String(tint ?? '').trim();
+	if (!value) return '#ffffffff';
+	return parseColor(value).a === 0 ? '#ffffffff' : value;
+}
+
 export function contrastHex(hex: string): string {
 	const { r, g, b } = parseColor(hex, { r: 255, g: 255, b: 255, a: 255 });
 	const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;

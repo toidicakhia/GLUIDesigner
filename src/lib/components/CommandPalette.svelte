@@ -23,6 +23,7 @@
 		Frame,
 		Grid,
 		Hand,
+		History,
 		Lock,
 		Magnet,
 		Maximize2,
@@ -64,6 +65,18 @@
 	let query = $state('');
 	let activeIndex = $state(0);
 	let inputEl = $state<HTMLInputElement | null>(null);
+
+	function downloadFailedSession() {
+		const raw = editor.failedSessionRaw();
+		if (!raw) return;
+		const blob = new Blob([raw], { type: 'application/json' });
+		const url = URL.createObjectURL(blob);
+		const link = document.createElement('a');
+		link.href = url;
+		link.download = 'gl-ui-session-failed.json';
+		link.click();
+		setTimeout(() => URL.revokeObjectURL(url), 1000);
+	}
 
 	const toolCommands: {
 		id: EditorTool;
@@ -220,6 +233,29 @@
 				hint: 'Ctrl S',
 				run: () => editor.saveSession(),
 			}),
+			...(editor.backupAvailable
+				? [
+						documentCommands({
+							id: 'document:restore-backup',
+							label: 'Restore session backup',
+							icon: History,
+							run: () => {
+								const error = editor.restoreBackupSession();
+								if (error) editor.sessionWarning = error;
+							},
+						}),
+					]
+				: []),
+			...(editor.failedSessionAvailable
+				? [
+						documentCommands({
+							id: 'document:download-failed-session',
+							label: 'Download failed session copy',
+							icon: Download,
+							run: downloadFailedSession,
+						}),
+					]
+				: []),
 			documentCommands({
 				id: 'document:import',
 				label: 'Import document…',

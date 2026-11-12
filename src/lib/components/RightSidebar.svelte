@@ -4,6 +4,8 @@
 	import { MC_COLOR_CODES, type UINode } from '$lib/types/schema';
 	import { nodeTypeLabel } from '$lib/types/nodeCatalog';
 	import { copyText } from '$lib/utils/clipboard';
+	import { normalizeColor } from '$lib/utils/nodes';
+	import { MAX_EMBEDDED_IMAGE_BYTES } from '$lib/utils/limits';
 	import { generateKotlinNanoVG } from '$lib/codegen/kotlinNanoVG';
 	import { generateVanillaMinecraft } from '$lib/codegen/vanillaOpenGL';
 	import Button from '$lib/components/ui/button/button.svelte';
@@ -30,6 +32,7 @@
 		Code2,
 		Component as ComponentIcon,
 		Copy,
+		ImagePlus,
 		LayoutGrid,
 		Lock,
 		Move,
@@ -45,6 +48,8 @@
 	} from '@lucide/svelte';
 
 	let activeTab = $state('inspector');
+	let imageInput = $state<HTMLInputElement | null>(null);
+	let imageError = $state<string | null>(null);
 	let codeTarget = $state<'kotlin' | 'vanilla' | 'json'>('kotlin');
 	let copyFeedback = $state(false);
 	let copyError = $state(false);
@@ -68,6 +73,7 @@
 	});
 
 	const componentTypes = [
+		'image',
 		'switch',
 		'slider',
 		'progressBar',
@@ -176,6 +182,89 @@
 				: 'text-muted-foreground hover:text-foreground'
 		}`;
 	}
+
+	const MAX_IMAGE_FILE_BYTES = 750_000;
+
+	function fileToDataUrl(file: File): Promise<string> {
+		return new Promise((resolve, reject) => {
+			const reader = new FileReader();
+			reader.onload = () => resolve(String(reader.result ?? ''));
+			reader.onerror = () => reject(reader.error);
+			reader.readAsDataURL(file);
+		});
+	}
+
+	function embeddedImageBytes(nodes: UINode[]): number {
+		let total = 0;
+		for (const node of nodes) {
+			if (node.imageProps?.src) total += node.imageProps.src.length;
+			total += embeddedImageBytes(node.children);
+		}
+		return total;
+	}
+
+	function imageSize(src: string): Promise<{ width: number; height: number }> {
+		return new Promise((resolve) => {
+			const image = new Image();
+			image.onload = () =>
+				resolve({ width: image.naturalWidth, height: image.naturalHeight });
+			image.onerror = () => resolve({ width: 64, height: 64 });
+			image.src = src;
+		});
+	}
+
+	async function handleImageFile(event: Event) {
+		const input = event.currentTarget as HTMLInputElement;
+		const file = input.files?.[0];
+		input.value = '';
+		const node = editor.selectedNode;
+		if (!file || !node?.imageProps) return;
+
+		if (!file.type.startsWith('image/')) {
+			imageError = 'Choose a PNG, JPEG, WebP or SVG image.';
+			return;
+		}
+		if (file.size > MAX_IMAGE_FILE_BYTES) {
+			imageError = 'Images must be under 750 KB so the saved document stays small.';
+			return;
+		}
+
+		imageError = null;
+		try {
+			const src = await fileToDataUrl(file);
+			const existing = node.imageProps.src.length;
+			if (embeddedImageBytes(editor.nodes) - existing + src.length > MAX_EMBEDDED_IMAGE_BYTES) {
+				imageError =
+					'This document already contains too many embedded images. Keep the total under 3.5 MB so exports stay importable.';
+				return;
+			}
+			const size = await imageSize(src);
+			const base =
+				file.name
+					.replace(/\.[^.]+$/, '')
+					.replace(/[^a-z0-9_-]+/gi, '-')
+					.toLowerCase() || 'image';
+			editor.updateNode(node.id, (target) => {
+				if (!target.imageProps) return;
+				target.imageProps.src = src;
+				target.imageProps.naturalWidth = Math.max(1, size.width);
+				target.imageProps.naturalHeight = Math.max(1, size.height);
+				if (
+					!target.imageProps.assetPath ||
+					target.imageProps.assetPath === 'textures/gui/image.png'
+				) {
+					target.imageProps.assetPath = `textures/gui/${base}.png`;
+				}
+			});
+		} catch {
+			imageError = 'That image could not be read.';
+		}
+	}
+
+	$effect(() => {
+		void editor.selectedId;
+		imageError = null;
+	});
 </script>
 
 <aside class="z-10 flex w-80 shrink-0 select-none flex-col border-l border-border bg-muted/30">
@@ -442,6 +531,23 @@
 								</button>
 							{/each}
 						</div>
+					</div>
+
+					<div class="flex items-start justify-between gap-2">
+						<div>
+							<span class="block text-[10px] font-medium text-muted-foreground">
+								Clip content
+							</span>
+							<span class="block text-[10px] leading-relaxed text-muted-foreground/70">
+								Hides children outside this container. Code export uses a scissor rectangle.
+							</span>
+						</div>
+						<Switch
+							checked={selected.clipContent ?? false}
+							aria-label="Clip content"
+							onCheckedChange={(checked) =>
+								update((node) => (node.clipContent = checked))}
+						/>
 					</div>
 				</InspectorSection>
 
@@ -752,7 +858,160 @@
 				<!-- Component-specific -->
 				{#if componentTypes.includes(selected.type)}
 					<InspectorSection title="Component" icon={ComponentIcon}>
-						{#if selected.type === 'switch' && selected.switchProps}
+						{#if selected.type === 'image' && selected.imageProps}
+							<div class="flex items-center gap-2">
+								<div
+									class="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-md border border-border bg-background"
+								>
+									{#if selected.imageProps.src}
+										<img
+											src={selected.imageProps.src}
+											alt=""
+											class="size-full object-contain [image-rendering:pixelated]"
+										/>
+									{:else}
+										<ImagePlus class="size-4 text-muted-foreground" />
+									{/if}
+								</div>
+								<div class="min-w-0 flex-1">
+									<Button
+										variant="outline"
+										size="sm"
+										class="h-7 w-full gap-1.5 text-[11px]"
+										onclick={() => imageInput?.click()}
+									>
+										<ImagePlus class="size-3.5" />
+										Choose image…
+									</Button>
+									<input
+										bind:this={imageInput}
+										type="file"
+										accept="image/png,image/jpeg,image/webp,image/svg+xml"
+										class="sr-only"
+										onchange={handleImageFile}
+									/>
+									<p class="mt-1 text-[10px] leading-relaxed text-muted-foreground/70">
+										Under 750 KB. Embedded for preview and PNG export.
+									</p>
+								</div>
+							</div>
+							{#if imageError}
+								<p class="text-[10px] leading-relaxed text-destructive">{imageError}</p>
+							{/if}
+
+							<label class="block space-y-1">
+								<span class="block text-[10px] font-medium text-muted-foreground">
+									Resource path
+								</span>
+								<Input
+									value={selected.imageProps.assetPath}
+									onchange={(e) => {
+										const value = e.currentTarget.value;
+										update((node) => {
+											if (node.imageProps) node.imageProps.assetPath = value;
+										});
+									}}
+									class="h-8 font-mono text-[11px]"
+									aria-label="Image resource path"
+								/>
+								<span class="block text-[10px] leading-relaxed text-muted-foreground/70">
+									Used by code export, e.g. textures/gui/logo.png
+								</span>
+							</label>
+
+							<div class="space-y-1.5">
+								<span class="block text-[10px] font-medium text-muted-foreground">Fit</span>
+								<div class="grid grid-cols-3 gap-0.5 rounded-md bg-muted p-0.5">
+									{#each ['stretch', 'contain', 'cover'] as fit (fit)}
+										<button
+											onclick={() =>
+												update((node) => {
+													if (node.imageProps)
+														node.imageProps.fit = fit as
+															| 'stretch'
+															| 'contain'
+															| 'cover';
+												})}
+											aria-pressed={selected.imageProps.fit === fit}
+											class={segmentedClass(selected.imageProps.fit === fit)}
+										>
+											{fit}
+										</button>
+									{/each}
+								</div>
+							</div>
+
+							<div class="space-y-1.5">
+								<span class="block text-[10px] font-medium text-muted-foreground">Tint</span>
+								<ColorField
+									value={selected.imageProps.tint}
+									ariaLabel="Image tint"
+									onchange={(value) =>
+										update((node) => {
+											if (node.imageProps)
+												node.imageProps.tint = normalizeColor(value, '#ffffffff');
+										})}
+								/>
+							</div>
+
+							<div class="flex items-center justify-between gap-2">
+								<div>
+									<span class="block text-[11px] font-medium text-muted-foreground">
+										Smooth scaling
+									</span>
+									<span class="block text-[10px] leading-relaxed text-muted-foreground/70">
+										Off keeps pixel art crisp.
+									</span>
+								</div>
+								<Switch
+									checked={selected.imageProps.smoothing}
+									aria-label="Smooth image scaling"
+									onCheckedChange={(checked) =>
+										update((node) => {
+											if (node.imageProps) node.imageProps.smoothing = checked;
+										})}
+								/>
+							</div>
+
+							<div class="grid grid-cols-2 gap-2">
+								<label class="space-y-1">
+									<span class="block text-[10px] text-muted-foreground">Source W</span>
+									<Input
+										type="number"
+										min="1"
+										value={selected.imageProps.naturalWidth}
+										onchange={(e) =>
+											update((node) => {
+												if (node.imageProps)
+													node.imageProps.naturalWidth = Math.max(
+														1,
+														parseInt(e.currentTarget.value) || 1
+													);
+											})}
+										class="h-8 font-mono text-[11px]"
+										aria-label="Image source width"
+									/>
+								</label>
+								<label class="space-y-1">
+									<span class="block text-[10px] text-muted-foreground">Source H</span>
+									<Input
+										type="number"
+										min="1"
+										value={selected.imageProps.naturalHeight}
+										onchange={(e) =>
+											update((node) => {
+												if (node.imageProps)
+													node.imageProps.naturalHeight = Math.max(
+														1,
+														parseInt(e.currentTarget.value) || 1
+													);
+											})}
+										class="h-8 font-mono text-[11px]"
+										aria-label="Image source height"
+									/>
+								</label>
+							</div>
+						{:else if selected.type === 'switch' && selected.switchProps}
 							<div class="flex items-center justify-between">
 								<span class="text-[11px] font-medium text-muted-foreground">Checked</span>
 								<Switch

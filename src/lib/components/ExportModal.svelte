@@ -2,7 +2,9 @@
 	import { editor } from '$lib/stores/editor.svelte';
 	import { generateKotlinNanoVG } from '$lib/codegen/kotlinNanoVG';
 	import { generateVanillaMinecraft } from '$lib/codegen/vanillaOpenGL';
+	import { analyzeFidelity } from '$lib/codegen/fidelity';
 	import { countNodesDeep } from '$lib/utils/nodes';
+	import { MAX_DOCUMENT_BYTES } from '$lib/utils/limits';
 	import { renderScreenPng } from '$lib/canvas/exportImage';
 	import { copyText } from '$lib/utils/clipboard';
 	import Button from '$lib/components/ui/button/button.svelte';
@@ -25,6 +27,11 @@
 
 	const isImage = $derived(exportFormat === 'png');
 	const totalNodes = $derived(countNodesDeep(editor.nodes));
+	const fidelityIssues = $derived.by(() => {
+		if (exportFormat === 'kotlin') return analyzeFidelity(editor.nodes, 'kotlin');
+		if (exportFormat === 'vanilla') return analyzeFidelity(editor.nodes, 'vanilla');
+		return [];
+	});
 
 	const codeContent = $derived.by(() => {
 		if (exportFormat === 'kotlin') return generateKotlinNanoVG(editor.nodes);
@@ -33,10 +40,45 @@
 		return '';
 	});
 
-	const pngUrl = $derived.by(() => {
-		if (!open || exportFormat !== 'png') return '';
+	let pngUrl = $state('');
+	let pngError = $state<string | null>(null);
+	let pngPending = $state(false);
+
+	const exportOversize = $derived(
+		exportFormat === 'json' && codeContent.length > MAX_DOCUMENT_BYTES
+	);
+
+	$effect(() => {
+		void editor.revision;
+		if (!open || exportFormat !== 'png') {
+			pngUrl = '';
+			pngError = null;
+			pngPending = false;
+			return;
+		}
+
 		const screen = editor.scaledResolution;
-		return renderScreenPng(editor.nodes, screen.width, screen.height, 2);
+		const nodes = editor.nodes;
+		let cancelled = false;
+		pngUrl = '';
+		pngError = null;
+		pngPending = true;
+		void renderScreenPng(nodes, screen.width, screen.height, 2)
+			.then((url) => {
+				if (cancelled) return;
+				pngUrl = url;
+				pngPending = false;
+			})
+			.catch((error) => {
+				if (cancelled) return;
+				console.error('PNG export failed', error);
+				pngError =
+					'PNG export failed. An image may be blocked by the browser; re-upload it and try again.';
+				pngPending = false;
+			});
+		return () => {
+			cancelled = true;
+		};
 	});
 
 	const fileName = $derived.by(() => {
@@ -82,19 +124,21 @@
 </script>
 
 <Dialog.Root {open} onOpenChange={(next) => !next && onClose()}>
-	<Dialog.Content class="max-h-[88vh] max-w-3xl gap-0 overflow-hidden p-0 sm:max-w-3xl">
-		<Dialog.Header class="gap-1 border-b border-border px-5 py-4 pr-12">
+	<Dialog.Content
+		class="flex h-[min(88vh,760px)] max-w-3xl flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl"
+	>
+		<Dialog.Header class="shrink-0 gap-1 border-b border-border px-5 py-4 pr-12">
 			<Dialog.Title class="flex items-center gap-2 text-sm font-medium">
 				<FileCode class="size-4 text-muted-foreground" />
 				Export
 			</Dialog.Title>
 			<Dialog.Description class="text-xs text-muted-foreground">
-				Copy or download ready-to-run Minecraft 1.8.9 code, the document JSON, or a transparent
-				PNG of the screen.
+				Copy or download Minecraft 1.8.9 code, the document JSON, or a transparent PNG of the
+				screen. Code targets list their known approximations before you export.
 			</Dialog.Description>
 		</Dialog.Header>
 
-		<div class="flex items-center justify-between gap-3 border-b border-border px-5 py-3">
+		<div class="flex shrink-0 items-center justify-between gap-3 border-b border-border px-5 py-3">
 			<div class="grid grid-cols-4 gap-0.5 rounded-md bg-muted p-0.5">
 				{#each [
 					{ id: 'kotlin', label: 'Kotlin / NanoVG' },
@@ -118,8 +162,34 @@
 			<span class="hidden font-mono text-[11px] text-muted-foreground sm:block">{fileName}</span>
 		</div>
 
+		{#if !isImage && fidelityIssues.length > 0}
+			<details class="shrink-0 border-b border-border bg-amber-500/5 px-5 py-2 text-[11px] text-muted-foreground">
+				<summary class="cursor-pointer select-none font-medium text-amber-600 dark:text-amber-400">
+					{fidelityIssues.length}
+					{fidelityIssues.length === 1 ? 'element' : 'elements'} will be approximated in this target
+				</summary>
+				<ul class="mt-1.5 max-h-16 space-y-1 overflow-auto pl-4">
+					{#each fidelityIssues as issue (issue.nodeId)}
+						<li class="leading-relaxed">
+							<span class="font-medium text-foreground">{issue.nodeName}</span>
+							<span class="text-muted-foreground">({issue.nodeType})</span>
+							— {issue.losses.join('; ')}
+						</li>
+					{/each}
+				</ul>
+			</details>
+		{/if}
+
+		{#if exportOversize}
+			<div class="shrink-0 border-b border-border bg-destructive/5 px-5 py-2 text-[11px] leading-relaxed text-destructive">
+				This document is larger than the {Math.round(MAX_DOCUMENT_BYTES / 1_000_000)} MB
+				import limit. Reduce embedded images before sharing the JSON; code and PNG exports
+				are unaffected.
+			</div>
+		{/if}
+
 		{#if isImage}
-			<div class="checkerboard flex max-h-[52vh] min-h-[280px] items-center justify-center overflow-auto p-5">
+			<div class="checkerboard flex min-h-0 flex-1 items-center justify-center overflow-auto p-5">
 				{#if pngUrl}
 					<img
 						src={pngUrl}
@@ -127,17 +197,23 @@
 						class="max-h-[46vh] max-w-full shadow-lg"
 						style="image-rendering: pixelated"
 					/>
+				{:else if pngError}
+					<span class="max-w-sm text-center text-xs leading-relaxed text-destructive">
+						{pngError}
+					</span>
 				{:else}
-					<span class="text-xs text-muted-foreground">Rendering preview…</span>
+					<span class="text-xs text-muted-foreground">
+						{pngPending ? 'Rendering preview…' : 'No preview available.'}
+					</span>
 				{/if}
 			</div>
 		{:else}
-			<div class="code-surface max-h-[52vh] min-h-[280px] select-text overflow-auto p-4">
+			<div class="code-surface min-h-0 flex-1 select-text overflow-auto p-4">
 				<pre class="whitespace-pre">{codeContent}</pre>
 			</div>
 		{/if}
 
-		<Dialog.Footer class="mx-0 mb-0 flex-col-reverse gap-2 rounded-b-xl border-t bg-muted/40 px-5 py-3 sm:flex-row sm:items-center sm:justify-between">
+		<Dialog.Footer class="mx-0 mb-0 shrink-0 flex-col-reverse gap-2 rounded-b-xl border-t bg-muted/40 px-5 py-3 sm:flex-row sm:items-center sm:justify-between">
 			<span class="text-[11px] text-muted-foreground">
 				{totalNodes}
 				{totalNodes === 1 ? 'element' : 'elements'} ·
@@ -162,7 +238,17 @@
 					</Button>
 				{/if}
 
-				<Button size="sm" onclick={downloadFile} class="h-8 gap-1.5 text-xs">
+				<Button
+					size="sm"
+					onclick={downloadFile}
+					disabled={exportOversize || (isImage && !pngUrl)}
+					class="h-8 gap-1.5 text-xs"
+					title={exportOversize
+						? 'Document exceeds the import size limit'
+						: isImage && !pngUrl
+							? 'PNG preview is not ready'
+							: 'Download'}
+				>
 					{#if isImage}
 						<ImageDown class="size-3.5" />
 						Download PNG

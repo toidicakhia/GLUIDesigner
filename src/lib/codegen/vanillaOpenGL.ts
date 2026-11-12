@@ -3,23 +3,116 @@ import {
 	approxMcTextWidth,
 	commentText,
 	contrastHex,
+	effectiveTint,
 	escapeJava,
+	f,
+	hexToFloats,
 	hexToMCColorInt,
 	indent,
 	int,
+	num,
 	stripMcFormatting,
 } from './common';
+import { fitImageRect } from '../utils/imageFit';
+import {
+	collectControlStates,
+	collectHitTargets,
+	collectInteractiveControls,
+	type ControlState,
+	type InteractiveControl,
+	type StateSuffix,
+} from './runtime';
+
+function javaFieldType(state: ControlState): string {
+	if (state.suffix === 'Checked') return 'boolean';
+	if (state.suffix === 'Value') return 'double';
+	return 'String';
+}
+
+function javaInitial(state: ControlState): string {
+	const node = state.node;
+	switch (state.suffix) {
+		case 'Checked': {
+			const checked =
+				node.type === 'switch'
+					? node.switchProps?.checked
+					: node.type === 'checkbox'
+						? node.checkboxProps?.checked
+						: node.radioProps?.checked;
+			return checked ? 'true' : 'false';
+		}
+		case 'Value': {
+			const value =
+				node.type === 'slider'
+					? node.sliderProps?.value
+					: node.type === 'scrollbar'
+						? node.scrollbarProps?.value
+						: node.progressBarProps?.value;
+			return num(value ?? 0);
+		}
+		case 'Text': {
+			const text =
+				node.type === 'input' ? node.inputProps?.value : node.dropdownProps?.value;
+			return `"${escapeJava(text ?? '')}"`;
+		}
+		case 'Key':
+			return `"${escapeJava(node.keybindProps?.keyLabel ?? '')}"`;
+	}
+}
+
+function hitCondition(
+	control: { node: UINode; clip: { x: number; y: number; width: number; height: number } | null },
+	mouseX: string,
+	mouseY: string
+): string {
+	const { x, y, width, height } = control.node.transform;
+	const parts = [
+		`${mouseX} >= ${Math.round(x)}`,
+		`${mouseX} <= ${Math.round(x + width)}`,
+		`${mouseY} >= ${Math.round(y)}`,
+		`${mouseY} <= ${Math.round(y + height)}`,
+	];
+	if (control.clip) {
+		parts.push(
+			`${mouseX} >= ${Math.round(control.clip.x)}`,
+			`${mouseX} <= ${Math.round(control.clip.x + control.clip.width)}`,
+			`${mouseY} >= ${Math.round(control.clip.y)}`,
+			`${mouseY} <= ${Math.round(control.clip.y + control.clip.height)}`
+		);
+	}
+	return parts.join(' && ');
+}
+
+function intExpr(expression: string): string {
+	return `(int) Math.round(${expression})`;
+}
 
 function clamp(value: number, min: number, max: number): number {
 	return Math.min(max, Math.max(min, value));
 }
 
 export function generateVanillaMinecraft(nodes: UINode[]): string {
+	const states = collectControlStates(nodes);
+	const controls = collectInteractiveControls(nodes, states);
+	const hitTargets = collectHitTargets(nodes, states);
+	const stateFor = (node: UINode, suffix: StateSuffix): string | null => {
+		const state = states.get(node.id);
+		return state && state.suffix === suffix ? state.field : null;
+	};
+
 	const lines: string[] = [
 		'package net.minecraft.client.gui;',
 		'',
 		'import net.minecraft.client.gui.GuiScreen;',
+		'import net.minecraft.client.gui.ScaledResolution;',
 		'import net.minecraft.client.renderer.GlStateManager;',
+		'import net.minecraft.util.ResourceLocation;',
+		'import org.lwjgl.input.Keyboard;',
+		'import org.lwjgl.input.Mouse;',
+		'import org.lwjgl.opengl.GL11;',
+		'import java.io.IOException;',
+		'import java.util.ArrayDeque;',
+		'import java.util.Deque;',
 		'',
 		'/**',
 		' * Generated with GL UI Designer for Minecraft 1.8.9. ',
@@ -27,8 +120,64 @@ export function generateVanillaMinecraft(nodes: UINode[]): string {
 		' * Vanilla GuiScreen only offers drawRect and drawGradientRect, so rounded',
 		' * corners, spread shadows and arbitrary gradient angles are approximated.',
 		' * Text uses the built-in 8px Minecraft font.',
+		' * Clipping uses a GL scissor stack in scaled GUI coordinates.',
+		' * Image paths use the "blossom" resource namespace; change it to your mod id.',
+		' * State fields are public so a module/config can read and write them; wire',
+		' * ControlListener to persist changes. Clicks, drags, wheel and typing are',
+		' * handled by the generated overrides.',
 		' */',
 		'public class CustomGuiScreen extends GuiScreen {',
+		...[...states.values()].map(
+			(state) => `    public ${javaFieldType(state)} ${state.field} = ${javaInitial(state)};`
+		),
+		'',
+		'    public interface ControlListener {',
+		'        void onControlChanged(String id, boolean checked, double value, String text);',
+		'    }',
+		'',
+		'    public ControlListener controlListener;',
+		'',
+		'    private String focusedInputId;',
+		'    private String listeningKeybindId;',
+		'    private String draggingControlId;',
+		'',
+		'    private void notifyChanged(String id, boolean checked, double value, String text) {',
+		'        if (this.controlListener != null) this.controlListener.onControlChanged(id, checked, value, text);',
+		'    }',
+		'',
+		'    private final Deque<int[]> clipStack = new ArrayDeque<>();',
+		'',
+		'    private void pushClip(int x, int y, int width, int height) {',
+		'        ScaledResolution resolution = new ScaledResolution(this.mc);',
+		'        int scale = resolution.getScaleFactor();',
+		'        int sx = x * scale;',
+		'        int sy = this.mc.displayHeight - (y + height) * scale;',
+		'        int sw = Math.max(0, width * scale);',
+		'        int sh = Math.max(0, height * scale);',
+		'        if (!this.clipStack.isEmpty()) {',
+		'            int[] parent = this.clipStack.peek();',
+		'            int right = Math.min(sx + sw, parent[0] + parent[2]);',
+		'            int top = Math.min(sy + sh, parent[1] + parent[3]);',
+		'            sx = Math.max(sx, parent[0]);',
+		'            sy = Math.max(sy, parent[1]);',
+		'            sw = Math.max(0, right - sx);',
+		'            sh = Math.max(0, top - sy);',
+		'        }',
+		'        this.clipStack.push(new int[]{sx, sy, sw, sh});',
+		'        GL11.glEnable(GL11.GL_SCISSOR_TEST);',
+		'        GL11.glScissor(sx, sy, sw, sh);',
+		'    }',
+		'',
+		'    private void popClip() {',
+		'        if (!this.clipStack.isEmpty()) this.clipStack.pop();',
+		'        if (this.clipStack.isEmpty()) {',
+		'            GL11.glDisable(GL11.GL_SCISSOR_TEST);',
+		'        } else {',
+		'            int[] parent = this.clipStack.peek();',
+		'            GL11.glScissor(parent[0], parent[1], parent[2], parent[3]);',
+		'        }',
+		'    }',
+		'',
 		'    @Override',
 		'    public void drawScreen(int mouseX, int mouseY, float partialTicks) {',
 		'        super.drawScreen(mouseX, mouseY, partialTicks);',
@@ -56,9 +205,47 @@ export function generateVanillaMinecraft(nodes: UINode[]): string {
 				`${p}drawRect(${int(x)}, ${int(y)}, ${int(x + width)}, ${int(y + height)}, ${c(style.fillColor)});`
 			);
 		} else if (!drawsOwnBase && style.fillType === 'gradient' && style.gradient) {
+			const degrees = (((style.gradient.angle ?? 90) % 360) + 360) % 360;
+			const reversed = degrees === 270;
+			const topColor = reversed ? style.gradient.endColor : style.gradient.startColor;
+			const bottomColor = reversed ? style.gradient.startColor : style.gradient.endColor;
 			lines.push(
-				`${p}drawGradientRect(${int(x)}, ${int(y)}, ${int(x + width)}, ${int(y + height)}, ${c(style.gradient.startColor)}, ${c(style.gradient.endColor)}); // vertical only`
+				`${p}drawGradientRect(${int(x)}, ${int(y)}, ${int(x + width)}, ${int(y + height)}, ${c(topColor)}, ${c(bottomColor)}); // vertical only`
 			);
+		}
+
+		if (node.type === 'image' && node.imageProps) {
+			const props = node.imageProps;
+			const assetPath = props.assetPath.replace(/^\/+/, '').replace(/[\\"]/g, '').trim();
+			if (!assetPath) {
+				lines.push(`${p}// Image skipped: set a resource path in the inspector.`);
+			} else {
+				const naturalWidth = Math.max(1, props.naturalWidth);
+				const naturalHeight = Math.max(1, props.naturalHeight);
+				const rect = fitImageRect(
+					{ x, y, width, height },
+					naturalWidth,
+					naturalHeight,
+					props.fit
+				);
+				const needsClip = props.fit === 'cover' || style.radius.some((value) => value > 0);
+				const tint = hexToFloats(effectiveTint(props.tint), alpha);
+				if (needsClip) {
+					lines.push(`${p}this.pushClip(${int(x)}, ${int(y)}, ${int(width)}, ${int(height)});`);
+				}
+				lines.push(
+					`${p}this.mc.getTextureManager().bindTexture(new ResourceLocation("blossom", "${escapeJava(assetPath)}"));`
+				);
+				lines.push(`${p}GlStateManager.enableBlend();`);
+				lines.push(
+					`${p}GlStateManager.color(${tint.r}f, ${tint.g}f, ${tint.b}f, ${tint.a}f);`
+				);
+				lines.push(
+					`${p}drawScaledCustomSizeModalRect(${int(rect.x)}, ${int(rect.y)}, 0, 0, ${int(naturalWidth)}, ${int(naturalHeight)}, ${int(rect.width)}, ${int(rect.height)}, ${f(naturalWidth)}, ${f(naturalHeight)});`
+				);
+				lines.push(`${p}GlStateManager.color(1.0f, 1.0f, 1.0f, 1.0f);`);
+				if (needsClip) lines.push(`${p}this.popClip();`);
+			}
 		}
 
 		// Rectangular border approximation
@@ -88,11 +275,20 @@ export function generateVanillaMinecraft(nodes: UINode[]): string {
 			const trackH = Math.max(2, height);
 			const knobSize = Math.min(Math.max(2, trackH - 6), Math.max(2, trackW - 4));
 			const pad = Math.min(3, Math.max(1, (trackH - knobSize) / 2));
-			const knobX = checked ? x + trackW - knobSize - pad : x + pad;
+			const checkedField = stateFor(node, 'Checked');
+			const checkedExpr = checkedField ?? (checked ? 'true' : 'false');
+			const knobXExpr = checkedField
+				? `(${checkedExpr} ? ${int(x + trackW - knobSize - pad)} : ${int(x + pad)})`
+				: int(checked ? x + trackW - knobSize - pad : x + pad);
 			const knobY = y + (trackH - knobSize) / 2;
-			const knobColor = checked ? contrastHex(accentColor) : '#fafafa';
+			const knobColorExpr = checkedField
+				? `(${checkedExpr} ? ${c(contrastHex(accentColor))} : ${c('#fafafa')})`
+				: c(checked ? contrastHex(accentColor) : '#fafafa');
+			const trackColorExpr = checkedField
+				? `(${checkedExpr} ? ${c(accentColor)} : ${c(style.fillColor)})`
+				: c(checked ? accentColor : style.fillColor);
 			lines.push(
-				`${p}drawRect(${int(x)}, ${int(y)}, ${int(x + trackW)}, ${int(y + trackH)}, ${c(checked ? accentColor : style.fillColor)});`
+				`${p}drawRect(${int(x)}, ${int(y)}, ${int(x + trackW)}, ${int(y + trackH)}, ${trackColorExpr});`
 			);
 			if (style.border?.enabled && style.border.width > 0) {
 				const color = c(style.border.color);
@@ -110,35 +306,42 @@ export function generateVanillaMinecraft(nodes: UINode[]): string {
 				);
 			}
 			lines.push(
-				`${p}drawRect(${int(knobX)}, ${int(knobY)}, ${int(knobX + knobSize)}, ${int(knobY + knobSize)}, ${c(knobColor)});`
+				`${p}drawRect(${knobXExpr}, ${int(knobY)}, ${knobXExpr} + ${int(knobSize)}, ${int(knobY + knobSize)}, ${knobColorExpr});`
 			);
 		} else if (node.type === 'slider' && node.sliderProps) {
 			const { min, max, value, accentColor } = node.sliderProps;
-			const progress = clamp((value - min) / (max - min || 1), 0, 1);
+			const valueField = stateFor(node, 'Value');
+			const valueExpr = valueField ?? num(value);
+			const lo = Math.min(min, max);
+			const hi = Math.max(min, max);
+			const range = hi - lo || 1;
+			const progressExpr = `Math.max(0.0, Math.min(1.0, (${valueExpr} - ${num(lo)}) / ${num(range)}))`;
 			const knobRadius = Math.max(1, Math.min(height / 2 + 1, width / 2));
 			const travel = Math.max(0, width - knobRadius * 2);
-			const knobX = x + knobRadius + progress * travel;
+			const knobXExpr = `(${num(x + knobRadius)} + (${progressExpr}) * ${num(travel)})`;
 			const knobY = y + height / 2;
-			const fillWidth = Math.min(width, Math.max(0, knobX - x));
-			if (fillWidth > 0) {
-				lines.push(
-					`${p}drawRect(${int(x)}, ${int(y)}, ${int(x + fillWidth)}, ${int(y + height)}, ${c(accentColor)});`
-				);
-			}
+			const fillWidthExpr = `Math.min(${num(width)}, Math.max(0.0, (${knobXExpr}) - ${num(x)}))`;
+			lines.push(`${p}if (${fillWidthExpr} > 0.0) {`);
 			lines.push(
-				`${p}drawRect(${int(knobX - knobRadius)}, ${int(knobY - knobRadius)}, ${int(knobX + knobRadius)}, ${int(knobY + knobRadius)}, ${c(contrastHex(accentColor))});`
+				`${p}    drawRect(${int(x)}, ${int(y)}, ${intExpr(`${num(x)} + (${fillWidthExpr})`)}, ${int(y + height)}, ${c(accentColor)});`
+			);
+			lines.push(`${p}}`);
+			lines.push(
+				`${p}drawRect(${intExpr(`${knobXExpr} - ${num(knobRadius)}`)}, ${int(knobY - knobRadius)}, ${intExpr(`${knobXExpr} + ${num(knobRadius)}`)}, ${int(knobY + knobRadius)}, ${c(contrastHex(accentColor))});`
 			);
 			lines.push(
-				`${p}drawRect(${int(knobX - knobRadius + 1)}, ${int(knobY - knobRadius + 1)}, ${int(knobX + knobRadius - 1)}, ${int(knobY + knobRadius - 1)}, ${c(accentColor)});`
+				`${p}drawRect(${intExpr(`${knobXExpr} - ${num(knobRadius)} + 1.0`)}, ${int(knobY - knobRadius + 1)}, ${intExpr(`${knobXExpr} + ${num(knobRadius)} - 1.0`)}, ${int(knobY + knobRadius - 1)}, ${c(accentColor)});`
 			);
 		} else if (node.type === 'progressBar' && node.progressBarProps) {
 			const { value, barColor } = node.progressBarProps;
-			const fillWidth = width * clamp(value / 100, 0, 1);
-			if (fillWidth > 0) {
-				lines.push(
-					`${p}drawRect(${int(x)}, ${int(y)}, ${int(x + fillWidth)}, ${int(y + height)}, ${c(barColor)});`
-				);
-			}
+			const valueField = stateFor(node, 'Value');
+			const valueExpr = valueField ?? num(value);
+			const fillWidthExpr = `${num(width)} * Math.max(0.0, Math.min(1.0, (${valueExpr}) / 100.0))`;
+			lines.push(`${p}if (${fillWidthExpr} > 0.0) {`);
+			lines.push(
+				`${p}    drawRect(${int(x)}, ${int(y)}, ${intExpr(`${num(x)} + (${fillWidthExpr})`)}, ${int(y + height)}, ${c(barColor)});`
+			);
+			lines.push(`${p}}`);
 		} else if (node.type === 'badge' && node.badgeProps) {
 			const { label, textColor } = node.badgeProps;
 			if (label) {
@@ -150,7 +353,9 @@ export function generateVanillaMinecraft(nodes: UINode[]): string {
 			const { label, checked, accentColor, textColor } = node.checkboxProps;
 			const boxSize = Math.max(0, Math.min(height, 16, width));
 			const boxY = y + (height - boxSize) / 2;
-			if (checked) {
+			const checkedField = stateFor(node, 'Checked');
+			const checkedExpr = checkedField ?? (checked ? 'true' : 'false');
+			const emitChecked = () => {
 				const check = c(contrastHex(accentColor));
 				lines.push(
 					`${p}drawRect(${int(x)}, ${int(boxY)}, ${int(x + boxSize)}, ${int(boxY + boxSize)}, ${c(accentColor)});`
@@ -165,16 +370,34 @@ export function generateVanillaMinecraft(nodes: UINode[]): string {
 				lines.push(
 					`${p}drawRect(${int(x + boxSize * 0.5)}, ${int(boxY + boxSize * 0.28)}, ${int(x + boxSize * 0.8)}, ${int(boxY + boxSize * 0.56)}, ${check});`
 				);
-			} else {
+			};
+			const emitUnchecked = () => {
 				const border = c(style.border?.color ?? '#52525b');
-				lines.push(`${p}drawRect(${int(x)}, ${int(boxY)}, ${int(x + boxSize)}, ${int(boxY + 1)}, ${border});`);
+				if (style.fillType === 'solid') {
+					lines.push(
+						`${p}drawRect(${int(x)}, ${int(boxY)}, ${int(x + boxSize)}, ${int(boxY + boxSize)}, ${c(style.fillColor)});`
+					);
+				}
+				const bw = Math.max(1, Math.round(style.border?.width ?? 1.5));
+				lines.push(`${p}drawRect(${int(x)}, ${int(boxY)}, ${int(x + boxSize)}, ${int(boxY + bw)}, ${border});`);
 				lines.push(
-					`${p}drawRect(${int(x)}, ${int(boxY + boxSize - 1)}, ${int(x + boxSize)}, ${int(boxY + boxSize)}, ${border});`
+					`${p}drawRect(${int(x)}, ${int(boxY + boxSize - bw)}, ${int(x + boxSize)}, ${int(boxY + boxSize)}, ${border});`
 				);
-				lines.push(`${p}drawRect(${int(x)}, ${int(boxY)}, ${int(x + 1)}, ${int(boxY + boxSize)}, ${border});`);
+				lines.push(`${p}drawRect(${int(x)}, ${int(boxY)}, ${int(x + bw)}, ${int(boxY + boxSize)}, ${border});`);
 				lines.push(
-					`${p}drawRect(${int(x + boxSize - 1)}, ${int(boxY)}, ${int(x + boxSize)}, ${int(boxY + boxSize)}, ${border});`
+					`${p}drawRect(${int(x + boxSize - bw)}, ${int(boxY)}, ${int(x + boxSize)}, ${int(boxY + boxSize)}, ${border});`
 				);
+			};
+			if (checkedField) {
+				lines.push(`${p}if (${checkedExpr}) {`);
+				emitChecked();
+				lines.push(`${p}} else {`);
+				emitUnchecked();
+				lines.push(`${p}}`);
+			} else if (checked) {
+				emitChecked();
+			} else {
+				emitUnchecked();
 			}
 			if (label) {
 				lines.push(
@@ -185,14 +408,17 @@ export function generateVanillaMinecraft(nodes: UINode[]): string {
 			const { label, checked, accentColor, textColor } = node.radioProps;
 			const size = Math.max(0, Math.min(height, 16, width));
 			const boxY = y + (height - size) / 2;
-			if (checked) {
+			const checkedField = stateFor(node, 'Checked');
+			const checkedExpr = checkedField ?? (checked ? 'true' : 'false');
+			const emitChecked = () => {
 				lines.push(
 					`${p}drawRect(${int(x)}, ${int(boxY)}, ${int(x + size)}, ${int(boxY + size)}, ${c(accentColor)});`
 				);
 				lines.push(
 					`${p}drawRect(${int(x + size * 0.3)}, ${int(boxY + size * 0.3)}, ${int(x + size * 0.7)}, ${int(boxY + size * 0.7)}, ${c(contrastHex(accentColor))});`
 				);
-			} else {
+			};
+			const emitUnchecked = () => {
 				const border = c(style.border?.color ?? '#52525b');
 				lines.push(`${p}// radio outline`);
 				lines.push(`${p}drawRect(${int(x)}, ${int(boxY)}, ${int(x + size)}, ${int(boxY + 1)}, ${border});`);
@@ -203,6 +429,17 @@ export function generateVanillaMinecraft(nodes: UINode[]): string {
 				lines.push(
 					`${p}drawRect(${int(x + size - 1)}, ${int(boxY)}, ${int(x + size)}, ${int(boxY + size)}, ${border});`
 				);
+			};
+			if (checkedField) {
+				lines.push(`${p}if (${checkedExpr}) {`);
+				emitChecked();
+				lines.push(`${p}} else {`);
+				emitUnchecked();
+				lines.push(`${p}}`);
+			} else if (checked) {
+				emitChecked();
+			} else {
+				emitUnchecked();
 			}
 			if (label) {
 				lines.push(
@@ -211,8 +448,15 @@ export function generateVanillaMinecraft(nodes: UINode[]): string {
 			}
 		} else if (node.type === 'input' && node.inputProps) {
 			const { value, placeholder, textColor, placeholderColor } = node.inputProps;
-			const text = value || placeholder;
-			if (text) {
+			const textField = stateFor(node, 'Text');
+			if (textField) {
+				const textExpr = `(${textField}.isEmpty() ? "${escapeJava(placeholder)}" : ${textField})`;
+				const colorExpr = `(${textField}.isEmpty() ? ${c(placeholderColor)} : ${c(textColor)})`;
+				lines.push(
+					`${p}this.mc.fontRendererObj.drawString(${textExpr}, ${int(x + 10)}, ${int(y + (height - 8) / 2)}, ${colorExpr});`
+				);
+			} else if (value || placeholder) {
+				const text = value || placeholder;
 				lines.push(
 					`${p}this.mc.fontRendererObj.drawString("${escapeJava(text)}", ${int(x + 10)}, ${int(y + (height - 8) / 2)}, ${c(value ? textColor : placeholderColor)});`
 				);
@@ -220,8 +464,15 @@ export function generateVanillaMinecraft(nodes: UINode[]): string {
 		} else if (node.type === 'dropdown' && node.dropdownProps) {
 			const { value, placeholder, textColor, placeholderColor, chevronColor } =
 				node.dropdownProps;
-			const text = value || placeholder;
-			if (text) {
+			const textField = stateFor(node, 'Text');
+			if (textField) {
+				const textExpr = `(${textField}.isEmpty() ? "${escapeJava(placeholder)}" : ${textField})`;
+				const colorExpr = `(${textField}.isEmpty() ? ${c(placeholderColor)} : ${c(textColor)})`;
+				lines.push(
+					`${p}this.mc.fontRendererObj.drawString(${textExpr}, ${int(x + 10)}, ${int(y + (height - 8) / 2)}, ${colorExpr});`
+				);
+			} else if (value || placeholder) {
+				const text = value || placeholder;
 				lines.push(
 					`${p}this.mc.fontRendererObj.drawString("${escapeJava(text)}", ${int(x + 10)}, ${int(y + (height - 8) / 2)}, ${c(value ? textColor : placeholderColor)});`
 				);
@@ -232,23 +483,26 @@ export function generateVanillaMinecraft(nodes: UINode[]): string {
 		} else if (node.type === 'keybind' && node.keybindProps) {
 			const { label, keyLabel, labelColor, keyColor, keyTextColor, showLabel } =
 				node.keybindProps;
+			const keyField = stateFor(node, 'Key');
+			const keyExpr = keyField ?? `"${escapeJava(keyLabel)}"`;
 			const capHeight = clamp(height, 12, 18);
 			const capY = y + (height - capHeight) / 2;
-			const capWidth = Math.min(
-				Math.max(1, width),
-				Math.max(14, approxMcTextWidth(keyLabel || '?') + 8)
-			);
-			const capX = showLabel ? x + width - capWidth : x + (width - capWidth) / 2;
+			const capWidthExpr = `Math.min(${num(Math.max(1, width))}, Math.max(18.0, ${keyExpr}.length() * 6.0 + 10.0))`;
+			const capXExpr = showLabel
+				? `${num(x + width)} - (${capWidthExpr})`
+				: `${num(x)} + (${num(width)} - (${capWidthExpr})) / 2.0`;
+			const keyTextExpr = `(${keyExpr}.isEmpty() ? "?" : ${keyExpr})`;
+			const keyWidthExpr = `(${keyExpr}.replaceAll("§[0-9a-fk-or]", "").length() * 6.0)`;
 			if (showLabel && label) {
 				lines.push(
 					`${p}this.mc.fontRendererObj.drawString("${escapeJava(label)}", ${int(x)}, ${int(y + (height - 8) / 2)}, ${c(labelColor)});`
 				);
 			}
 			lines.push(
-				`${p}drawRect(${int(capX)}, ${int(capY)}, ${int(capX + capWidth)}, ${int(capY + capHeight)}, ${c(keyColor)});`
+				`${p}drawRect(${intExpr(capXExpr)}, ${int(capY)}, ${intExpr(`${capXExpr} + (${capWidthExpr})`)}, ${int(capY + capHeight)}, ${c(keyColor)});`
 			);
 			lines.push(
-				`${p}this.mc.fontRendererObj.drawString("${escapeJava(keyLabel || '?')}", ${int(capX + (capWidth - approxMcTextWidth(keyLabel || '?')) / 2)}, ${int(capY + (capHeight - 8) / 2)}, ${c(keyTextColor)});`
+				`${p}this.mc.fontRendererObj.drawString(${keyTextExpr}, ${intExpr(`${capXExpr} + ((${capWidthExpr}) - ${keyWidthExpr}) / 2.0`)}, ${int(capY + (capHeight - 8) / 2)}, ${c(keyTextColor)});`
 			);
 		} else if (node.type === 'scrollbar' && node.scrollbarProps) {
 			const { orientation, value, thumbRatio, thumbColor } = node.scrollbarProps;
@@ -260,14 +514,16 @@ export function generateVanillaMinecraft(nodes: UINode[]): string {
 				trackLength,
 				Math.max(Math.min(thickness, 12), trackLength * ratio)
 			);
-			const offset = (Math.max(0, trackLength - thumbLength) * clamp(value, 0, 100)) / 100;
+			const valueField = stateFor(node, 'Value');
+			const valueExpr = valueField ?? num(value);
+			const offsetExpr = `(Math.max(0.0, ${num(trackLength)} - ${num(thumbLength)}) * Math.max(0.0, Math.min(100.0, (${valueExpr}))) / 100.0)`;
 			if (vertical) {
 				lines.push(
-					`${p}drawRect(${int(x)}, ${int(y + offset)}, ${int(x + thickness)}, ${int(y + offset + thumbLength)}, ${c(thumbColor)});`
+					`${p}drawRect(${int(x)}, ${intExpr(`${num(y)} + (${offsetExpr})`)}, ${int(x + thickness)}, ${intExpr(`${num(y)} + (${offsetExpr}) + ${num(thumbLength)}`)}, ${c(thumbColor)});`
 				);
 			} else {
 				lines.push(
-					`${p}drawRect(${int(x + offset)}, ${int(y)}, ${int(x + offset + thumbLength)}, ${int(y + thickness)}, ${c(thumbColor)});`
+					`${p}drawRect(${intExpr(`${num(x)} + (${offsetExpr})`)}, ${int(y)}, ${intExpr(`${num(x)} + (${offsetExpr}) + ${num(thumbLength)}`)}, ${int(y + thickness)}, ${c(thumbColor)});`
 				);
 			}
 		}
@@ -290,8 +546,18 @@ export function generateVanillaMinecraft(nodes: UINode[]): string {
 			});
 		}
 
-		for (const child of node.children) {
-			renderNode(child, level + 1, alpha);
+		if (node.clipContent && node.children.length > 0) {
+			lines.push(
+				`${p}this.pushClip(${int(x)}, ${int(y)}, ${int(width)}, ${int(height)});`
+			);
+			for (const child of node.children) {
+				renderNode(child, level + 1, alpha);
+			}
+			lines.push(`${p}this.popClip();`);
+		} else {
+			for (const child of node.children) {
+				renderNode(child, level + 1, alpha);
+			}
 		}
 	}
 
@@ -300,6 +566,228 @@ export function generateVanillaMinecraft(nodes: UINode[]): string {
 	}
 
 	lines.push('    }');
+
+	const draggables = controls.filter(
+		(control) => control.node.type === 'slider' || control.node.type === 'scrollbar'
+	);
+	const scrollbars = controls.filter((control) => control.node.type === 'scrollbar');
+	const keybinds = controls.filter((control) => control.node.type === 'keybind');
+	const inputs = controls.filter((control) => control.node.type === 'input');
+	const axisOf = (control: InteractiveControl) =>
+		control.node.type === 'scrollbar' &&
+		control.node.scrollbarProps?.orientation !== 'horizontal'
+			? 'mouseY'
+			: 'mouseX';
+
+	for (const control of draggables) {
+		const node = control.node;
+		lines.push(`    private void drag_${control.field}(int position) {`);
+		if (node.type === 'slider' && node.sliderProps) {
+			const { min, max, step } = node.sliderProps;
+			const lo = Math.min(min, max);
+			const hi = Math.max(min, max);
+			const range = Math.max(0.0001, hi - lo);
+			lines.push(
+				`        double ratio = Math.max(0.0, Math.min(1.0, (position - ${num(node.transform.x)}) / (double) ${num(Math.max(1, node.transform.width))}));`
+			);
+			lines.push(`        double raw = ${num(lo)} + ratio * ${num(range)};`);
+			const stepValue = step ?? 0;
+			if (stepValue > 0) {
+				lines.push(
+					`        double stepped = ${num(lo)} + Math.round((raw - ${num(lo)}) / ${num(stepValue)}) * ${num(stepValue)};`
+				);
+				lines.push(
+					`        this.${control.field} = Math.max(${num(lo)}, Math.min(${num(hi)}, stepped));`
+				);
+			} else {
+				lines.push(
+					`        this.${control.field} = Math.max(${num(lo)}, Math.min(${num(hi)}, raw));`
+				);
+			}
+		} else if (node.type === 'scrollbar') {
+			const vertical = node.scrollbarProps?.orientation !== 'horizontal';
+			const start = vertical ? node.transform.y : node.transform.x;
+			const length = vertical ? node.transform.height : node.transform.width;
+			lines.push(
+				`        double ratio = Math.max(0.0, Math.min(1.0, (position - ${num(start)}) / (double) ${num(Math.max(1, length))}));`
+			);
+			lines.push(`        this.${control.field} = ratio * 100.0;`);
+		}
+		lines.push(
+			`        this.notifyChanged("${escapeJava(node.id)}", false, this.${control.field}, "");`
+		);
+		lines.push('    }');
+		lines.push('');
+	}
+
+	lines.push('    @Override');
+	lines.push(
+		'    protected void mouseClicked(int mouseX, int mouseY, int mouseButton) throws IOException {'
+	);
+	lines.push('        this.listeningKeybindId = null;');
+	lines.push('        if (mouseButton == 0 && this.handleControlClick(mouseX, mouseY)) return;');
+	lines.push('        this.focusedInputId = null;');
+	lines.push('        super.mouseClicked(mouseX, mouseY, mouseButton);');
+	lines.push('    }');
+	lines.push('');
+	lines.push('    private boolean handleControlClick(int mouseX, int mouseY) {');
+	lines.push('        this.focusedInputId = null;');
+	for (const target of hitTargets) {
+		lines.push(`        if (${hitCondition(target, 'mouseX', 'mouseY')}) {`);
+		if (target.kind === 'action') {
+			lines.push(
+				`            this.notifyChanged("${escapeJava(target.node.id)}", false, 0.0, "");`
+			);
+		} else {
+			const id = escapeJava(target.node.id);
+			if (target.node.type === 'switch' || target.node.type === 'checkbox') {
+				lines.push(`            this.${target.field} = !this.${target.field};`);
+				lines.push(
+					`            this.notifyChanged("${id}", this.${target.field}, 0.0, "");`
+				);
+			} else if (target.node.type === 'radio') {
+				lines.push(`            this.${target.field} = true;`);
+				for (const sibling of target.siblings) {
+					lines.push(`            if (this.${sibling.field}) {`);
+					lines.push(`                this.${sibling.field} = false;`);
+					lines.push(
+						`                this.notifyChanged("${escapeJava(sibling.id)}", false, 0.0, "");`
+					);
+					lines.push('            }');
+				}
+				lines.push(`            this.notifyChanged("${id}", true, 0.0, "");`);
+			} else if (target.node.type === 'slider' || target.node.type === 'scrollbar') {
+				lines.push(`            this.draggingControlId = "${id}";`);
+				lines.push(`            this.drag_${target.field}(${axisOf(target)});`);
+			} else if (target.node.type === 'input') {
+				lines.push(`            this.focusedInputId = "${id}";`);
+				lines.push(
+					`            this.notifyChanged("${id}", false, 0.0, this.${target.field});`
+				);
+			} else if (target.node.type === 'dropdown') {
+				lines.push(
+					`            this.notifyChanged("${id}", false, 0.0, this.${target.field});`
+				);
+			} else if (target.node.type === 'keybind') {
+				lines.push(`            this.listeningKeybindId = "${id}";`);
+			}
+		}
+		lines.push('            return true;');
+		lines.push('        }');
+	}
+	lines.push('        return false;');
+	lines.push('    }');
+	lines.push('');
+
+	lines.push('    @Override');
+	lines.push(
+		'    protected void mouseClickMove(int mouseX, int mouseY, int clickedMouseButton, long timeSinceLastClick) {'
+	);
+	lines.push('        if (this.draggingControlId != null) {');
+	for (const control of draggables) {
+		lines.push(`            if ("${escapeJava(control.node.id)}".equals(this.draggingControlId)) {`);
+		lines.push(`                this.drag_${control.field}(${axisOf(control)});`);
+		lines.push('            }');
+	}
+	lines.push('        }');
+	lines.push('        super.mouseClickMove(mouseX, mouseY, clickedMouseButton, timeSinceLastClick);');
+	lines.push('    }');
+	lines.push('');
+
+	lines.push('    @Override');
+	lines.push('    protected void mouseReleased(int mouseX, int mouseY, int state) {');
+	lines.push('        this.draggingControlId = null;');
+	lines.push('        super.mouseReleased(mouseX, mouseY, state);');
+	lines.push('    }');
+	lines.push('');
+
+	lines.push('    @Override');
+	lines.push('    public void handleMouseInput() throws IOException {');
+	lines.push('        super.handleMouseInput();');
+	lines.push('        int delta = Mouse.getEventDWheel();');
+	lines.push('        if (delta != 0) {');
+	lines.push('            int mouseX = Mouse.getEventX() * this.width / this.mc.displayWidth;');
+	lines.push('            int mouseY = this.height - Mouse.getEventY() * this.height / this.mc.displayHeight - 1;');
+	lines.push('            this.mouseScrolled(mouseX, mouseY, delta);');
+	lines.push('        }');
+	lines.push('    }');
+	lines.push('');
+
+	lines.push('    public void mouseScrolled(int mouseX, int mouseY, int delta) {');
+	for (const control of scrollbars) {
+		const id = escapeJava(control.node.id);
+		lines.push(`        if (${hitCondition(control, 'mouseX', 'mouseY')}) {`);
+		lines.push(
+			`            this.${control.field} = Math.max(0.0, Math.min(100.0, this.${control.field} - (delta > 0 ? 5.0 : -5.0)));`
+		);
+		lines.push(
+			`            this.notifyChanged("${id}", false, this.${control.field}, "");`
+		);
+		lines.push('            return;');
+		lines.push('        }');
+	}
+	lines.push('    }');
+	lines.push('');
+
+	lines.push('    @Override');
+	lines.push('    protected void keyTyped(char typedChar, int keyCode) throws IOException {');
+	lines.push('        if (this.handleControlKey(typedChar, keyCode)) return;');
+	lines.push('        super.keyTyped(typedChar, keyCode);');
+	lines.push('    }');
+	lines.push('');
+	lines.push('    private boolean handleControlKey(char typedChar, int keyCode) {');
+	if (keybinds.length > 0) {
+		lines.push('        if (this.listeningKeybindId != null) {');
+		lines.push('            if (keyCode != 1) {');
+		lines.push('                String keyName = Keyboard.getKeyName(keyCode);');
+		lines.push('                if (keyName == null) keyName = "";');
+		for (const control of keybinds) {
+			const id = escapeJava(control.node.id);
+			lines.push(`                if ("${id}".equals(this.listeningKeybindId)) {`);
+			lines.push(`                    this.${control.field} = keyName;`);
+			lines.push(
+				`                    this.notifyChanged("${id}", false, 0.0, keyName);`
+			);
+			lines.push('                }');
+		}
+		lines.push('            }');
+		lines.push('            this.listeningKeybindId = null;');
+		lines.push('            return true;');
+		lines.push('        }');
+	}
+	if (inputs.length > 0) {
+		lines.push('        if (this.focusedInputId != null) {');
+		for (const control of inputs) {
+			const id = escapeJava(control.node.id);
+			lines.push(`            if ("${id}".equals(this.focusedInputId)) {`);
+			lines.push('                if (keyCode == 14) {');
+			lines.push(
+				`                    this.${control.field} = this.${control.field}.substring(0, Math.max(0, this.${control.field}.length() - 1));`
+			);
+			lines.push(
+				`                    this.notifyChanged("${id}", false, 0.0, this.${control.field});`
+			);
+			lines.push('                    return true;');
+			lines.push('                }');
+			lines.push('                if (keyCode == 28 || keyCode == 1) {');
+			lines.push('                    this.focusedInputId = null;');
+			lines.push('                    return true;');
+			lines.push('                }');
+			lines.push("                if (typedChar >= ' ' && typedChar != 127) {");
+			lines.push(`                    this.${control.field} += typedChar;`);
+			lines.push(
+				`                    this.notifyChanged("${id}", false, 0.0, this.${control.field});`
+			);
+			lines.push('                    return true;');
+			lines.push('                }');
+			lines.push('            }');
+		}
+		lines.push('            return true;');
+		lines.push('        }');
+	}
+	lines.push('        return false;');
+	lines.push('    }');
+
 	lines.push('}');
 	lines.push('');
 	return lines.join('\n');

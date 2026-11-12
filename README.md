@@ -25,6 +25,9 @@
   - Linear and radial gradients with real angle handling on non-square nodes.
   - Drop shadows with blur, spread and offsets, plus per-node opacity.
   - Minecraft typography engine supporting section formatting codes (`§a`, `§c`, `§l`, `§o`, `§n`, `§m`, `§r`, …), multiline text and drop shadows.
+- **Textures & Clipping**:
+  - Image/texture nodes with embedded assets, `stretch` / `contain` / `cover` fitting, tint, optional nearest-neighbour scaling and a Minecraft resource path for code export.
+  - Rounded clipping containers: enable **Clip content** on frames/panels to clip descendants; canvas, PNG export and both code generators honour the bounds (OpenGL scissor stack, NanoVG scissor).
 - **8-Point Transform Gizmo**:
   - Screen-constant handles and a live `W × H` dimension tag at every zoom level.
   - Edge-based grid snapping, adaptive handles for tiny nodes and hover cursors.
@@ -47,11 +50,16 @@
   - **Import** versioned JSON documents (or legacy node arrays) from a file, drop zone or paste box.
   - **Export** the full document JSON, with screen resolution and GUI scale included.
   - **Export PNG** of the transparent, pixel-accurate screen at 2× scaled resolution.
+- **Runtime Interaction Codegen**:
+  - Generated Java extends `GuiScreen` and overrides click, drag, release, wheel and key handlers; Kotlin emits a render hook plus the same handler methods.
+  - Every control gets a public state field (checked/value/text/key) used by the draw code, so toggling a switch or dragging a slider changes the exported UI at runtime.
+  - A single `ControlListener` callback reports `(id, checked, value, text)` for config/module binding; radio groups uncheck their siblings and clipping containers constrain hit-testing.
 - **Live Code Generation**:
   - **Kotlin (NanoVG)**: draw calls for the BlossomClient API (`NanoVGUtils.roundrect`, `roundrectComplex`, `roundrectStroke`, `shadowRect`, `gradientRectH/V`, and `NanoVGFonts` text).
   - **Vanilla Minecraft 1.8.9 (`GuiScreen`)**: classic `GlStateManager` / `drawRect` / `drawGradientRect` code with integer-safe coordinates. Rounded corners, shadows and arbitrary gradient angles are approximated because 1.8.9 exposes no such primitives.
   - Text is escaped correctly, opacity is multiplied into colors, and nested nodes are indented.
   - **JSON Schema**: portable document for runtime deserialization.
+  - Image nodes emit `ResourceLocation` + `drawModalRectWithCustomSizedTexture` (Java) or `NanoVGUtils.image` (Kotlin), and clipped containers emit scissor calls. The Export dialog lists every known approximation before you copy.
 - **Pre-built Templates**:
   - Modern Client Watermark
   - TargetHUD (PVP)

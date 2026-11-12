@@ -22,6 +22,7 @@
 		Redo2,
 		Save,
 		Sun,
+		TriangleAlert,
 		Undo2,
 		Upload,
 	} from '@lucide/svelte';
@@ -36,6 +37,7 @@
 
 	let presetId = $state('');
 	let saveFeedback = $state(false);
+	let saveFailed = $state(false);
 	let clearOpen = $state(false);
 	let templateOpen = $state(false);
 	let pendingTemplateId = $state<string | null>(null);
@@ -46,10 +48,16 @@
 	);
 
 	function saveSession() {
-		if (!editor.saveSession()) return;
-
-		saveFeedback = true;
 		if (saveTimer) clearTimeout(saveTimer);
+		if (!editor.saveSession()) {
+			saveFailed = true;
+			saveFeedback = false;
+			saveTimer = setTimeout(() => (saveFailed = false), 3200);
+			return;
+		}
+
+		saveFailed = false;
+		saveFeedback = true;
 		saveTimer = setTimeout(() => (saveFeedback = false), 1600);
 	}
 
@@ -88,11 +96,11 @@
 	function setResolution(e: Event) {
 		const target = e.target as HTMLSelectElement;
 		const found = RESOLUTION_PRESETS.find((preset) => preset.name === target.value);
-		if (found) editor.resolution = found;
+		if (found) editor.setResolution(found);
 	}
 
 	function setGuiScale(scale: GuiScale) {
-		editor.guiScale = scale;
+		editor.setGuiScale(scale);
 	}
 
 	function requestTemplate(e: Event) {
@@ -274,15 +282,20 @@
 		</Button>
 
 		<Button
-			variant={saveFeedback ? 'secondary' : 'ghost'}
+			variant={saveFeedback || saveFailed ? 'secondary' : 'ghost'}
 			size="sm"
 			onclick={saveSession}
-			class="h-8 gap-1.5 px-2 text-xs"
-			title={editor.lastSavedAt
-				? `Save session (Ctrl+S) · saved ${new Date(editor.lastSavedAt).toLocaleTimeString()}`
-				: 'Save session (Ctrl+S)'}
+			class="h-8 gap-1.5 px-2 text-xs {saveFailed ? 'text-destructive' : ''}"
+			title={saveFailed
+				? 'Session could not be saved — download a JSON copy'
+				: editor.lastSavedAt
+					? `Save session (Ctrl+S) · saved ${new Date(editor.lastSavedAt).toLocaleTimeString()}`
+					: 'Save session (Ctrl+S)'}
 		>
-			{#if saveFeedback}
+			{#if saveFailed}
+				<TriangleAlert class="size-3.5" />
+				<span class="hidden lg:inline">Save failed</span>
+			{:else if saveFeedback}
 				<Check class="size-3.5" />
 				<span class="hidden lg:inline">Saved</span>
 			{:else}

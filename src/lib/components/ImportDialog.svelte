@@ -3,6 +3,7 @@
 	import * as Dialog from '$lib/components/ui/dialog';
 	import Button from '$lib/components/ui/button/button.svelte';
 	import { Textarea } from '$lib/components/ui/textarea';
+	import { MAX_DOCUMENT_BYTES } from '$lib/utils/limits';
 	import { AlertCircle, FileCode, Upload } from '@lucide/svelte';
 
 	interface Props {
@@ -17,7 +18,7 @@
 	let fileInput = $state<HTMLInputElement | null>(null);
 	let dragging = $state(false);
 
-	const MAX_SIZE = 2_000_000;
+	const MAX_SIZE = MAX_DOCUMENT_BYTES;
 	const PLACEHOLDER = '{"version": 2, "nodes": [ ... ]}';
 
 	function reset() {
@@ -30,7 +31,7 @@
 
 	function readFile(file: File) {
 		if (file.size > MAX_SIZE) {
-			error = 'That file is larger than 2 MB.';
+			error = `That file is larger than ${Math.round(MAX_SIZE / 1_000_000)} MB.`;
 			return;
 		}
 		fileName = file.name;

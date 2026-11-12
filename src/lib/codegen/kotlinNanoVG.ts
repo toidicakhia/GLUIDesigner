@@ -7,6 +7,90 @@ import {
 	hexToAwtRgb,
 	indent,
 } from './common';
+import { fitImageRect, type Rect } from '../utils/imageFit';
+import {
+	collectControlStates,
+	collectHitTargets,
+	collectInteractiveControls,
+	type ControlState,
+	type InteractiveControl,
+	type StateSuffix,
+} from './runtime';
+
+function kotlinFieldType(state: ControlState): string {
+	if (state.suffix === 'Checked') return 'Boolean';
+	if (state.suffix === 'Value') return 'Float';
+	return 'String';
+}
+
+function kotlinInitial(state: ControlState): string {
+	const node = state.node;
+	switch (state.suffix) {
+		case 'Checked': {
+			const checked =
+				node.type === 'switch'
+					? node.switchProps?.checked
+					: node.type === 'checkbox'
+						? node.checkboxProps?.checked
+						: node.radioProps?.checked;
+			return checked ? 'true' : 'false';
+		}
+		case 'Value': {
+			const value =
+				node.type === 'slider'
+					? node.sliderProps?.value
+					: node.type === 'scrollbar'
+						? node.scrollbarProps?.value
+						: node.progressBarProps?.value;
+			return f(value ?? 0);
+		}
+		case 'Text': {
+			const text =
+				node.type === 'input'
+					? node.inputProps?.value
+					: node.dropdownProps?.value;
+			return `"${escapeKotlin(text ?? '')}"`;
+		}
+		case 'Key':
+			return `"${escapeKotlin(node.keybindProps?.keyLabel ?? '')}"`;
+	}
+}
+
+function hitCondition(
+	control: { node: UINode; clip: Rect | null },
+	mouseX: string,
+	mouseY: string
+): string {
+	const { x, y, width, height } = control.node.transform;
+	const parts = [
+		`${mouseX} >= ${Math.round(x)}`,
+		`${mouseX} <= ${Math.round(x + width)}`,
+		`${mouseY} >= ${Math.round(y)}`,
+		`${mouseY} <= ${Math.round(y + height)}`,
+	];
+	if (control.clip) {
+		parts.push(
+			`${mouseX} >= ${Math.round(control.clip.x)}`,
+			`${mouseX} <= ${Math.round(control.clip.x + control.clip.width)}`,
+			`${mouseY} >= ${Math.round(control.clip.y)}`,
+			`${mouseY} <= ${Math.round(control.clip.y + control.clip.height)}`
+		);
+	}
+	return parts.join(' && ');
+}
+
+function intersectRect(a: Rect | null, b: Rect): Rect {
+	if (!a) return { ...b };
+	const x = Math.max(a.x, b.x);
+	const y = Math.max(a.y, b.y);
+	const right = Math.min(a.x + a.width, b.x + b.width);
+	const bottom = Math.min(a.y + a.height, b.y + b.height);
+	return { x, y, width: Math.max(0, right - x), height: Math.max(0, bottom - y) };
+}
+
+function scissorCall(p: string, rect: Rect): string {
+	return `${p}NanoVGUtils.scissor(${f(rect.x)}, ${f(rect.y)}, ${f(rect.width)}, ${f(rect.height)});`;
+}
 
 function clamp(value: number, min: number, max: number): number {
 	return Math.min(max, Math.max(min, value));
@@ -25,6 +109,14 @@ function alignmentRef(align: 'left' | 'center' | 'right'): string {
 }
 
 export function generateKotlinNanoVG(nodes: UINode[]): string {
+	const states = collectControlStates(nodes);
+	const controls = collectInteractiveControls(nodes, states);
+	const hitTargets = collectHitTargets(nodes, states);
+	const stateFor = (node: UINode, suffix: StateSuffix): string | null => {
+		const state = states.get(node.id);
+		return state && state.suffix === suffix ? state.field : null;
+	};
+
 	const lines: string[] = [
 		'package net.bloom.client.ui.screens',
 		'',
@@ -33,6 +125,7 @@ export function generateKotlinNanoVG(nodes: UINode[]): string {
 		'import net.bloom.client.utils.render.nanovg.font.NanoVGFonts',
 		'import net.bloom.client.utils.render.nanovg.font.Style',
 		'import java.awt.Color',
+		'import org.lwjgl.input.Keyboard',
 		'',
 		'/**',
 		' * Generated with GL UI Designer for Minecraft 1.8.9.',
@@ -40,12 +133,41 @@ export function generateKotlinNanoVG(nodes: UINode[]): string {
 		' * Targets the BlossomClient NanoVG API (NanoVGUtils + NanoVGFonts).',
 		' * Inter and Minecraftia map to Nunito, JetBrains Mono maps to Consolas.',
 		' * Gradient angles are approximated to horizontal or vertical fills.',
+		' * Clipping and images assume NanoVGUtils.scissor/resetScissor/image;',
+		' * rename those helpers if your client build exposes a different API.',
+		' * Image paths are relative to your client assets and must be PNG files.',
+		' * State fields are public so a module/config can read and write them.',
+		' * Call render(...) from your screen/HUD hook and forward mouse/key events',
+		' * to mouseClicked / mouseDragged / mouseReleased / mouseScrolled / keyTyped.',
 		' */',
 		'class GeneratedScreen {',
+		...[...states.values()].map(
+			(state) => `    var ${state.field}: ${kotlinFieldType(state)} = ${kotlinInitial(state)}`
+		),
+		'',
+		'    fun interface ControlListener {',
+		'        fun onControlChanged(id: String, checked: Boolean, value: Float, text: String)',
+		'    }',
+		'',
+		'    var listener: ControlListener? = null',
+		'',
+		'    private var focusedInputId: String? = null',
+		'    private var listeningKeybindId: String? = null',
+		'    private var draggingControlId: String? = null',
+		'',
+		'    private fun notifyChanged(id: String, checked: Boolean, value: Float, text: String) {',
+		'        listener?.onControlChanged(id, checked, value, text)',
+		'    }',
+		'',
 		'    fun render(mouseX: Int, mouseY: Int, partialTicks: Float) {',
 	];
 
-	function renderNode(node: UINode, level: number, inheritedOpacity: number) {
+	function renderNode(
+		node: UINode,
+		level: number,
+		inheritedOpacity: number,
+		clip: Rect | null
+	) {
 		if (!node.visible) return;
 
 		const alpha = clamp(inheritedOpacity * (node.style.opacity ?? 1), 0, 1);
@@ -54,6 +176,9 @@ export function generateKotlinNanoVG(nodes: UINode[]): string {
 		const p = indent(level);
 		const { x, y, width, height } = node.transform;
 		const { style, textProps } = node;
+		const activeClip = node.clipContent
+			? intersectRect(clip, { x, y, width, height })
+			: clip;
 		const c = (hex: string) => hexToAwtRgb(hex, alpha);
 		const drawsOwnBase =
 			node.type === 'switch' || node.type === 'checkbox' || node.type === 'radio';
@@ -120,6 +245,34 @@ export function generateKotlinNanoVG(nodes: UINode[]): string {
 			}
 		}
 
+		if (node.type === 'image' && node.imageProps) {
+			const props = node.imageProps;
+			const assetPath = props.assetPath.replace(/^\/+/, '').replace(/[\\"]/g, '').trim();
+			if (!assetPath) {
+				lines.push(`${p}// Image skipped: set a resource path in the inspector.`);
+			} else {
+				const naturalWidth = Math.max(1, props.naturalWidth);
+				const naturalHeight = Math.max(1, props.naturalHeight);
+				const rect = fitImageRect(
+					{ x, y, width, height },
+					naturalWidth,
+					naturalHeight,
+					props.fit
+				);
+				const needsClip = props.fit === 'cover' || style.radius.some((value) => value > 0);
+				if (needsClip) {
+					lines.push(scissorCall(p, intersectRect(activeClip, { x, y, width, height })));
+				}
+				lines.push(
+					`${p}NanoVGUtils.image("${escapeKotlin(assetPath)}", ${f(rect.x)}, ${f(rect.y)}, ${f(rect.width)}, ${f(rect.height)});`
+				);
+				if (needsClip) {
+					if (clip) lines.push(scissorCall(p, clip));
+					else lines.push(`${p}NanoVGUtils.resetScissor();`);
+				}
+			}
+		}
+
 		// 3. Border (switch, checkbox and radio draw their own)
 		if (
 			node.type !== 'switch' &&
@@ -144,9 +297,18 @@ export function generateKotlinNanoVG(nodes: UINode[]): string {
 			const radius = Math.min(trackW, trackH) / 2;
 			const knobSize = Math.min(Math.max(2, trackH - 6), Math.max(2, trackW - 4));
 			const pad = Math.min(3, Math.max(1, (trackH - knobSize) / 2));
-			const knobX = checked ? x + trackW - knobSize - pad : x + pad;
+			const checkedField = stateFor(node, 'Checked');
+			const checkedExpr = checkedField ?? (checked ? 'true' : 'false');
+			const knobXExpr = checkedField
+				? `(if (${checkedExpr}) ${f(x + trackW - knobSize - pad)} else ${f(x + pad)})`
+				: f(checked ? x + trackW - knobSize - pad : x + pad);
 			const knobY = y + (trackH - knobSize) / 2;
-			const knobColor = checked ? contrastHex(accentColor) : '#fafafa';
+			const knobColorExpr = checkedField
+				? `(if (${checkedExpr}) ${c(contrastHex(accentColor))} else ${c('#fafafa')})`
+				: c(checked ? contrastHex(accentColor) : '#fafafa');
+			const trackColorExpr = checkedField
+				? `(if (${checkedExpr}) ${c(accentColor)} else ${c(style.fillColor)})`
+				: c(checked ? accentColor : style.fillColor);
 
 			if (style.shadow?.enabled) {
 				const { color, blur, offsetX, offsetY } = style.shadow;
@@ -155,7 +317,7 @@ export function generateKotlinNanoVG(nodes: UINode[]): string {
 				);
 			}
 			lines.push(
-				`${p}NanoVGUtils.roundrect(${f(x)}, ${f(y)}, ${f(trackW)}, ${f(trackH)}, ${f(radius)}, ${c(checked ? accentColor : style.fillColor)})`
+				`${p}NanoVGUtils.roundrect(${f(x)}, ${f(y)}, ${f(trackW)}, ${f(trackH)}, ${f(radius)}, ${trackColorExpr})`
 			);
 			if (style.border?.enabled && style.border.width > 0) {
 				lines.push(
@@ -163,36 +325,43 @@ export function generateKotlinNanoVG(nodes: UINode[]): string {
 				);
 			}
 			lines.push(
-				`${p}NanoVGUtils.roundrect(${f(knobX)}, ${f(knobY)}, ${f(knobSize)}, ${f(knobSize)}, ${f(knobSize / 2)}, ${c(knobColor)})`
+				`${p}NanoVGUtils.roundrect(${knobXExpr}, ${f(knobY)}, ${f(knobSize)}, ${f(knobSize)}, ${f(knobSize / 2)}, ${knobColorExpr})`
 			);
 		} else if (node.type === 'slider' && node.sliderProps) {
 			const { min, max, value, accentColor } = node.sliderProps;
-			const progress = clamp((value - min) / (max - min || 1), 0, 1);
+			const valueField = stateFor(node, 'Value');
+			const valueExpr = valueField ?? f(value);
+			const lo = Math.min(min, max);
+			const hi = Math.max(min, max);
+			const range = hi - lo || 1;
+			const progressExpr = `((${valueExpr} - ${f(lo)}) / ${f(range)}).coerceIn(0f, 1f)`;
 			const knobRadius = Math.max(1, Math.min(height / 2 + 1, width / 2));
 			const travel = Math.max(0, width - knobRadius * 2);
-			const knobX = x + knobRadius + progress * travel;
+			const knobXExpr = `(${f(x + knobRadius)} + (${progressExpr}) * ${f(travel)})`;
 			const knobY = y + height / 2;
-			const fillWidth = Math.min(width, Math.max(0, knobX - x));
-			if (fillWidth > 0) {
-				lines.push(
-					`${p}NanoVGUtils.roundrect(${f(x)}, ${f(y)}, ${f(fillWidth)}, ${f(height)}, ${f(height / 2)}, ${c(accentColor)})`
-				);
-			}
+			const fillWidthExpr = `minOf(${f(width)}, maxOf(0f, (${knobXExpr}) - ${f(x)}))`;
+			lines.push(`${p}if (${fillWidthExpr} > 0f) {`);
 			lines.push(
-				`${p}NanoVGUtils.circle(${f(knobX)}, ${f(knobY)}, ${f(knobRadius)}, ${c(accentColor)})`
+				`${p}    NanoVGUtils.roundrect(${f(x)}, ${f(y)}, ${fillWidthExpr}, ${f(height)}, ${f(height / 2)}, ${c(accentColor)})`
+			);
+			lines.push(`${p}}`);
+			lines.push(
+				`${p}NanoVGUtils.circle(${knobXExpr}, ${f(knobY)}, ${f(knobRadius)}, ${c(accentColor)})`
 			);
 			lines.push(
-				`${p}NanoVGUtils.circle(${f(knobX)}, ${f(knobY)}, ${f(knobRadius)}, 1f, ${c(contrastHex(accentColor))})`
+				`${p}NanoVGUtils.circle(${knobXExpr}, ${f(knobY)}, ${f(knobRadius)}, 1f, ${c(contrastHex(accentColor))})`
 			);
 		} else if (node.type === 'progressBar' && node.progressBarProps) {
 			const { value, barColor } = node.progressBarProps;
-			const fillWidth = width * clamp(value / 100, 0, 1);
-			if (fillWidth > 0) {
-				const radius = Math.min(width / 2, height / 2, fillWidth / 2);
-				lines.push(
-					`${p}NanoVGUtils.roundrect(${f(x)}, ${f(y)}, ${f(fillWidth)}, ${f(height)}, ${f(radius)}, ${c(barColor)})`
-				);
-			}
+			const valueField = stateFor(node, 'Value');
+			const valueExpr = valueField ?? f(value);
+			const fillWidthExpr = `${f(width)} * (${valueExpr}).coerceIn(0f, 100f) / 100f`;
+			const radiusExpr = `minOf(${f(Math.min(width / 2, height / 2))}, (${fillWidthExpr}) / 2f)`;
+			lines.push(`${p}if (${fillWidthExpr} > 0f) {`);
+			lines.push(
+				`${p}    NanoVGUtils.roundrect(${f(x)}, ${f(y)}, ${fillWidthExpr}, ${f(height)}, ${radiusExpr}, ${c(barColor)})`
+			);
+			lines.push(`${p}}`);
 		} else if (node.type === 'badge' && node.badgeProps) {
 			const { label, textColor } = node.badgeProps;
 			if (label) {
@@ -205,7 +374,12 @@ export function generateKotlinNanoVG(nodes: UINode[]): string {
 			const boxSize = Math.max(0, Math.min(height, 16, width));
 			const boxY = y + (height - boxSize) / 2;
 			const boxRadius = Math.min(4, boxSize / 4);
-			const borderColor = checked ? accentColor : (style.border?.color ?? '#52525b');
+			const borderFallback = style.border?.color ?? '#52525b';
+			const checkedField = stateFor(node, 'Checked');
+			const checkedExpr = checkedField ?? (checked ? 'true' : 'false');
+			const borderColorExpr = checkedField
+				? `(if (${checkedExpr}) ${c(accentColor)} else ${c(borderFallback)})`
+				: c(checked ? accentColor : borderFallback);
 			const borderWidth = style.border?.width ?? 1.5;
 
 			if (style.shadow?.enabled) {
@@ -214,7 +388,19 @@ export function generateKotlinNanoVG(nodes: UINode[]): string {
 					`${p}NanoVGUtils.shadowRect(${f(x)}, ${f(boxY)}, ${f(boxSize)}, ${f(boxSize)}, radius = ${f(boxRadius)}, blur = ${f(Math.max(1, blur))}, shadowColor = ${c(color)}, offsetX = ${f(offsetX)}, offsetY = ${f(offsetY)})`
 				);
 			}
-			if (checked) {
+			if (checkedField) {
+				lines.push(`${p}if (${checkedExpr}) {`);
+				lines.push(
+					`${p}    NanoVGUtils.roundrect(${f(x)}, ${f(boxY)}, ${f(boxSize)}, ${f(boxSize)}, ${f(boxRadius)}, ${c(accentColor)})`
+				);
+				if (style.fillType === 'solid') {
+					lines.push(`${p}} else {`);
+					lines.push(
+						`${p}    NanoVGUtils.roundrect(${f(x)}, ${f(boxY)}, ${f(boxSize)}, ${f(boxSize)}, ${f(boxRadius)}, ${c(style.fillColor)})`
+					);
+				}
+				lines.push(`${p}}`);
+			} else if (checked) {
 				lines.push(
 					`${p}NanoVGUtils.roundrect(${f(x)}, ${f(boxY)}, ${f(boxSize)}, ${f(boxSize)}, ${f(boxRadius)}, ${c(accentColor)})`
 				);
@@ -224,9 +410,20 @@ export function generateKotlinNanoVG(nodes: UINode[]): string {
 				);
 			}
 			lines.push(
-				`${p}NanoVGUtils.roundrectStroke(${f(x)}, ${f(boxY)}, ${f(boxSize)}, ${f(boxSize)}, ${f(boxRadius)}, ${f(borderWidth)}, ${c(borderColor)})`
+				`${p}NanoVGUtils.roundrectStroke(${f(x)}, ${f(boxY)}, ${f(boxSize)}, ${f(boxSize)}, ${f(boxRadius)}, ${f(borderWidth)}, ${borderColorExpr})`
 			);
-			if (checked && boxSize > 4) {
+			if (checkedField && boxSize > 4) {
+				const checkColor = c(contrastHex(accentColor));
+				const checkWidth = Math.max(1.5, boxSize * 0.12);
+				lines.push(`${p}if (${checkedExpr}) {`);
+				lines.push(
+					`${p}    NanoVGUtils.line(${f(x + boxSize * 0.25)}, ${f(boxY + boxSize * 0.52)}, ${f(x + boxSize * 0.44)}, ${f(boxY + boxSize * 0.72)}, ${f(checkWidth)}, ${checkColor})`
+				);
+				lines.push(
+					`${p}    NanoVGUtils.line(${f(x + boxSize * 0.44)}, ${f(boxY + boxSize * 0.72)}, ${f(x + boxSize * 0.78)}, ${f(boxY + boxSize * 0.3)}, ${f(checkWidth)}, ${checkColor})`
+				);
+				lines.push(`${p}}`);
+			} else if (!checkedField && checked && boxSize > 4) {
 				const checkColor = c(contrastHex(accentColor));
 				const checkWidth = Math.max(1.5, boxSize * 0.12);
 				lines.push(
@@ -246,7 +443,12 @@ export function generateKotlinNanoVG(nodes: UINode[]): string {
 			const size = Math.max(0, Math.min(height, 16, width));
 			const cx = x + size / 2;
 			const cy = y + height / 2;
-			const borderColor = checked ? accentColor : (style.border?.color ?? '#52525b');
+			const borderFallback = style.border?.color ?? '#52525b';
+			const checkedField = stateFor(node, 'Checked');
+			const checkedExpr = checkedField ?? (checked ? 'true' : 'false');
+			const borderColorExpr = checkedField
+				? `(if (${checkedExpr}) ${c(accentColor)} else ${c(borderFallback)})`
+				: c(checked ? accentColor : borderFallback);
 			const borderWidth = Math.max(1, style.border?.width ?? 1.5);
 
 			if (style.shadow?.enabled) {
@@ -255,7 +457,16 @@ export function generateKotlinNanoVG(nodes: UINode[]): string {
 					`${p}NanoVGUtils.shadowRect(${f(x)}, ${f(y + (height - size) / 2)}, ${f(size)}, ${f(size)}, radius = ${f(size / 2)}, blur = ${f(Math.max(1, blur))}, shadowColor = ${c(color)}, offsetX = ${f(offsetX)}, offsetY = ${f(offsetY)})`
 				);
 			}
-			if (checked) {
+			if (checkedField) {
+				lines.push(`${p}if (${checkedExpr}) {`);
+				lines.push(
+					`${p}    NanoVGUtils.circle(${f(cx)}, ${f(cy)}, ${f(size / 2)}, ${c(accentColor)})`
+				);
+				lines.push(
+					`${p}    NanoVGUtils.circle(${f(cx)}, ${f(cy)}, ${f(Math.max(1.5, size * 0.22))}, ${c(contrastHex(accentColor))})`
+				);
+				lines.push(`${p}}`);
+			} else if (checked) {
 				lines.push(
 					`${p}NanoVGUtils.circle(${f(cx)}, ${f(cy)}, ${f(size / 2)}, ${c(accentColor)})`
 				);
@@ -264,7 +475,7 @@ export function generateKotlinNanoVG(nodes: UINode[]): string {
 				);
 			}
 			lines.push(
-				`${p}NanoVGUtils.circle(${f(cx)}, ${f(cy)}, ${f(Math.max(0, size / 2 - borderWidth / 2))}, ${f(borderWidth)}, ${c(borderColor)})`
+				`${p}NanoVGUtils.circle(${f(cx)}, ${f(cy)}, ${f(Math.max(0, size / 2 - borderWidth / 2))}, ${f(borderWidth)}, ${borderColorExpr})`
 			);
 			if (label) {
 				lines.push(
@@ -273,8 +484,15 @@ export function generateKotlinNanoVG(nodes: UINode[]): string {
 			}
 		} else if (node.type === 'input' && node.inputProps) {
 			const { value, placeholder, textColor, placeholderColor } = node.inputProps;
-			const text = value || placeholder;
-			if (text) {
+			const textField = stateFor(node, 'Text');
+			if (textField) {
+				const textExpr = `(if (${textField}.isEmpty()) "${escapeKotlin(placeholder)}" else ${textField})`;
+				const colorExpr = `(if (${textField}.isEmpty()) ${c(placeholderColor)} else ${c(textColor)})`;
+				lines.push(
+					`${p}${fontRef('Inter', 12, false)}.text(${textExpr}, ${f(x + 10)}, ${f(y)}, ${f(Math.max(0, width - 20))}, ${f(height)}, ${colorExpr}, Alignment.CENTER_LEFT)`
+				);
+			} else if (value || placeholder) {
+				const text = value || placeholder;
 				lines.push(
 					`${p}${fontRef('Inter', 12, false)}.text("${escapeKotlin(text)}", ${f(x + 10)}, ${f(y)}, ${f(Math.max(0, width - 20))}, ${f(height)}, ${c(value ? textColor : placeholderColor)}, Alignment.CENTER_LEFT)`
 				);
@@ -282,8 +500,15 @@ export function generateKotlinNanoVG(nodes: UINode[]): string {
 		} else if (node.type === 'dropdown' && node.dropdownProps) {
 			const { value, placeholder, textColor, placeholderColor, chevronColor } =
 				node.dropdownProps;
-			const text = value || placeholder;
-			if (text) {
+			const textField = stateFor(node, 'Text');
+			if (textField) {
+				const textExpr = `(if (${textField}.isEmpty()) "${escapeKotlin(placeholder)}" else ${textField})`;
+				const colorExpr = `(if (${textField}.isEmpty()) ${c(placeholderColor)} else ${c(textColor)})`;
+				lines.push(
+					`${p}${fontRef('Inter', 12, false)}.text(${textExpr}, ${f(x + 10)}, ${f(y)}, ${f(Math.max(0, width - 32))}, ${f(height)}, ${colorExpr}, Alignment.CENTER_LEFT)`
+				);
+			} else if (value || placeholder) {
+				const text = value || placeholder;
 				lines.push(
 					`${p}${fontRef('Inter', 12, false)}.text("${escapeKotlin(text)}", ${f(x + 10)}, ${f(y)}, ${f(Math.max(0, width - 32))}, ${f(height)}, ${c(value ? textColor : placeholderColor)}, Alignment.CENTER_LEFT)`
 				);
@@ -297,23 +522,25 @@ export function generateKotlinNanoVG(nodes: UINode[]): string {
 		} else if (node.type === 'keybind' && node.keybindProps) {
 			const { label, keyLabel, labelColor, keyColor, keyTextColor, showLabel } =
 				node.keybindProps;
+			const keyField = stateFor(node, 'Key');
+			const keyExpr = keyField ?? `"${escapeKotlin(keyLabel)}"`;
 			const capHeight = clamp(height, 12, 18);
 			const capY = y + (height - capHeight) / 2;
-			const capWidth = Math.min(
-				Math.max(1, width),
-				Math.max(18, keyLabel.length * 6 + 10)
-			);
-			const capX = showLabel ? x + width - capWidth : x + (width - capWidth) / 2;
+			const capWidthExpr = `minOf(${f(Math.max(1, width))}, maxOf(18f, ${keyExpr}.length * 6f + 10f))`;
+			const capXExpr = showLabel
+				? `${f(x + width)} - (${capWidthExpr})`
+				: `${f(x)} + (${f(width)} - (${capWidthExpr})) / 2f`;
+			const keyTextExpr = `(if (${keyExpr}.isEmpty()) "?" else ${keyExpr})`;
 			if (showLabel && label) {
 				lines.push(
-					`${p}${fontRef('Inter', 12, false)}.text("${escapeKotlin(label)}", ${f(x)}, ${f(y)}, ${f(Math.max(0, width - capWidth - 8))}, ${f(height)}, ${c(labelColor)}, Alignment.CENTER_LEFT)`
+					`${p}${fontRef('Inter', 12, false)}.text("${escapeKotlin(label)}", ${f(x)}, ${f(y)}, ${f(width)} - (${capWidthExpr}) - 8f, ${f(height)}, ${c(labelColor)}, Alignment.CENTER_LEFT)`
 				);
 			}
 			lines.push(
-				`${p}NanoVGUtils.roundrect(${f(capX)}, ${f(capY)}, ${f(capWidth)}, ${f(capHeight)}, ${f(Math.min(4, capHeight / 3))}, ${c(keyColor)})`
+				`${p}NanoVGUtils.roundrect(${capXExpr}, ${f(capY)}, ${capWidthExpr}, ${f(capHeight)}, ${f(Math.min(4, capHeight / 3))}, ${c(keyColor)})`
 			);
 			lines.push(
-				`${p}${fontRef('Inter', 10, true)}.text("${escapeKotlin(keyLabel || '?')}", ${f(capX)}, ${f(capY)}, ${f(capWidth)}, ${f(capHeight)}, ${c(keyTextColor)}, Alignment.CENTER)`
+				`${p}${fontRef('Inter', 10, true)}.text(${keyTextExpr}, ${capXExpr}, ${f(capY)}, ${capWidthExpr}, ${f(capHeight)}, ${c(keyTextColor)}, Alignment.CENTER)`
 			);
 		} else if (node.type === 'scrollbar' && node.scrollbarProps) {
 			const { orientation, value, thumbRatio, thumbColor } = node.scrollbarProps;
@@ -325,16 +552,17 @@ export function generateKotlinNanoVG(nodes: UINode[]): string {
 				trackLength,
 				Math.max(Math.min(thickness, 12), trackLength * ratio)
 			);
-			const offset =
-				(Math.max(0, trackLength - thumbLength) * clamp(value, 0, 100)) / 100;
+			const valueField = stateFor(node, 'Value');
+			const valueExpr = valueField ?? f(value);
+			const offsetExpr = `(maxOf(0f, ${f(trackLength)} - ${f(thumbLength)}) * (${valueExpr}).coerceIn(0f, 100f) / 100f)`;
 			const radius = Math.min(thickness / 2, 4);
 			if (vertical) {
 				lines.push(
-					`${p}NanoVGUtils.roundrect(${f(x)}, ${f(y + offset)}, ${f(thickness)}, ${f(thumbLength)}, ${f(radius)}, ${c(thumbColor)})`
+					`${p}NanoVGUtils.roundrect(${f(x)}, ${f(y)} + (${offsetExpr}), ${f(thickness)}, ${f(thumbLength)}, ${f(radius)}, ${c(thumbColor)})`
 				);
 			} else {
 				lines.push(
-					`${p}NanoVGUtils.roundrect(${f(x + offset)}, ${f(y)}, ${f(thumbLength)}, ${f(thickness)}, ${f(radius)}, ${c(thumbColor)})`
+					`${p}NanoVGUtils.roundrect(${f(x)} + (${offsetExpr}), ${f(y)}, ${f(thumbLength)}, ${f(thickness)}, ${f(radius)}, ${c(thumbColor)})`
 				);
 			}
 		}
@@ -367,16 +595,212 @@ export function generateKotlinNanoVG(nodes: UINode[]): string {
 			});
 		}
 
-		for (const child of node.children) {
-			renderNode(child, level + 1, alpha);
+		if (node.clipContent && node.children.length > 0 && activeClip) {
+			lines.push(`${p}// Clip children to this container.`);
+			lines.push(scissorCall(p, activeClip));
+			for (const child of node.children) {
+				renderNode(child, level + 1, alpha, activeClip);
+			}
+			if (clip) lines.push(scissorCall(p, clip));
+			else lines.push(`${p}NanoVGUtils.resetScissor();`);
+		} else {
+			for (const child of node.children) {
+				renderNode(child, level + 1, alpha, clip);
+			}
 		}
 	}
 
 	for (const rootNode of nodes) {
-		renderNode(rootNode, 2, 1);
+		renderNode(rootNode, 2, 1, null);
 	}
 
 	lines.push('    }');
+
+	const draggables = controls.filter(
+		(control) => control.node.type === 'slider' || control.node.type === 'scrollbar'
+	);
+	const scrollbars = controls.filter((control) => control.node.type === 'scrollbar');
+	const keybinds = controls.filter((control) => control.node.type === 'keybind');
+	const inputs = controls.filter((control) => control.node.type === 'input');
+	const axisOf = (control: InteractiveControl) =>
+		control.node.type === 'scrollbar' &&
+		control.node.scrollbarProps?.orientation !== 'horizontal'
+			? 'mouseY'
+			: 'mouseX';
+
+	// Drag helpers keep click and drag logic in one place.
+	for (const control of draggables) {
+		const node = control.node;
+		lines.push(`    private fun drag_${control.field}(position: Int) {`);
+		if (node.type === 'slider' && node.sliderProps) {
+			const { min, max, step } = node.sliderProps;
+			const lo = Math.min(min, max);
+			const hi = Math.max(min, max);
+			const range = Math.max(0.0001, hi - lo);
+			lines.push(
+				`        val ratio = ((position - ${Math.round(node.transform.x)}) / ${f(Math.max(1, node.transform.width))}).coerceIn(0f, 1f)`
+			);
+			lines.push(`        val raw = ${f(lo)} + ratio * ${f(range)}`);
+			const stepValue = step ?? 0;
+			if (stepValue > 0) {
+				lines.push(
+					`        val stepped = ${f(lo)} + Math.round((raw - ${f(lo)}) / ${f(stepValue)}) * ${f(stepValue)}`
+				);
+				lines.push(`        this.${control.field} = stepped.coerceIn(${f(lo)}, ${f(hi)})`);
+			} else {
+				lines.push(`        this.${control.field} = raw.coerceIn(${f(lo)}, ${f(hi)})`);
+			}
+		} else if (node.type === 'scrollbar') {
+			const vertical = node.scrollbarProps?.orientation !== 'horizontal';
+			const start = vertical ? node.transform.y : node.transform.x;
+			const length = vertical ? node.transform.height : node.transform.width;
+			lines.push(
+				`        val ratio = ((position - ${Math.round(start)}) / ${f(Math.max(1, length))}).coerceIn(0f, 1f)`
+			);
+			lines.push(`        this.${control.field} = ratio * 100f`);
+		}
+		lines.push(
+			`        notifyChanged("${escapeKotlin(node.id)}", false, this.${control.field}, "")`
+		);
+		lines.push('    }');
+		lines.push('');
+	}
+
+	lines.push('    fun mouseClicked(mouseX: Int, mouseY: Int, button: Int): Boolean {');
+	lines.push('        if (button != 0) return false');
+	lines.push('        this.focusedInputId = null');
+	lines.push('        this.listeningKeybindId = null');
+	for (const target of hitTargets) {
+		lines.push(`        if (${hitCondition(target, 'mouseX', 'mouseY')}) {`);
+		if (target.kind === 'action') {
+			lines.push(
+				`            notifyChanged("${escapeKotlin(target.node.id)}", false, 0f, "")`
+			);
+		} else {
+			const id = escapeKotlin(target.node.id);
+			if (target.node.type === 'switch' || target.node.type === 'checkbox') {
+				lines.push(`            this.${target.field} = !this.${target.field}`);
+				lines.push(`            notifyChanged("${id}", this.${target.field}, 0f, "")`);
+			} else if (target.node.type === 'radio') {
+				lines.push(`            this.${target.field} = true`);
+				for (const sibling of target.siblings) {
+					lines.push(`            if (this.${sibling.field}) {`);
+					lines.push(`                this.${sibling.field} = false`);
+					lines.push(
+						`                notifyChanged("${escapeKotlin(sibling.id)}", false, 0f, "")`
+					);
+					lines.push('            }');
+				}
+				lines.push(`            notifyChanged("${id}", true, 0f, "")`);
+			} else if (target.node.type === 'slider' || target.node.type === 'scrollbar') {
+				lines.push(`            this.draggingControlId = "${id}"`);
+				lines.push(`            this.drag_${target.field}(${axisOf(target)})`);
+			} else if (target.node.type === 'input') {
+				lines.push(`            this.focusedInputId = "${id}"`);
+				lines.push(
+					`            notifyChanged("${id}", false, 0f, this.${target.field})`
+				);
+			} else if (target.node.type === 'dropdown') {
+				lines.push(
+					`            notifyChanged("${id}", false, 0f, this.${target.field})`
+				);
+			} else if (target.node.type === 'keybind') {
+				lines.push(`            this.listeningKeybindId = "${id}"`);
+			}
+		}
+		lines.push('            return true');
+		lines.push('        }');
+	}
+	lines.push('        return false');
+	lines.push('    }');
+	lines.push('');
+
+	lines.push('    fun mouseDragged(mouseX: Int, mouseY: Int, button: Int): Boolean {');
+	lines.push('        if (button != 0) return false');
+	lines.push('        when (this.draggingControlId) {');
+	for (const control of draggables) {
+		lines.push(`            "${escapeKotlin(control.node.id)}" -> {`);
+		lines.push(`                this.drag_${control.field}(${axisOf(control)})`);
+		lines.push('                return true');
+		lines.push('            }');
+	}
+	lines.push('        }');
+	lines.push('        return false');
+	lines.push('    }');
+	lines.push('');
+
+	lines.push('    fun mouseReleased(mouseX: Int, mouseY: Int, button: Int) {');
+	lines.push('        this.draggingControlId = null');
+	lines.push('    }');
+	lines.push('');
+
+	lines.push('    fun mouseScrolled(mouseX: Int, mouseY: Int, delta: Int): Boolean {');
+	for (const control of scrollbars) {
+		const id = escapeKotlin(control.node.id);
+		lines.push(`        if (${hitCondition(control, 'mouseX', 'mouseY')}) {`);
+		lines.push(
+			`            this.${control.field} = (this.${control.field} + (if (delta > 0) -5f else 5f)).coerceIn(0f, 100f)`
+		);
+		lines.push(`            notifyChanged("${id}", false, this.${control.field}, "")`);
+		lines.push('            return true');
+		lines.push('        }');
+	}
+	lines.push('        return false');
+	lines.push('    }');
+	lines.push('');
+
+	lines.push('    fun keyTyped(typedChar: Char, keyCode: Int): Boolean {');
+	if (keybinds.length > 0) {
+		lines.push('        if (this.listeningKeybindId != null) {');
+		lines.push('            if (keyCode != 1) {');
+		lines.push('                val keyName = Keyboard.getKeyName(keyCode) ?: ""');
+		lines.push('                when (this.listeningKeybindId) {');
+		for (const control of keybinds) {
+			const id = escapeKotlin(control.node.id);
+			lines.push(`                    "${id}" -> {`);
+			lines.push(`                        this.${control.field} = keyName`);
+			lines.push(`                        notifyChanged("${id}", false, 0f, keyName)`);
+			lines.push('                    }');
+		}
+		lines.push('                }');
+		lines.push('            }');
+		lines.push('            this.listeningKeybindId = null');
+		lines.push('            return true');
+		lines.push('        }');
+	}
+	if (inputs.length > 0) {
+		lines.push('        if (this.focusedInputId != null) {');
+		lines.push('            when (this.focusedInputId) {');
+		for (const control of inputs) {
+			const id = escapeKotlin(control.node.id);
+			lines.push(`                "${id}" -> {`);
+			lines.push('                    if (keyCode == 14) {');
+			lines.push(`                        this.${control.field} = this.${control.field}.dropLast(1)`);
+			lines.push(
+				`                        notifyChanged("${id}", false, 0f, this.${control.field})`
+			);
+			lines.push('                        return true');
+			lines.push('                    }');
+			lines.push('                    if (keyCode == 28 || keyCode == 1) {');
+			lines.push('                        this.focusedInputId = null');
+			lines.push('                        return true');
+			lines.push('                    }');
+			lines.push("                    if (typedChar >= ' ' && typedChar != '\\u007f') {");
+			lines.push(`                        this.${control.field} += typedChar`);
+			lines.push(
+				`                        notifyChanged("${id}", false, 0f, this.${control.field})`
+			);
+			lines.push('                        return true');
+			lines.push('                    }');
+			lines.push('                }');
+		}
+		lines.push('            }');
+		lines.push('            return true');
+		lines.push('        }');
+	}
+	lines.push('        return false');
+	lines.push('    }');
+
 	lines.push('}');
 	lines.push('');
 	return lines.join('\n');

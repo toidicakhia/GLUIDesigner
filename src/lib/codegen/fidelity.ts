@@ -1,0 +1,229 @@
+import type { UINode } from '../types/schema';
+import { parseColor } from './common';
+
+export type CodegenTarget = 'kotlin' | 'vanilla';
+
+export interface FidelityIssue {
+	nodeId: string;
+	nodeName: string;
+	nodeType: string;
+	losses: string[];
+}
+
+function clamp01(value: number): number {
+	return Math.min(1, Math.max(0, value));
+}
+
+function rotationOf(node: UINode): number {
+	return node.transform.rotation ?? 0;
+}
+
+function hasRoundedCorners(node: UINode): boolean {
+	return node.style.radius.some((radius) => radius > 0);
+}
+
+function hasUniformRadius(node: UINode): boolean {
+	const [tl, tr, br, bl] = node.style.radius;
+	return tl === tr && tr === br && br === bl;
+}
+
+/** Matches the generator: only exact horizontal/vertical angles survive. */
+function angleIsApproximated(angle: number | undefined): boolean {
+	const degrees = (((angle ?? 90) % 360) + 360) % 360;
+	const offAxis = Math.abs(((degrees % 90) + 90) % 90);
+	return offAxis > 1 && offAxis < 89;
+}
+
+function drawsOwnBase(node: UINode): boolean {
+	return node.type === 'switch' || node.type === 'checkbox' || node.type === 'radio';
+}
+
+/** Components whose labels always use Inter in the preview and a mapped font in codegen. */
+function hasInterLabelText(node: UINode): boolean {
+	switch (node.type) {
+		case 'badge':
+			return Boolean(node.badgeProps?.label);
+		case 'checkbox':
+			return Boolean(node.checkboxProps?.label);
+		case 'radio':
+			return Boolean(node.radioProps?.label);
+		case 'input':
+			return Boolean(node.inputProps?.value || node.inputProps?.placeholder);
+		case 'dropdown':
+			return Boolean(node.dropdownProps?.value || node.dropdownProps?.placeholder);
+		case 'keybind':
+			return Boolean(
+				node.keybindProps?.keyLabel ||
+					(node.keybindProps?.showLabel && node.keybindProps?.label)
+			);
+		default:
+			return false;
+	}
+}
+
+function isNoTint(tint: string): boolean {
+	const value = String(tint ?? '').trim();
+	if (!value) return true;
+	const color = parseColor(value);
+	return color.a === 0 || (color.r === 255 && color.g === 255 && color.b === 255 && color.a === 255);
+}
+
+function imagePathLosses(node: UINode, losses: Set<string>) {
+	const props = node.imageProps;
+	if (!props) return;
+	if (!props.assetPath.trim()) {
+		losses.add('image is not emitted without a resource path');
+		return;
+	}
+	if (!props.assetPath.toLowerCase().endsWith('.png')) {
+		losses.add('Minecraft 1.8.9 only loads PNG textures');
+	}
+	if (node.style.radius.some((value) => value > 0)) {
+		losses.add('image corners use a rectangular scissor');
+	}
+}
+
+function kotlinLosses(node: UINode, alpha: number): string[] {
+	const losses = new Set<string>();
+	if (rotationOf(node) !== 0) losses.add('rotation is not emitted');
+	if (node.clipContent && node.style.radius.some((value) => value > 0)) {
+		losses.add('rounded clipping becomes a rectangular scissor');
+	}
+
+	if (node.type === 'image' && node.imageProps) {
+		imagePathLosses(node, losses);
+		if (!isNoTint(node.imageProps.tint) || alpha < 1) {
+			losses.add('image tint/opacity are not emitted in Kotlin');
+		}
+		if (node.imageProps.smoothing) {
+			losses.add('image smoothing is not emitted in Kotlin');
+		}
+	}
+
+	const ownBase = drawsOwnBase(node);
+	const gradient = node.style.gradient;
+	if (!ownBase && node.style.fillType === 'gradient' && gradient) {
+		if (gradient.type === 'radial') {
+			losses.add('radial gradient falls back to the start colour');
+		} else if (angleIsApproximated(gradient.angle)) {
+			losses.add('gradient angle is snapped to horizontal/vertical');
+		}
+		if (!hasUniformRadius(node)) {
+			losses.add('gradient uses only the top-left corner radius');
+		}
+	}
+
+	if (
+		!ownBase &&
+		node.style.border?.enabled &&
+		node.style.border.width > 0 &&
+		!hasUniformRadius(node)
+	) {
+		losses.add('border uses only the top-left corner radius');
+	}
+
+	if (!ownBase && node.style.shadow?.enabled && node.style.fillType === 'none') {
+		losses.add('shadow is skipped because the fill type is "none"');
+	}
+
+	if (
+		!ownBase &&
+		node.style.shadow?.enabled &&
+		node.style.fillType !== 'none' &&
+		node.transform.width > 0 &&
+		node.transform.height > 0 &&
+		!hasUniformRadius(node)
+	) {
+		losses.add('shadow uses only the top-left corner radius');
+	}
+
+	if (ownBase && node.style.shadow?.enabled && (node.style.shadow.spread ?? 0) > 0) {
+		losses.add('shadow spread is ignored on this component');
+	}
+
+	if (hasInterLabelText(node)) {
+		losses.add('component label font "Inter" is substituted with Nunito');
+	}
+
+	if (node.type === 'slider') {
+		losses.add('slider knob shadow is preview-only');
+	}
+
+	if (node.type === 'text' && node.textProps) {
+		const mapped = node.textProps.fontFamily === 'JetBrains Mono' ? 'Consolas' : 'Nunito';
+		losses.add(`font "${node.textProps.fontFamily}" is substituted with ${mapped}`);
+	}
+
+	return [...losses];
+}
+
+function vanillaLosses(node: UINode): string[] {
+	const losses = new Set<string>();
+	if (rotationOf(node) !== 0) losses.add('rotation is not emitted');
+	if (node.clipContent && node.style.radius.some((value) => value > 0)) {
+		losses.add('rounded clipping becomes a rectangular scissor');
+	}
+	if (hasRoundedCorners(node)) losses.add('rounded corners render as sharp rectangles');
+	if (node.style.shadow?.enabled) losses.add('drop shadows are not emitted');
+
+	if (node.type === 'image' && node.imageProps) {
+		imagePathLosses(node, losses);
+		if (!isNoTint(node.imageProps.tint)) {
+			losses.add('image tint is multiplied into the texture (preview recolours the sprite)');
+		}
+		if (node.imageProps.smoothing) {
+			losses.add('image smoothing is ignored (Minecraft uses nearest-neighbour)');
+		}
+	}
+
+	if (node.style.fillType === 'gradient' && node.style.gradient) {
+		const degrees = (((node.style.gradient.angle ?? 90) % 360) + 360) % 360;
+		if (node.style.gradient.type === 'radial') {
+			losses.add('radial gradient becomes a vertical two-colour gradient');
+		} else if (degrees !== 90 && degrees !== 270) {
+			losses.add('gradient angle is ignored (always vertical)');
+		}
+	}
+
+	if (node.type === 'text' && node.textProps) {
+		losses.add('font size, family and weight are ignored (fixed 8px Minecraft font)');
+	}
+	if (hasInterLabelText(node)) {
+		losses.add('component label uses the fixed 8px Minecraft font (Inter in preview)');
+	}
+	if (node.type === 'switch') losses.add('switch track and knob are drawn as squares');
+	if (node.type === 'checkbox') losses.add('checkbox corners are square');
+	if (node.type === 'keybind') losses.add('key cap corners are square');
+	if (node.type === 'radio') losses.add('radio is drawn as a square');
+	if (node.type === 'progressBar') losses.add('progress fill is square');
+	if (node.type === 'slider') losses.add('slider track and knob are square');
+	if (node.type === 'dropdown') losses.add('chevron is replaced with the letter "v"');
+
+	return [...losses];
+}
+
+/** Lists the per-node visual losses the selected code generator will introduce. */
+export function analyzeFidelity(nodes: UINode[], target: CodegenTarget): FidelityIssue[] {
+	const issues: FidelityIssue[] = [];
+
+	const visit = (node: UINode, inheritedOpacity: number) => {
+		if (!node.visible) return;
+		const alpha = clamp01(inheritedOpacity * (node.style.opacity ?? 1));
+		if (alpha <= 0.001) return;
+
+		const losses = target === 'kotlin' ? kotlinLosses(node, alpha) : vanillaLosses(node);
+		if (losses.length > 0) {
+			issues.push({
+				nodeId: node.id,
+				nodeName: node.name,
+				nodeType: node.type,
+				losses,
+			});
+		}
+
+		for (const child of node.children) visit(child, alpha);
+	};
+
+	for (const node of nodes) visit(node, 1);
+	return issues;
+}

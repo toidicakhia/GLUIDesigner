@@ -1,4 +1,4 @@
-import type { NodeStyle, NodeType, UINode } from '../types/schema';
+import type { Anchors, NodeStyle, NodeType, UINode } from '../types/schema';
 
 let fallbackCounter = 0;
 
@@ -23,7 +23,10 @@ function style(overrides: Partial<NodeStyle> = {}): NodeStyle {
 	};
 }
 
-const anchors = { horizontal: 'left' as const, vertical: 'top' as const };
+/** Fresh anchor object per node so mutations never leak between nodes. */
+function defaultAnchors(): Anchors {
+	return { horizontal: 'left', vertical: 'top' };
+}
 
 /** Creates a fully-populated default node for a palette type. */
 export function createNode(type: NodeType): UINode {
@@ -38,7 +41,7 @@ export function createNode(type: NodeType): UINode {
 				visible: true,
 				locked: false,
 				transform: { x: 50, y: 50, width: 140, height: 18 },
-				anchors,
+				anchors: defaultAnchors(),
 				style: style({ fillType: 'none', fillColor: '#00000000', radius: [0, 0, 0, 0] }),
 				textProps: {
 					content: '§fMinecraft Text',
@@ -52,6 +55,28 @@ export function createNode(type: NodeType): UINode {
 				children: [],
 			};
 
+		case 'image':
+			return {
+				id,
+				name: 'Image',
+				type,
+				visible: true,
+				locked: false,
+				transform: { x: 50, y: 50, width: 64, height: 64 },
+				anchors: defaultAnchors(),
+				style: style({ fillType: 'none', fillColor: '#00000000', radius: [0, 0, 0, 0] }),
+				imageProps: {
+					src: '',
+					assetPath: 'textures/gui/image.png',
+					naturalWidth: 64,
+					naturalHeight: 64,
+					fit: 'stretch',
+					tint: '#ffffffff',
+					smoothing: false,
+				},
+				children: [],
+			};
+
 		case 'frame':
 			return {
 				id,
@@ -60,7 +85,7 @@ export function createNode(type: NodeType): UINode {
 				visible: true,
 				locked: false,
 				transform: { x: 40, y: 40, width: 200, height: 120 },
-				anchors,
+				anchors: defaultAnchors(),
 				style: style({
 					fillType: 'none',
 					fillColor: '#00000000',
@@ -78,7 +103,7 @@ export function createNode(type: NodeType): UINode {
 				visible: true,
 				locked: false,
 				transform: { x: 40, y: 40, width: 220, height: 140 },
-				anchors,
+				anchors: defaultAnchors(),
 				style: style({
 					fillColor: '#151620fa',
 					radius: [8, 8, 8, 8],
@@ -103,7 +128,7 @@ export function createNode(type: NodeType): UINode {
 				visible: true,
 				locked: false,
 				transform: { x: 50, y: 50, width: 110, height: 32 },
-				anchors,
+				anchors: defaultAnchors(),
 				style: style({
 					fillColor: '#7c3aed',
 					radius: [6, 6, 6, 6],
@@ -147,7 +172,7 @@ export function createNode(type: NodeType): UINode {
 				visible: true,
 				locked: false,
 				transform: { x: 50, y: 50, width: 44, height: 24 },
-				anchors,
+				anchors: defaultAnchors(),
 				style: style({ fillColor: '#3f3f46', radius: [12, 12, 12, 12] }),
 				switchProps: { checked: true, accentColor: '#fafafa' },
 				children: [],
@@ -161,7 +186,7 @@ export function createNode(type: NodeType): UINode {
 				visible: true,
 				locked: false,
 				transform: { x: 50, y: 50, width: 160, height: 18 },
-				anchors,
+				anchors: defaultAnchors(),
 				style: style({ fillColor: '#27272a', radius: [9, 9, 9, 9] }),
 				sliderProps: { min: 0, max: 100, value: 65, step: 1, accentColor: '#fafafa' },
 				children: [],
@@ -175,7 +200,7 @@ export function createNode(type: NodeType): UINode {
 				visible: true,
 				locked: false,
 				transform: { x: 50, y: 50, width: 180, height: 8 },
-				anchors,
+				anchors: defaultAnchors(),
 				style: style({ fillColor: '#27272a', radius: [4, 4, 4, 4] }),
 				progressBarProps: { value: 64, barColor: '#fafafa' },
 				children: [],
@@ -189,7 +214,7 @@ export function createNode(type: NodeType): UINode {
 				visible: true,
 				locked: false,
 				transform: { x: 50, y: 50, width: 64, height: 22 },
-				anchors,
+				anchors: defaultAnchors(),
 				style: style({ fillColor: '#f4f4f5', radius: [11, 11, 11, 11] }),
 				badgeProps: { label: 'New', textColor: '#18181b' },
 				children: [],
@@ -203,7 +228,7 @@ export function createNode(type: NodeType): UINode {
 				visible: true,
 				locked: false,
 				transform: { x: 50, y: 50, width: 140, height: 20 },
-				anchors,
+				anchors: defaultAnchors(),
 				style: style({
 					fillType: 'none',
 					fillColor: '#00000000',
@@ -227,7 +252,7 @@ export function createNode(type: NodeType): UINode {
 				visible: true,
 				locked: false,
 				transform: { x: 50, y: 50, width: 140, height: 20 },
-				anchors,
+				anchors: defaultAnchors(),
 				style: style({
 					fillType: 'none',
 					fillColor: '#00000000',
@@ -251,7 +276,7 @@ export function createNode(type: NodeType): UINode {
 				visible: true,
 				locked: false,
 				transform: { x: 50, y: 50, width: 200, height: 32 },
-				anchors,
+				anchors: defaultAnchors(),
 				style: style({
 					fillColor: '#18181b',
 					radius: [6, 6, 6, 6],
@@ -274,7 +299,7 @@ export function createNode(type: NodeType): UINode {
 				visible: true,
 				locked: false,
 				transform: { x: 50, y: 50, width: 200, height: 32 },
-				anchors,
+				anchors: defaultAnchors(),
 				style: style({
 					fillColor: '#18181b',
 					radius: [6, 6, 6, 6],
@@ -298,7 +323,7 @@ export function createNode(type: NodeType): UINode {
 				visible: true,
 				locked: false,
 				transform: { x: 50, y: 50, width: 150, height: 18 },
-				anchors,
+				anchors: defaultAnchors(),
 				style: style({ fillType: 'none', fillColor: '#00000000', radius: [0, 0, 0, 0] }),
 				keybindProps: {
 					label: 'Toggle Sprint',
@@ -319,7 +344,7 @@ export function createNode(type: NodeType): UINode {
 				visible: true,
 				locked: false,
 				transform: { x: 50, y: 50, width: 6, height: 120 },
-				anchors,
+				anchors: defaultAnchors(),
 				style: style({ fillColor: '#27272a', radius: [3, 3, 3, 3] }),
 				scrollbarProps: { orientation: 'vertical', value: 30, thumbRatio: 0.35, thumbColor: '#fafafa' },
 				children: [],
@@ -333,7 +358,7 @@ export function createNode(type: NodeType): UINode {
 				visible: true,
 				locked: false,
 				transform: { x: 50, y: 50, width: 200, height: 1 },
-				anchors,
+				anchors: defaultAnchors(),
 				style: style({ fillColor: '#3f3f46', radius: [0, 0, 0, 0] }),
 				children: [],
 			};
@@ -347,7 +372,7 @@ export function createNode(type: NodeType): UINode {
 				visible: true,
 				locked: false,
 				transform: { x: 50, y: 50, width: 100, height: 60 },
-				anchors,
+				anchors: defaultAnchors(),
 				style: style({ fillColor: '#2a2b3d' }),
 				children: [],
 			};

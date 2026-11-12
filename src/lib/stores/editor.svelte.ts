@@ -10,6 +10,7 @@ import {
 	type UINode,
 } from '../types/schema';
 import { PRESET_TEMPLATES } from '../templates/presets';
+import { clearImageCache } from '../canvas/imageCache';
 import { createNode } from '../utils/nodeFactory';
 import {
 	collectNodeIds,
@@ -20,6 +21,10 @@ import {
 } from '../utils/nodes';
 
 const SESSION_KEY = 'gl-ui-session';
+const SESSION_BACKUP_KEY = `${SESSION_KEY}-backup`;
+const FAILED_SESSION_KEY = `${SESSION_KEY}-failed`;
+/** Snapshot strings can contain embedded images; bound total undo memory. */
+const MAX_HISTORY_CHARS = 16_000_000;
 
 interface SessionSnapshot {
 	version: number;
@@ -80,6 +85,9 @@ class EditorState {
 	lastSavedAt = $state<number | null>(null);
 	unsavedChanges = $state(false);
 	sessionWarning = $state<string | null>(null);
+	saveError = $state<string | null>(null);
+	backupAvailable = $state(false);
+	failedSessionAvailable = $state(false);
 
 	// Bumped on every document mutation so autosave also reacts to nested edits.
 	revision = $state(0);
@@ -89,6 +97,8 @@ class EditorState {
 	private lastHistoryKey = '';
 
 	constructor() {
+		this.detectBackup();
+		this.detectFailedSession();
 		const defaultTemplate = PRESET_TEMPLATES[0];
 		if (defaultTemplate) {
 			this.nodes = normalizeNodes(JSON.parse(JSON.stringify(defaultTemplate.nodes)));
@@ -122,15 +132,144 @@ class EditorState {
 	}
 
 	saveSession(): boolean {
+		const snapshot = this.sessionSnapshot;
+		const serialized = JSON.stringify(snapshot);
+		let previous: string | null = null;
 		try {
-			const snapshot = this.sessionSnapshot;
-			localStorage.setItem(SESSION_KEY, JSON.stringify(snapshot));
-			this.lastSavedAt = snapshot.savedAt;
-			this.unsavedChanges = false;
-			return true;
+			previous = localStorage.getItem(SESSION_KEY);
+		} catch {
+			previous = null;
+		}
+
+		try {
+			localStorage.setItem(SESSION_KEY, serialized);
 		} catch (error) {
-			console.error('Failed to save session', error);
+			// Free the older restore point and retry once: the current work wins.
+			try {
+				localStorage.removeItem(SESSION_BACKUP_KEY);
+				this.backupAvailable = false;
+				localStorage.setItem(SESSION_KEY, serialized);
+			} catch (retryError) {
+				console.error('Failed to save session', retryError ?? error);
+				this.saveError =
+					'Could not save your session. Browser storage may be full or blocked — download a JSON copy to keep your work.';
+				return false;
+			}
+		}
+
+		this.rememberPreviousSession(previous);
+		this.lastSavedAt = snapshot.savedAt;
+		this.unsavedChanges = false;
+		this.saveError = null;
+		return true;
+	}
+
+	/** Keeps the previous stored session as a validated last-known-good restore point. */
+	private rememberPreviousSession(previous: string | null) {
+		if (!previous) return;
+		try {
+			const parsed = JSON.parse(previous) as unknown;
+			if (!normalizeDocument(parsed).ok) return;
+			localStorage.setItem(SESSION_BACKUP_KEY, previous);
+			this.backupAvailable = true;
+		} catch {
+			// The primary session is already safe; a failed backup is not fatal.
+		}
+	}
+
+	detectBackup(): boolean {
+		try {
+			const raw = localStorage.getItem(SESSION_BACKUP_KEY);
+			if (!raw) {
+				this.backupAvailable = false;
+				return false;
+			}
+			const parsed = JSON.parse(raw) as unknown;
+			if (!normalizeDocument(parsed).ok) {
+				localStorage.removeItem(SESSION_BACKUP_KEY);
+				this.backupAvailable = false;
+				return false;
+			}
+			this.backupAvailable = true;
+			return true;
+		} catch {
+			try {
+				localStorage.removeItem(SESSION_BACKUP_KEY);
+			} catch {
+				// Ignore storage failures while clearing an unreadable backup.
+			}
+			this.backupAvailable = false;
 			return false;
+		}
+	}
+
+	detectFailedSession(): boolean {
+		try {
+			this.failedSessionAvailable = Boolean(localStorage.getItem(FAILED_SESSION_KEY));
+		} catch {
+			this.failedSessionAvailable = false;
+		}
+		return this.failedSessionAvailable;
+	}
+
+	failedSessionRaw(): string | null {
+		try {
+			return localStorage.getItem(FAILED_SESSION_KEY);
+		} catch {
+			return null;
+		}
+	}
+
+	/** Restores the last known-good snapshot. Returns an error message or null. */
+	restoreBackupSession(): string | null {
+		try {
+			const raw = localStorage.getItem(SESSION_BACKUP_KEY);
+			if (!raw) {
+				this.backupAvailable = false;
+				return 'No backup snapshot is available.';
+			}
+			const data = JSON.parse(raw) as Partial<SessionSnapshot> & Record<string, unknown>;
+			const result = normalizeDocument(data);
+			if (!result.ok) {
+				localStorage.removeItem(SESSION_BACKUP_KEY);
+				this.backupAvailable = false;
+				return 'The backup snapshot is not a valid document.';
+			}
+
+			this.recordHistory(true);
+			this.applyDocument(result.document);
+			this.selectedId =
+				typeof data.selectedId === 'string' && this.findNode(data.selectedId)
+					? data.selectedId
+					: (this.nodes[0]?.id ?? null);
+			this.zoom = numberOr(data.zoom, this.zoom, 0.2, 4);
+			this.panX = numberOr(data.panX, this.panX);
+			this.panY = numberOr(data.panY, this.panY);
+			this.showGrid = typeof data.showGrid === 'boolean' ? data.showGrid : this.showGrid;
+			this.snapToGrid =
+				typeof data.snapToGrid === 'boolean' ? data.snapToGrid : this.snapToGrid;
+			this.smartGuides =
+				typeof data.smartGuides === 'boolean' ? data.smartGuides : this.smartGuides;
+			this.showRulers =
+				typeof data.showRulers === 'boolean' ? data.showRulers : this.showRulers;
+			this.gridSize = numberOr(data.gridSize, this.gridSize, 1, 100);
+			this.lastSavedAt =
+				typeof data.savedAt === 'number' ? data.savedAt : this.lastSavedAt;
+			localStorage.removeItem(SESSION_BACKUP_KEY);
+			this.backupAvailable = false;
+			this.sessionWarning = null;
+			this.saveError = null;
+			this.touch();
+			return null;
+		} catch (error) {
+			console.error('Failed to restore session backup', error);
+			try {
+				localStorage.removeItem(SESSION_BACKUP_KEY);
+			} catch {
+				// Ignore storage failures while clearing an unreadable backup.
+			}
+			this.backupAvailable = false;
+			return 'The backup snapshot could not be read.';
 		}
 	}
 
@@ -142,9 +281,9 @@ class EditorState {
 			const data = JSON.parse(raw) as Partial<SessionSnapshot> & Record<string, unknown>;
 			const result = normalizeDocument(data);
 			if (!result.ok) {
-				this.backupSession(raw);
+				this.preserveFailedSession(raw);
 				this.sessionWarning =
-					'The saved session could not be restored. A backup was kept in local storage.';
+					'The saved session could not be restored. The failed copy can be downloaded, and the last good backup can be restored if one exists.';
 				return false;
 			}
 
@@ -175,25 +314,27 @@ class EditorState {
 			console.warn('Failed to restore session', error);
 			try {
 				const raw = localStorage.getItem(SESSION_KEY);
-				if (raw) this.backupSession(raw);
+				if (raw) this.preserveFailedSession(raw);
 			} catch {
 				// Ignore storage failures while recovering.
 			}
 			this.sessionWarning =
-				'The saved session could not be restored. A backup was kept in local storage.';
+				'The saved session could not be restored. The failed copy can be downloaded, and the last good backup can be restored if one exists.';
 			return false;
 		}
 	}
 
-	private backupSession(raw: string) {
+	private preserveFailedSession(raw: string) {
 		try {
-			localStorage.setItem(`${SESSION_KEY}-backup`, raw);
+			localStorage.setItem(FAILED_SESSION_KEY, raw);
+			this.failedSessionAvailable = true;
 		} catch (error) {
-			console.error('Failed to back up session', error);
+			console.error('Failed to keep the failed session copy', error);
 		}
 	}
 
 	private applyDocument(document: GLUIDocument) {
+		clearImageCache();
 		this.nodes = document.nodes;
 		this.resolution = document.resolution;
 		this.guiScale = document.guiScale;
@@ -265,8 +406,26 @@ class EditorState {
 		this.historyPast.push(this.snapshotHistory());
 		if (this.historyPast.length > 80) this.historyPast.shift();
 		this.historyFuture = [];
+		this.trimHistory();
 		this.lastHistoryAt = now;
 		this.lastHistoryKey = key;
+	}
+
+	/** Drops the oldest snapshots when embedded images make history too large. */
+	private trimHistory() {
+		let total =
+			this.historyPast.reduce((sum, entry) => sum + entry.length, 0) +
+			this.historyFuture.reduce((sum, entry) => sum + entry.length, 0);
+		while (total > MAX_HISTORY_CHARS) {
+			if (this.historyPast.length > 1) {
+				total -= this.historyPast.shift()?.length ?? 0;
+			} else if (this.historyFuture.length > 1) {
+				// Keep the most recent redo steps; drop the far end of the chain.
+				total -= this.historyFuture.shift()?.length ?? 0;
+			} else {
+				break;
+			}
+		}
 	}
 
 	/** Marks the document as changed for autosave/dirty tracking. */
@@ -280,11 +439,23 @@ class EditorState {
 	}
 
 	private snapshotHistory(): string {
-		return JSON.stringify({ nodes: this.nodes, selectedId: this.selectedId });
+		return JSON.stringify({
+			nodes: this.nodes,
+			selectedId: this.selectedId,
+			documentName: this.documentName,
+			resolution: { ...this.resolution },
+			guiScale: this.guiScale,
+		});
 	}
 
 	private restoreHistory(entry: string) {
-		const parsed = JSON.parse(entry) as { nodes?: unknown; selectedId?: unknown };
+		const parsed = JSON.parse(entry) as {
+			nodes?: unknown;
+			selectedId?: unknown;
+			documentName?: unknown;
+			resolution?: unknown;
+			guiScale?: unknown;
+		};
 		const nodes = Array.isArray(parsed.nodes) ? (parsed.nodes as UINode[]) : [];
 		this.nodes = nodes;
 		const previousSelection =
@@ -293,6 +464,31 @@ class EditorState {
 			previousSelection && this.findNode(previousSelection)
 				? previousSelection
 				: (this.nodes[0]?.id ?? null);
+
+		if (typeof parsed.documentName === 'string') {
+			this.documentName = parsed.documentName;
+		}
+		const resolution = parsed.resolution as Partial<ResolutionPreset> | undefined;
+		if (
+			resolution &&
+			typeof resolution.name === 'string' &&
+			typeof resolution.width === 'number' &&
+			typeof resolution.height === 'number' &&
+			resolution.width > 0 &&
+			resolution.height > 0
+		) {
+			this.resolution = {
+				name: resolution.name,
+				width: resolution.width,
+				height: resolution.height,
+			};
+		}
+		if (
+			parsed.guiScale === 'auto' ||
+			(typeof parsed.guiScale === 'number' && [1, 2, 3, 4].includes(parsed.guiScale))
+		) {
+			this.guiScale = parsed.guiScale as GuiScale;
+		}
 	}
 
 	undo() {
@@ -301,6 +497,7 @@ class EditorState {
 		const previous = this.historyPast.pop();
 		if (!previous) return;
 		this.restoreHistory(previous);
+		this.trimHistory();
 		this.lastHistoryAt = 0;
 		this.lastHistoryKey = '';
 		this.touch();
@@ -312,6 +509,7 @@ class EditorState {
 		const next = this.historyFuture.pop();
 		if (!next) return;
 		this.restoreHistory(next);
+		this.trimHistory();
 		this.lastHistoryAt = 0;
 		this.lastHistoryKey = '';
 		this.touch();
@@ -468,6 +666,8 @@ class EditorState {
 	}
 
 	removeNode(id: string) {
+		const node = this.findNode(id);
+		if (!node || node.locked) return;
 		const location = this.findParent(id);
 		if (!location) return;
 		const parent = location.parent;
@@ -645,6 +845,64 @@ class EditorState {
 		this.touch();
 	}
 
+	/** Changes the screen preset and reflows anchored content as one undoable step. */
+	setResolution(resolution: ResolutionPreset) {
+		if (
+			resolution.name === this.resolution.name &&
+			resolution.width === this.resolution.width &&
+			resolution.height === this.resolution.height
+		) {
+			return;
+		}
+		this.recordHistory(true);
+		this.resolution = { ...resolution };
+		this.reflowAnchors(false);
+		this.touch();
+	}
+
+	/** Changes the GUI scale and reflows anchored content as one undoable step. */
+	setGuiScale(scale: GuiScale) {
+		if (scale === this.guiScale) return;
+		this.recordHistory(true);
+		this.guiScale = scale;
+		this.reflowAnchors(false);
+		this.touch();
+	}
+
+	/**
+	 * Re-applies every non-default anchor after the screen resolution, GUI scale
+	 * or a parent container changed size. Left/top is the free-positioning
+	 * default and is deliberately left untouched. Pass record = false when the
+	 * caller already recorded the surrounding mutation.
+	 */
+	reflowAnchors(record = true) {
+		const hasAnchors = (list: UINode[]): boolean =>
+			list.some(
+				(node) =>
+					node.anchors.horizontal !== 'left' ||
+					node.anchors.vertical !== 'top' ||
+					hasAnchors(node.children)
+			);
+		if (!hasAnchors(this.nodes)) return;
+
+		if (record) this.recordHistory(true);
+		const visit = (node: UINode) => {
+			const widthBefore = node.transform.width;
+			const heightBefore = node.transform.height;
+			if (node.anchors.horizontal !== 'left') this.snapToAnchor(node, 'horizontal');
+			if (node.anchors.vertical !== 'top') this.snapToAnchor(node, 'vertical');
+			// A pure move is propagated by offsetSubtree; only a resized container
+			// needs its children re-anchored.
+			const resized =
+				node.transform.width !== widthBefore || node.transform.height !== heightBefore;
+			if (resized) {
+				for (const child of node.children) visit(child);
+			}
+		};
+		for (const node of this.nodes) visit(node);
+		this.touch();
+	}
+
 	private snapToAnchor(node: UINode, axis: 'horizontal' | 'vertical') {
 		const bounds = this.boundsFor(node, 'parent');
 		if (!bounds) return;
@@ -748,6 +1006,7 @@ class EditorState {
 		const template = PRESET_TEMPLATES.find((entry) => entry.id === templateId);
 		if (!template) return;
 		this.recordHistory(true);
+		clearImageCache();
 		this.nodes = normalizeNodes(JSON.parse(JSON.stringify(template.nodes)));
 		this.documentName = template.name;
 		this.selectedId = this.nodes[0]?.id ?? null;
@@ -756,6 +1015,7 @@ class EditorState {
 
 	resetCanvas() {
 		this.recordHistory(true);
+		clearImageCache();
 		this.nodes = [];
 		this.selectedId = null;
 		this.documentName = 'Untitled UI';

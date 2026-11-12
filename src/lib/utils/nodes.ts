@@ -4,6 +4,7 @@ import {
 	RESOLUTION_PRESETS,
 	type GLUIDocument,
 	type GuiScale,
+	type ImageProps,
 	type NodeStyle,
 	type NodeType,
 	type ResolutionPreset,
@@ -11,6 +12,7 @@ import {
 	type UINode,
 } from '../types/schema';
 import { createNode, createNodeId } from './nodeFactory';
+import { MAX_IMAGE_DATA_URL } from './limits';
 
 const MAX_NODES = 4000;
 const MAX_DEPTH = 24;
@@ -152,6 +154,38 @@ function mergeProps<T extends object>(base: T | undefined, raw: unknown): T | un
 
 const FONT_FAMILIES = ['Inter', 'Minecraftia', 'JetBrains Mono'];
 const TEXT_ALIGNS = ['left', 'center', 'right'];
+const IMAGE_FITS: ImageProps['fit'][] = ['stretch', 'contain', 'cover'];
+
+function sanitizeImageProps(raw: unknown, base: ImageProps): ImageProps {
+	const source = isRecord(raw) ? raw : {};
+	const rawSrc = typeof source.src === 'string' ? source.src : '';
+	// Data URLs and same-origin paths only; remote URLs would taint the canvas
+	// and break PNG export.
+	const src =
+		/^(data:image\/|\/(?!\/))/i.test(rawSrc) && rawSrc.length <= MAX_IMAGE_DATA_URL
+			? rawSrc
+			: base.src;
+	const hasAssetPath = typeof source.assetPath === 'string';
+	const rawPath = hasAssetPath ? (source.assetPath as string) : base.assetPath;
+	const assetPath = rawPath
+		.replace(/^\/+/, '')
+		.replace(/[\\"]/g, '')
+		.trim()
+		.slice(0, 300);
+
+	return {
+		src,
+		// Preserve an explicitly cleared path; only default when the field is absent.
+		assetPath: hasAssetPath ? assetPath : base.assetPath,
+		naturalWidth: Math.round(clampNumber(source.naturalWidth, base.naturalWidth, 1, 8192)),
+		naturalHeight: Math.round(clampNumber(source.naturalHeight, base.naturalHeight, 1, 8192)),
+		fit: IMAGE_FITS.includes(source.fit as ImageProps['fit'])
+			? (source.fit as ImageProps['fit'])
+			: base.fit,
+		tint: normalizeColor(source.tint, base.tint),
+		smoothing: booleanOr(source.smoothing, base.smoothing),
+	};
+}
 
 function sanitizeProps(node: UINode): UINode {
 	switch (node.type) {
@@ -330,8 +364,13 @@ export function normalizeNode(
 		children: [],
 	};
 
+	if (booleanOr(raw.clipContent, base.clipContent ?? false)) {
+		node.clipContent = true;
+	}
+
 	// Copy the type-specific props with runtime validation.
 	if (base.textProps) node.textProps = mergeProps(base.textProps, raw.textProps);
+	if (base.imageProps) node.imageProps = sanitizeImageProps(raw.imageProps, base.imageProps);
 	if (base.sliderProps) node.sliderProps = mergeProps(base.sliderProps, raw.sliderProps);
 	if (base.switchProps) node.switchProps = mergeProps(base.switchProps, raw.switchProps);
 	if (base.progressBarProps)
