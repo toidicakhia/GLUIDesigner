@@ -29,6 +29,8 @@ export interface CanvasViewport {
 	theme: CanvasTheme;
 	showSelection?: boolean;
 	guides?: { x: number | null; y: number | null };
+	selectedIds?: string[];
+	marquee?: { x: number; y: number; width: number; height: number } | null;
 }
 
 interface CanvasPalette {
@@ -161,13 +163,57 @@ export class CanvasRenderer {
 			this.drawGuides(viewport.guides, screen.width, screen.height, viewport.zoom);
 		}
 
-		if (selectedId && viewport.showSelection !== false) {
-			const selected = this.findVisibleNode(selectedId, nodes);
+		if (viewport.showSelection !== false) {
+			const selectedIds =
+				viewport.selectedIds ?? (selectedId ? [selectedId] : []);
+			for (const id of selectedIds) {
+				if (id === selectedId) continue;
+				const node = this.findVisibleNode(id, nodes);
+				if (node) this.renderSelectionOutline(node, viewport.zoom, palette);
+			}
+			const selected = selectedId ? this.findVisibleNode(selectedId, nodes) : null;
 			if (selected) {
 				this.renderGizmo(selected, viewport.zoom, palette);
 			}
 		}
 
+		if (viewport.marquee) {
+			this.drawMarquee(viewport.marquee, viewport.zoom, palette.selection);
+		}
+
+		ctx.restore();
+	}
+
+	private drawMarquee(
+		rect: { x: number; y: number; width: number; height: number },
+		zoom: number,
+		color: string
+	) {
+		const { ctx } = this;
+		ctx.save();
+		ctx.fillStyle = 'rgba(59, 130, 246, 0.10)';
+		ctx.fillRect(rect.x, rect.y, rect.width, rect.height);
+		ctx.strokeStyle = color;
+		ctx.lineWidth = 1 / zoom;
+		ctx.setLineDash([4 / zoom, 3 / zoom]);
+		ctx.strokeRect(rect.x, rect.y, rect.width, rect.height);
+		ctx.restore();
+	}
+
+	private renderSelectionOutline(node: UINode, zoom: number, palette: CanvasPalette) {
+		const { ctx } = this;
+		const { x, y, width, height, rotation } = node.transform;
+		ctx.save();
+		if (rotation) {
+			const cx = x + width / 2;
+			const cy = y + height / 2;
+			ctx.translate(cx, cy);
+			ctx.rotate((rotation * Math.PI) / 180);
+			ctx.translate(-cx, -cy);
+		}
+		ctx.strokeStyle = palette.selection;
+		ctx.lineWidth = 1 / zoom;
+		ctx.strokeRect(x - 1, y - 1, width + 2, height + 2);
 		ctx.restore();
 	}
 

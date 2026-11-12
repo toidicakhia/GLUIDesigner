@@ -367,6 +367,9 @@ export function normalizeNode(
 	if (booleanOr(raw.clipContent, base.clipContent ?? false)) {
 		node.clipContent = true;
 	}
+	if (booleanOr(raw.group, false)) {
+		node.group = true;
+	}
 
 	// Copy the type-specific props with runtime validation.
 	if (base.textProps) node.textProps = mergeProps(base.textProps, raw.textProps);

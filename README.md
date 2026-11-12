@@ -36,9 +36,15 @@
   - Recursive, collapsible tree for deeply nested panels, cards and labels.
   - Per-layer visibility, lock, duplicate and delete, with expand/collapse-all controls.
   - Double-click a layer name to rename it inline.
+  - Drag a layer onto a frame/panel to reparent it, or near a row edge to reorder.
   - Align to parent/screen, plus bring-forward/back and to-front/to-back ordering.
+- **Multi-Selection & Groups**:
+  - Ctrl/Shift-click or marquee-drag to select multiple root elements.
+  - Multi-drag, nudge, duplicate, copy/cut/paste, delete and alignment across the selection.
+  - Distribute horizontally/vertically with equal gaps.
+  - Group (`Ctrl+G`) and ungroup (`Ctrl+Shift+G`) without changing absolute positions.
 - **Editing Workflow**:
-  - Select, drag, resize, duplicate (`Ctrl+D`), copy/cut/paste (`Ctrl+C/X/V`).
+  - Select, drag, resize, duplicate (`Ctrl+D`), copy/cut/paste (`Ctrl+C/X/V`), select all (`Ctrl+A`).
   - 80-step undo/redo that restores the selection with each step.
   - Full-screen **preview mode** with no editor chrome.
   - Keyboard shortcut sheet (`?`), a searchable command palette (`Ctrl+K`) and a shortcut for every common action.
@@ -99,6 +105,8 @@
 | Rulers | `Shift+R` |
 | Command palette | `Ctrl+K` |
 | Undo / redo | `Ctrl+Z` / `Ctrl+Shift+Z` |
+| Select all | `Ctrl+A` |
+| Group / ungroup | `Ctrl+G` / `Ctrl+Shift+G` |
 | Duplicate / copy / cut / paste | `Ctrl+D` / `Ctrl+C` / `Ctrl+X` / `Ctrl+V` |
 | Nudge 1px / 5px | Arrows / `Shift` + arrows |
 | Forward / backward | `Ctrl+]` / `Ctrl+[` |

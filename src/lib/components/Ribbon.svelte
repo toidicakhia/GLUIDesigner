@@ -112,7 +112,7 @@
 				variant="ghost"
 				size="icon-sm"
 				disabled={!hasSelection}
-				onclick={() => editor.alignSelected('left')}
+				onclick={() => editor.alignSelection('left')}
 				title="Align left"
 				aria-label="Align left"
 			>
@@ -122,7 +122,7 @@
 				variant="ghost"
 				size="icon-sm"
 				disabled={!hasSelection}
-				onclick={() => editor.alignSelected('center')}
+				onclick={() => editor.alignSelection('center')}
 				title="Align horizontal center"
 				aria-label="Align horizontal center"
 			>
@@ -132,7 +132,7 @@
 				variant="ghost"
 				size="icon-sm"
 				disabled={!hasSelection}
-				onclick={() => editor.alignSelected('right')}
+				onclick={() => editor.alignSelection('right')}
 				title="Align right"
 				aria-label="Align right"
 			>
@@ -142,7 +142,7 @@
 				variant="ghost"
 				size="icon-sm"
 				disabled={!hasSelection}
-				onclick={() => editor.alignSelected(undefined, 'top')}
+				onclick={() => editor.alignSelection(undefined, 'top')}
 				title="Align top"
 				aria-label="Align top"
 			>
@@ -152,7 +152,7 @@
 				variant="ghost"
 				size="icon-sm"
 				disabled={!hasSelection}
-				onclick={() => editor.alignSelected(undefined, 'middle')}
+				onclick={() => editor.alignSelection(undefined, 'middle')}
 				title="Align vertical center"
 				aria-label="Align vertical center"
 			>
@@ -162,7 +162,7 @@
 				variant="ghost"
 				size="icon-sm"
 				disabled={!hasSelection}
-				onclick={() => editor.alignSelected(undefined, 'bottom')}
+				onclick={() => editor.alignSelection(undefined, 'bottom')}
 				title="Align bottom"
 				aria-label="Align bottom"
 			>
@@ -175,7 +175,7 @@
 				variant="ghost"
 				size="icon-sm"
 				disabled={!hasSelection}
-				onclick={() => editor.orderSelected('backward')}
+				onclick={() => editor.orderSelection('backward')}
 				title="Send backward (Ctrl+[)"
 				aria-label="Send backward"
 			>
@@ -185,7 +185,7 @@
 				variant="ghost"
 				size="icon-sm"
 				disabled={!hasSelection}
-				onclick={() => editor.orderSelected('forward')}
+				onclick={() => editor.orderSelection('forward')}
 				title="Bring forward (Ctrl+])"
 				aria-label="Bring forward"
 			>
@@ -195,7 +195,7 @@
 				variant="ghost"
 				size="icon-sm"
 				disabled={!hasSelection}
-				onclick={() => editor.orderSelected('back')}
+				onclick={() => editor.orderSelection('back')}
 				title="Send to back (Ctrl+Shift+[)"
 				aria-label="Send to back"
 			>
@@ -205,7 +205,7 @@
 				variant="ghost"
 				size="icon-sm"
 				disabled={!hasSelection}
-				onclick={() => editor.orderSelected('front')}
+				onclick={() => editor.orderSelection('front')}
 				title="Bring to front (Ctrl+Shift+])"
 				aria-label="Bring to front"
 			>

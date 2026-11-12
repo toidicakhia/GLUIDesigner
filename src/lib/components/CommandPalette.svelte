@@ -12,8 +12,10 @@
 		AlignCenterVertical,
 		AlignEndHorizontal,
 		AlignEndVertical,
+		AlignHorizontalDistributeCenter,
 		AlignStartHorizontal,
 		AlignStartVertical,
+		AlignVerticalDistributeCenter,
 		ArrowDown,
 		ArrowUp,
 		BringToFront,
@@ -22,6 +24,7 @@
 		Eye,
 		Frame,
 		Grid,
+		Group,
 		Hand,
 		History,
 		Lock,
@@ -38,6 +41,7 @@
 		Sun,
 		Trash2,
 		Type,
+		Ungroup,
 		Unlock,
 		Upload,
 		ZoomIn,
@@ -126,8 +130,24 @@
 			);
 		}
 
+		const arrange = group('Arrange');
+		list.push(
+			arrange({
+				id: 'arrange:select-all',
+				label: 'Select all',
+				icon: Scan,
+				hint: 'Ctrl A',
+				run: () => editor.selectAll(),
+			})
+		);
+
 		if (selected) {
-			const arrange = group('Arrange');
+			const selectedTopLevel = editor.topLevelSelectedNodes();
+			const canUngroup = selectedTopLevel.some(
+				(node) => node.group === true && !node.locked
+			);
+			const distributableCount = selectedTopLevel.filter((node) => !node.locked).length;
+			const allLocked = selectedTopLevel.every((node) => node.locked);
 			const alignments: {
 				id: string;
 				label: string;
@@ -135,18 +155,28 @@
 				hint?: string;
 				run: () => void;
 			}[] = [
-				{ id: 'left', label: 'Align left', icon: AlignStartVertical, run: () => editor.alignSelected('left') },
-				{ id: 'hcenter', label: 'Align horizontal center', icon: AlignCenterVertical, run: () => editor.alignSelected('center') },
-				{ id: 'right', label: 'Align right', icon: AlignEndVertical, run: () => editor.alignSelected('right') },
-				{ id: 'top', label: 'Align top', icon: AlignStartHorizontal, run: () => editor.alignSelected(undefined, 'top') },
-				{ id: 'vcenter', label: 'Align vertical center', icon: AlignCenterHorizontal, run: () => editor.alignSelected(undefined, 'middle') },
-				{ id: 'bottom', label: 'Align bottom', icon: AlignEndHorizontal, run: () => editor.alignSelected(undefined, 'bottom') },
-				{ id: 'forward', label: 'Bring forward', icon: ArrowUp, run: () => editor.orderSelected('forward') },
-				{ id: 'backward', label: 'Send backward', icon: ArrowDown, run: () => editor.orderSelected('backward') },
-				{ id: 'front', label: 'Bring to front', icon: BringToFront, run: () => editor.orderSelected('front') },
-				{ id: 'back', label: 'Send to back', icon: SendToBack, run: () => editor.orderSelected('back') },
-				{ id: 'duplicate', label: 'Duplicate selection', icon: Copy, hint: 'Ctrl D', run: () => editor.selectedId && editor.duplicateNode(editor.selectedId) },
-				{ id: 'delete', label: 'Delete selection', icon: Trash2, hint: 'Del', run: () => editor.selectedId && editor.removeNode(editor.selectedId) },
+				{ id: 'left', label: 'Align left', icon: AlignStartVertical, run: () => editor.alignSelection('left') },
+				{ id: 'hcenter', label: 'Align horizontal center', icon: AlignCenterVertical, run: () => editor.alignSelection('center') },
+				{ id: 'right', label: 'Align right', icon: AlignEndVertical, run: () => editor.alignSelection('right') },
+				{ id: 'top', label: 'Align top', icon: AlignStartHorizontal, run: () => editor.alignSelection(undefined, 'top') },
+				{ id: 'vcenter', label: 'Align vertical center', icon: AlignCenterHorizontal, run: () => editor.alignSelection(undefined, 'middle') },
+				{ id: 'bottom', label: 'Align bottom', icon: AlignEndHorizontal, run: () => editor.alignSelection(undefined, 'bottom') },
+				...(distributableCount >= 3
+					? [
+							{ id: 'distribute-h', label: 'Distribute horizontally', icon: AlignHorizontalDistributeCenter, run: () => editor.distributeSelection('horizontal') },
+							{ id: 'distribute-v', label: 'Distribute vertically', icon: AlignVerticalDistributeCenter, run: () => editor.distributeSelection('vertical') },
+						]
+					: []),
+				{ id: 'group', label: 'Group selection', icon: Group, hint: 'Ctrl G', run: () => editor.groupSelected() },
+				...(canUngroup
+					? [{ id: 'ungroup', label: 'Ungroup selection', icon: Ungroup, hint: 'Ctrl Shift G', run: () => editor.ungroupSelected() }]
+					: []),
+				{ id: 'forward', label: 'Bring forward', icon: ArrowUp, run: () => editor.orderSelection('forward') },
+				{ id: 'backward', label: 'Send backward', icon: ArrowDown, run: () => editor.orderSelection('backward') },
+				{ id: 'front', label: 'Bring to front', icon: BringToFront, run: () => editor.orderSelection('front') },
+				{ id: 'back', label: 'Send to back', icon: SendToBack, run: () => editor.orderSelection('back') },
+				{ id: 'duplicate', label: 'Duplicate selection', icon: Copy, hint: 'Ctrl D', run: () => editor.duplicateSelected() },
+				{ id: 'delete', label: 'Delete selection', icon: Trash2, hint: 'Del', run: () => editor.removeSelected() },
 			];
 			for (const item of alignments) {
 				list.push(
@@ -162,9 +192,9 @@
 			list.push(
 				arrange({
 					id: 'arrange:lock',
-					label: selected.locked ? 'Unlock selection' : 'Lock selection',
-					icon: selected.locked ? Unlock : Lock,
-					run: () => editor.updateNode(selected.id, (node) => (node.locked = !node.locked)),
+					label: allLocked ? 'Unlock selection' : 'Lock selection',
+					icon: allLocked ? Unlock : Lock,
+					run: () => editor.toggleSelectionLock(),
 				})
 			);
 		}

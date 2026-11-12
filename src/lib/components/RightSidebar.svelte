@@ -22,8 +22,10 @@
 		AlignCenterVertical,
 		AlignEndHorizontal,
 		AlignEndVertical,
+		AlignHorizontalDistributeCenter,
 		AlignStartHorizontal,
 		AlignStartVertical,
+		AlignVerticalDistributeCenter,
 		ArrowDown,
 		ArrowUp,
 		BringToFront,
@@ -32,6 +34,7 @@
 		Code2,
 		Component as ComponentIcon,
 		Copy,
+		Group,
 		ImagePlus,
 		LayoutGrid,
 		Lock,
@@ -43,7 +46,9 @@
 		TextAlignCenter,
 		TextAlignEnd,
 		TextAlignStart,
+		Trash2,
 		Type,
+		Ungroup,
 		Unlock,
 	} from '@lucide/svelte';
 
@@ -57,6 +62,8 @@
 	let feedbackTimer: ReturnType<typeof setTimeout> | undefined;
 
 	const selected = $derived(editor.selectedNode);
+	const selectedCount = $derived(editor.selectedIds.length);
+	const canUngroup = $derived(editor.selectedNodes.some((node) => node.group === true));
 	const alignTarget = $derived(
 		selected && editor.findParent(selected.id)?.parent ? 'parent' : 'screen'
 	);
@@ -284,7 +291,155 @@
 
 		<!-- Inspector -->
 		<TabsContent value="inspector" class="m-0 min-h-0 flex-1 overflow-y-auto">
-			{#if !selected}
+			{#if selectedCount > 1}
+				<div class="flex h-full flex-col">
+					<section class="border-b border-border px-4 py-3">
+						<p class="text-xs font-medium text-foreground">
+							{selectedCount} elements selected
+						</p>
+						<p class="mt-1 text-[11px] leading-relaxed text-muted-foreground">
+							Align, distribute, group or duplicate the selection. Shift-click layers or drag
+							a marquee on empty canvas to extend it.
+						</p>
+					</section>
+
+					<InspectorSection title="Align & distribute" icon={LayoutGrid}>
+						<div class="space-y-2">
+							<div class="flex items-center justify-between gap-2">
+								<span class="text-[10px] text-muted-foreground">Align to selection</span>
+								<div class="flex items-center gap-0.5">
+									<Button
+										variant="ghost"
+										size="icon-xs"
+										onclick={() => editor.alignSelection('left')}
+										title="Align left"
+										aria-label="Align left"
+									>
+										<AlignStartVertical class="size-3.5" />
+									</Button>
+									<Button
+										variant="ghost"
+										size="icon-xs"
+										onclick={() => editor.alignSelection('center')}
+										title="Align horizontal center"
+										aria-label="Align horizontal center"
+									>
+										<AlignCenterVertical class="size-3.5" />
+									</Button>
+									<Button
+										variant="ghost"
+										size="icon-xs"
+										onclick={() => editor.alignSelection('right')}
+										title="Align right"
+										aria-label="Align right"
+									>
+										<AlignEndVertical class="size-3.5" />
+									</Button>
+									<span class="mx-1 h-4 w-px bg-border"></span>
+									<Button
+										variant="ghost"
+										size="icon-xs"
+										onclick={() => editor.alignSelection(undefined, 'top')}
+										title="Align top"
+										aria-label="Align top"
+									>
+										<AlignStartHorizontal class="size-3.5" />
+									</Button>
+									<Button
+										variant="ghost"
+										size="icon-xs"
+										onclick={() => editor.alignSelection(undefined, 'middle')}
+										title="Align vertical center"
+										aria-label="Align vertical center"
+									>
+										<AlignCenterHorizontal class="size-3.5" />
+									</Button>
+									<Button
+										variant="ghost"
+										size="icon-xs"
+										onclick={() => editor.alignSelection(undefined, 'bottom')}
+										title="Align bottom"
+										aria-label="Align bottom"
+									>
+										<AlignEndHorizontal class="size-3.5" />
+									</Button>
+								</div>
+							</div>
+							<div class="flex items-center justify-between gap-2">
+								<span class="text-[10px] text-muted-foreground">Distribute</span>
+								<div class="flex items-center gap-0.5">
+									<Button
+										variant="ghost"
+										size="icon-xs"
+										disabled={selectedCount < 3}
+										onclick={() => editor.distributeSelection('horizontal')}
+										title="Distribute horizontally"
+										aria-label="Distribute horizontally"
+									>
+										<AlignHorizontalDistributeCenter class="size-3.5" />
+									</Button>
+									<Button
+										variant="ghost"
+										size="icon-xs"
+										disabled={selectedCount < 3}
+										onclick={() => editor.distributeSelection('vertical')}
+										title="Distribute vertically"
+										aria-label="Distribute vertically"
+									>
+										<AlignVerticalDistributeCenter class="size-3.5" />
+									</Button>
+								</div>
+							</div>
+						</div>
+					</InspectorSection>
+
+					<InspectorSection title="Selection" icon={ComponentIcon} class="border-b-0">
+						<div class="grid grid-cols-2 gap-2">
+							<Button
+								variant="outline"
+								size="sm"
+								class="h-8 justify-start gap-1.5 text-xs"
+								onclick={() => editor.groupSelected()}
+							>
+								<Group class="size-3.5" />
+								Group
+							</Button>
+							<Button
+								variant="outline"
+								size="sm"
+								class="h-8 justify-start gap-1.5 text-xs"
+								disabled={!canUngroup}
+								onclick={() => editor.ungroupSelected()}
+							>
+								<Ungroup class="size-3.5" />
+								Ungroup
+							</Button>
+							<Button
+								variant="outline"
+								size="sm"
+								class="h-8 justify-start gap-1.5 text-xs"
+								onclick={() => editor.duplicateSelected()}
+							>
+								<Copy class="size-3.5" />
+								Duplicate
+							</Button>
+							<Button
+								variant="outline"
+								size="sm"
+								class="h-8 justify-start gap-1.5 text-xs text-destructive"
+								onclick={() => editor.removeSelected()}
+							>
+								<Trash2 class="size-3.5" />
+								Delete
+							</Button>
+						</div>
+						<p class="mt-3 text-[10px] leading-relaxed text-muted-foreground/70">
+							Drag a layer onto a frame/panel to reparent it. Drop near the top or bottom
+							edge of a row to reorder.
+						</p>
+					</InspectorSection>
+				</div>
+			{:else if !selected}
 				<div class="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
 					<div class="flex size-9 items-center justify-center rounded-lg border border-border bg-card">
 						<MousePointer2 class="size-4 text-muted-foreground" />

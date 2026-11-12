@@ -22,6 +22,80 @@
 
 	let renamingId = $state<string | null>(null);
 	let renameValue = $state('');
+	let dragId = $state<string | null>(null);
+	let dropTarget = $state<{ id: string; position: 'before' | 'after' | 'inside' } | null>(
+		null
+	);
+
+	function isContainer(node: UINode): boolean {
+		return node.type === 'frame' || node.type === 'panel';
+	}
+
+	function handleDragStart(event: DragEvent, node: UINode) {
+		dragId = node.id;
+		if (event.dataTransfer) {
+			event.dataTransfer.effectAllowed = 'move';
+			event.dataTransfer.setData('text/plain', node.id);
+		}
+	}
+
+	function handleDragOver(event: DragEvent, node: UINode) {
+		if (
+			!dragId ||
+			dragId === node.id ||
+			node.locked ||
+			editor.isDescendant(dragId, node.id)
+		) {
+			dropTarget = null;
+			return;
+		}
+		event.preventDefault();
+		const row = event.currentTarget as HTMLElement;
+		const rect = row.getBoundingClientRect();
+		const ratio = rect.height > 0 ? (event.clientY - rect.top) / rect.height : 0.5;
+		let position: 'before' | 'after' | 'inside';
+		if (isContainer(node) && ratio > 0.3 && ratio < 0.7) {
+			position = 'inside';
+		} else {
+			position = ratio < 0.5 ? 'before' : 'after';
+		}
+		dropTarget = { id: node.id, position };
+		if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+	}
+
+	function handleDrop(event: DragEvent, node: UINode) {
+		event.preventDefault();
+		const dragged = dragId;
+		const target = dropTarget;
+		dragId = null;
+		dropTarget = null;
+		if (!dragged || !target || target.id !== node.id) return;
+
+		if (target.position === 'inside') {
+			editor.reparentNode(dragged, node.id, node.children.length);
+			return;
+		}
+
+		const location = editor.findParent(node.id);
+		if (!location) return;
+		const parentId = location.parent?.id ?? null;
+		// The layer list is reversed for display: visually "before" a row means
+		// a higher paint index than that row.
+		const index = target.position === 'before' ? location.index + 1 : location.index;
+		editor.reparentNode(dragged, parentId, index);
+	}
+
+	function handleDragEnd() {
+		dragId = null;
+		dropTarget = null;
+	}
+
+	function dropClass(node: UINode): string {
+		if (!dropTarget || dropTarget.id !== node.id) return '';
+		if (dropTarget.position === 'inside') return 'ring-2 ring-ring ring-inset';
+		if (dropTarget.position === 'before') return 'border-t-2 border-t-ring';
+		return 'border-b-2 border-b-ring';
+	}
 
 	function startRename(node: UINode) {
 		renamingId = node.id;
@@ -61,12 +135,21 @@
 		{#each [...list].reverse() as node (node.id)}
 			{@const hasChildren = node.children.length > 0}
 			{@const isExpanded = expanded.has(node.id)}
-			{@const isSelected = editor.selectedId === node.id}
+			{@const isSelected = editor.selectedIds.includes(node.id)}
 			<li>
 				<div
+					draggable={!node.locked && renamingId !== node.id}
+					ondragstart={(event) => handleDragStart(event, node)}
+					ondragover={(event) => handleDragOver(event, node)}
+					ondrop={(event) => handleDrop(event, node)}
+					ondragend={handleDragEnd}
+					role="treeitem"
+					tabindex="-1"
+					aria-selected={isSelected}
+					aria-label={node.name}
 					class="group/layer relative flex items-center rounded-md border transition-colors {isSelected
 						? 'border-border bg-accent text-accent-foreground'
-						: 'border-transparent text-foreground hover:bg-accent/60'}"
+						: 'border-transparent text-foreground hover:bg-accent/60'} {dropClass(node)}"
 				>
 					<button
 						onclick={() => onToggleExpanded(node.id)}
@@ -99,7 +182,13 @@
 									</div>
 								{:else}
 									<button
-							onclick={() => editor.selectNode(node.id)}
+							onclick={(event) => {
+								if (event.shiftKey || event.metaKey || event.ctrlKey) {
+									editor.selectNode(node.id, true);
+								} else {
+									editor.selectNode(node.id);
+								}
+							}}
 									ondblclick={(event) => {
 										event.stopPropagation();
 										startRename(node);

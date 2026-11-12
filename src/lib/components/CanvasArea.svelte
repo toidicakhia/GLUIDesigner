@@ -23,6 +23,15 @@
 		ys: number[];
 	}
 
+	interface Marquee {
+		startX: number;
+		startY: number;
+		x: number;
+		y: number;
+		width: number;
+		height: number;
+	}
+
 	let canvasEl: HTMLCanvasElement;
 	let containerEl: HTMLDivElement;
 	let rulerTopEl = $state<HTMLCanvasElement | null>(null);
@@ -36,6 +45,9 @@
 	let cursor = $state('default');
 
 	let draft = $state<Draft | null>(null);
+	let marquee = $state<Marquee | null>(null);
+	let marqueeAdditive = false;
+	let dragNodeId: string | null = null;
 	let guides = $state<{ x: number | null; y: number | null }>({ x: null, y: null });
 
 	let creating = false;
@@ -101,6 +113,8 @@
 			gridSize: editor.gridSize,
 			theme: theme.current,
 			showSelection: !editor.previewMode,
+			selectedIds: editor.selectedIds,
+			marquee,
 			guides,
 		});
 	}
@@ -116,6 +130,8 @@
 	$effect(() => {
 		void editor.nodes;
 		void editor.selectedId;
+		void editor.selectedIds;
+		void marquee;
 		void editor.zoom;
 		void editor.panX;
 		void editor.panY;
@@ -134,13 +150,15 @@
 	});
 
 	$effect(() => {
-		// Cancel a pending drawing when the active tool changes.
+		// Cancel a pending drawing or marquee when the active tool changes.
 		void editor.activeTool;
 		if (creating) {
 			creating = false;
 			draft = null;
 			clearGuides();
 		}
+		marquee = null;
+		marqueeAdditive = false;
 	});
 
 	$effect(() => {
@@ -214,12 +232,12 @@
 		for (const child of node.children) collectSubtreeIds(child, into);
 	}
 
-	function collectSnapTargets(exclude: UINode): SnapTargets {
+	function collectSnapTargets(exclude: UINode[]): SnapTargets {
 		const screen = editor.scaledResolution;
 		const xs = [0, screen.width / 2, screen.width];
 		const ys = [0, screen.height / 2, screen.height];
 		const skipped = new Set<string>();
-		collectSubtreeIds(exclude, skipped);
+		for (const node of exclude) collectSubtreeIds(node, skipped);
 
 		const visit = (nodes: UINode[]) => {
 			for (const node of nodes) {
@@ -320,6 +338,7 @@
 
 		const selected = editor.selectedNode;
 		const hit = renderer.hitTest(editor.nodes, selected, worldX, worldY, editor.zoom);
+		const additive = e.shiftKey || e.metaKey || e.ctrlKey;
 
 		if (hit.handle) {
 			activeHandle = hit.handle;
@@ -330,15 +349,36 @@
 				startNodeH = selected.transform.height;
 			}
 		} else if (hit.node) {
-			editor.selectNode(hit.node.id);
+			if (additive) {
+				editor.selectNode(hit.node.id, true);
+				return;
+			}
+			if (editor.selectedIds.includes(hit.node.id)) {
+				if (editor.selectedId !== hit.node.id) {
+					editor.setSelection(editor.selectedIds, hit.node.id);
+				}
+			} else {
+				editor.selectNode(hit.node.id);
+			}
+			dragNodeId = hit.node.id;
 			if (!hit.node.locked) {
 				isDraggingNode = true;
 				startNodeX = hit.node.transform.x;
 				startNodeY = hit.node.transform.y;
-				dragTargets = collectSnapTargets(hit.node);
+				dragTargets = collectSnapTargets(editor.topLevelSelectedNodes());
 			}
 		} else {
-			editor.selectNode(null);
+			marqueeAdditive = additive;
+			if (!additive) editor.clearSelection();
+			marquee = {
+				startX: worldX,
+				startY: worldY,
+				x: worldX,
+				y: worldY,
+				width: 0,
+				height: 0,
+			};
+			cursor = 'crosshair';
 		}
 	}
 
@@ -381,6 +421,20 @@
 			return;
 		}
 
+		if (marquee) {
+			const x = Math.min(marquee.startX, worldX);
+			const y = Math.min(marquee.startY, worldY);
+			marquee = {
+				...marquee,
+				x,
+				y,
+				width: Math.abs(worldX - marquee.startX),
+				height: Math.abs(worldY - marquee.startY),
+			};
+			cursor = 'crosshair';
+			return;
+		}
+
 		const selected = editor.selectedNode;
 		if (!selected) {
 			updateHoverCursor(e);
@@ -389,14 +443,23 @@
 
 		const dx = (e.clientX - startMouseX) / editor.zoom;
 		const dy = (e.clientY - startMouseY) / editor.zoom;
+		const dragNode = dragNodeId ? editor.findNode(dragNodeId) : selected;
 
-		if (isDraggingNode && !selected.locked) {
+		if (isDraggingNode && dragNode && !dragNode.locked) {
+			const targetX = startNodeX + dx;
+			const targetY = startNodeY + dy;
 			if (editor.smartGuides) {
-				const snapped = snapWithTargets(selected, startNodeX + dx, startNodeY + dy);
-				editor.moveNode(selected.id, snapped.x, snapped.y);
+				const snapped = snapWithTargets(dragNode, targetX, targetY);
+				editor.moveSelectedBy(
+					Math.round(snapped.x - dragNode.transform.x),
+					Math.round(snapped.y - dragNode.transform.y)
+				);
 				guides = snapped.guides;
 			} else {
-				editor.moveNode(selected.id, snap(startNodeX + dx), snap(startNodeY + dy));
+				editor.moveSelectedBy(
+					Math.round(snap(targetX) - dragNode.transform.x),
+					Math.round(snap(targetY) - dragNode.transform.y)
+				);
 				clearGuides();
 			}
 			cursor = 'grabbing';
@@ -481,8 +544,15 @@
 
 	function handleMouseUp() {
 		if (creating) finishDraft();
+		if (marquee) {
+			editor.selectInRect(marquee, marqueeAdditive);
+			marquee = null;
+			marqueeAdditive = false;
+		}
+		editor.endHistoryGesture();
 		isPanning = false;
 		isDraggingNode = false;
+		dragNodeId = null;
 		activeHandle = null;
 		dragTargets = { xs: [], ys: [] };
 		clearGuides();
@@ -744,7 +814,14 @@
 		}
 
 		if (e.key === 'Delete' || e.key === 'Backspace') {
-			if (editor.selectedId) editor.removeNode(editor.selectedId);
+			editor.removeSelected();
+		} else if (lowerKey === 'a' && mod) {
+			e.preventDefault();
+			editor.selectAll();
+		} else if (lowerKey === 'g' && mod) {
+			e.preventDefault();
+			if (e.shiftKey) editor.ungroupSelected();
+			else editor.groupSelected();
 		} else if (lowerKey === 'z' && mod && !e.shiftKey) {
 			e.preventDefault();
 			editor.undo();
@@ -753,7 +830,7 @@
 			editor.redo();
 		} else if (lowerKey === 'd' && mod) {
 			e.preventDefault();
-			if (editor.selectedId) editor.duplicateNode(editor.selectedId);
+			editor.duplicateSelected();
 		} else if (lowerKey === 'c' && mod) {
 			e.preventDefault();
 			void editor.copySelected();
@@ -765,40 +842,34 @@
 			void editor.paste();
 		} else if ((lowerKey === ']' || lowerKey === '}') && mod) {
 			e.preventDefault();
-			if (editor.selectedId) {
-				if (e.shiftKey) editor.bringToFront(editor.selectedId);
-				else editor.bringForward(editor.selectedId);
-			}
+			editor.orderSelection(e.shiftKey ? 'front' : 'forward');
 		} else if ((lowerKey === '[' || lowerKey === '{') && mod) {
 			e.preventDefault();
-			if (editor.selectedId) {
-				if (e.shiftKey) editor.sendToBack(editor.selectedId);
-				else editor.sendBackward(editor.selectedId);
-			}
+			editor.orderSelection(e.shiftKey ? 'back' : 'backward');
 		} else if (mod && (e.key === '0' || e.key === '=' || e.key === '+' || e.key === '-')) {
 			e.preventDefault();
 			if (e.key === '0') zoomTo(1);
 			else zoomTo(editor.zoom * (e.key === '-' ? 1 / 1.2 : 1.2));
 		} else if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
 			if (isArrowWidget(e.target)) return;
-			const selected = editor.selectedNode;
-			if (selected && !selected.locked) {
+			const step = e.shiftKey ? 5 : 1;
+			const dx =
+				e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0;
+			const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0;
+			if (editor.selectedIds.length > 0) {
 				e.preventDefault();
-				const step = e.shiftKey ? 5 : 1;
-				const x =
-					selected.transform.x +
-					(e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0);
-				const y =
-					selected.transform.y +
-					(e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0);
-				editor.moveNode(selected.id, x, y);
+				editor.moveSelectedBy(dx, dy);
 			}
 		}
 	}
 
 	function handleWindowBlur() {
+		editor.endHistoryGesture();
 		isPanning = false;
 		isDraggingNode = false;
+		dragNodeId = null;
+		marquee = null;
+		marqueeAdditive = false;
 		activeHandle = null;
 		creating = false;
 		draft = null;
@@ -817,6 +888,9 @@
 				else if (editor.activeTool !== 'select') cursor = 'crosshair';
 				else cursor = 'default';
 			}
+		}
+		if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
+			editor.endHistoryGesture();
 		}
 	}
 

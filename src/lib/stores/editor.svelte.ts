@@ -32,6 +32,7 @@ interface SessionSnapshot {
 	name: string;
 	nodes: UINode[];
 	selectedId: string | null;
+	selectedIds: string[];
 	zoom: number;
 	panX: number;
 	panY: number;
@@ -55,6 +56,7 @@ function numberOr(value: unknown, fallback: number, min = -Infinity, max = Infin
 class EditorState {
 	nodes = $state<UINode[]>([]);
 	selectedId = $state<string | null>(null);
+	selectedIds = $state<string[]>([]);
 	documentName = $state('Untitled UI');
 
 	// Canvas viewport
@@ -104,6 +106,7 @@ class EditorState {
 			this.nodes = normalizeNodes(JSON.parse(JSON.stringify(defaultTemplate.nodes)));
 			this.documentName = defaultTemplate.name;
 			this.selectedId = this.nodes[0]?.id ?? null;
+			this.selectedIds = this.selectedId ? [this.selectedId] : [];
 		}
 	}
 
@@ -118,6 +121,7 @@ class EditorState {
 			name: this.documentName,
 			nodes: this.nodes,
 			selectedId: this.selectedId,
+			selectedIds: this.selectedIds,
 			zoom: this.zoom,
 			panX: this.panX,
 			panY: this.panY,
@@ -238,10 +242,7 @@ class EditorState {
 
 			this.recordHistory(true);
 			this.applyDocument(result.document);
-			this.selectedId =
-				typeof data.selectedId === 'string' && this.findNode(data.selectedId)
-					? data.selectedId
-					: (this.nodes[0]?.id ?? null);
+			this.restoreSelection(data);
 			this.zoom = numberOr(data.zoom, this.zoom, 0.2, 4);
 			this.panX = numberOr(data.panX, this.panX);
 			this.panY = numberOr(data.panY, this.panY);
@@ -288,10 +289,7 @@ class EditorState {
 			}
 
 			this.applyDocument(result.document);
-			this.selectedId =
-				typeof data.selectedId === 'string' && this.findNode(data.selectedId)
-					? data.selectedId
-					: (this.nodes[0]?.id ?? null);
+			this.restoreSelection(data);
 
 			this.zoom = numberOr(data.zoom, 1, 0.2, 4);
 			this.panX = numberOr(data.panX, 80);
@@ -340,6 +338,34 @@ class EditorState {
 		this.guiScale = document.guiScale;
 		this.documentName = document.name ?? 'Untitled UI';
 		this.selectedId = this.nodes[0]?.id ?? null;
+		this.selectedIds = this.selectedId ? [this.selectedId] : [];
+	}
+
+	/** Restores selectedIds/selectedId, including pre-multi-selection snapshots. */
+	private restoreSelection(data: { selectedId?: unknown; selectedIds?: unknown }) {
+		const restoredIds = Array.isArray(data.selectedIds)
+			? data.selectedIds.filter(
+					(id): id is string =>
+						typeof id === 'string' && Boolean(this.findNode(id))
+				)
+			: [];
+		const legacySelection =
+			typeof data.selectedId === 'string' && this.findNode(data.selectedId)
+				? data.selectedId
+				: null;
+		this.selectedIds =
+			restoredIds.length > 0
+				? [...new Set(restoredIds)]
+				: legacySelection
+					? [legacySelection]
+					: this.nodes[0]
+						? [this.nodes[0].id]
+						: [];
+		this.selectedId =
+			typeof data.selectedId === 'string' &&
+			this.selectedIds.includes(data.selectedId)
+				? data.selectedId
+				: (this.selectedIds[this.selectedIds.length - 1] ?? null);
 	}
 
 	// ---------------------------------------------------------------- traversal
@@ -433,6 +459,12 @@ class EditorState {
 		this.unsavedChanges = true;
 	}
 
+	/** Ends a drag/nudge so the next gesture always starts a fresh undo step. */
+	endHistoryGesture() {
+		this.lastHistoryAt = 0;
+		this.lastHistoryKey = '';
+	}
+
 	private touch() {
 		this.revision++;
 		this.unsavedChanges = true;
@@ -442,6 +474,7 @@ class EditorState {
 		return JSON.stringify({
 			nodes: this.nodes,
 			selectedId: this.selectedId,
+			selectedIds: this.selectedIds,
 			documentName: this.documentName,
 			resolution: { ...this.resolution },
 			guiScale: this.guiScale,
@@ -452,6 +485,7 @@ class EditorState {
 		const parsed = JSON.parse(entry) as {
 			nodes?: unknown;
 			selectedId?: unknown;
+			selectedIds?: unknown;
 			documentName?: unknown;
 			resolution?: unknown;
 			guiScale?: unknown;
@@ -460,10 +494,24 @@ class EditorState {
 		this.nodes = nodes;
 		const previousSelection =
 			typeof parsed.selectedId === 'string' ? parsed.selectedId : null;
+		const previousSelectionList = Array.isArray(parsed.selectedIds)
+			? parsed.selectedIds.filter(
+					(id): id is string =>
+						typeof id === 'string' && Boolean(this.findNode(id))
+				)
+			: [];
+		this.selectedIds =
+			previousSelectionList.length > 0
+				? [...new Set(previousSelectionList)]
+				: previousSelection && this.findNode(previousSelection)
+					? [previousSelection]
+					: this.nodes[0]
+						? [this.nodes[0].id]
+						: [];
 		this.selectedId =
-			previousSelection && this.findNode(previousSelection)
+			previousSelection && this.selectedIds.includes(previousSelection)
 				? previousSelection
-				: (this.nodes[0]?.id ?? null);
+				: (this.selectedIds[this.selectedIds.length - 1] ?? null);
 
 		if (typeof parsed.documentName === 'string') {
 			this.documentName = parsed.documentName;
@@ -521,8 +569,128 @@ class EditorState {
 		this.activeTool = tool;
 	}
 
-	selectNode(id: string | null) {
-		this.selectedId = id;
+	selectNode(id: string | null, additive = false) {
+		if (!id) {
+			if (!additive) {
+				this.selectedId = null;
+				this.selectedIds = [];
+			}
+			return;
+		}
+		if (!additive) {
+			this.selectedId = id;
+			this.selectedIds = [id];
+			return;
+		}
+		if (this.selectedIds.includes(id)) {
+			const next = this.selectedIds.filter((selected) => selected !== id);
+			this.selectedIds = next;
+			this.selectedId = next[next.length - 1] ?? null;
+		} else {
+			this.selectedIds = [...this.selectedIds, id];
+			this.selectedId = id;
+		}
+	}
+
+	clearSelection() {
+		this.selectedId = null;
+		this.selectedIds = [];
+	}
+
+	setSelection(ids: string[], primary: string | null = null) {
+		const unique = [...new Set(ids)].filter((id) => Boolean(this.findNode(id)));
+		this.selectedIds = unique;
+		this.selectedId =
+			primary && unique.includes(primary)
+				? primary
+				: (unique[unique.length - 1] ?? null);
+	}
+
+	get selectedNodes(): UINode[] {
+		return this.selectedIds
+			.map((id) => this.findNode(id))
+			.filter((node): node is UINode => node !== null);
+	}
+
+	get selectionCount(): number {
+		return this.selectedIds.length;
+	}
+
+	/** Selected nodes whose ancestors are not also selected, in paint order. */
+	topLevelSelectedNodes(): UINode[] {
+		const selected = new Set(this.selectedIds);
+		const result: UINode[] = [];
+		const walk = (list: UINode[]) => {
+			for (const node of list) {
+				if (selected.has(node.id)) result.push(node);
+				else walk(node.children);
+			}
+		};
+		walk(this.nodes);
+		return result;
+	}
+
+	private boundsOf(nodes: UINode[]): { x: number; y: number; width: number; height: number } | null {
+		if (nodes.length === 0) return null;
+		let minX = Infinity;
+		let minY = Infinity;
+		let maxX = -Infinity;
+		let maxY = -Infinity;
+		for (const node of nodes) {
+			minX = Math.min(minX, node.transform.x);
+			minY = Math.min(minY, node.transform.y);
+			maxX = Math.max(maxX, node.transform.x + node.transform.width);
+			maxY = Math.max(maxY, node.transform.y + node.transform.height);
+		}
+		return { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
+	}
+
+	selectionBounds(): { x: number; y: number; width: number; height: number } | null {
+		return this.boundsOf(this.topLevelSelectedNodes());
+	}
+
+	private hasLockedAncestor(id: string): boolean {
+		let location = this.findParent(id);
+		while (location?.parent) {
+			if (location.parent.locked) return true;
+			location = this.findParent(location.parent.id);
+		}
+		return false;
+	}
+
+	selectAll() {
+		this.setSelection(
+			this.nodes.filter((node) => node.visible && !node.locked).map((node) => node.id)
+		);
+	}
+
+	selectInRect(
+		rect: { x: number; y: number; width: number; height: number },
+		additive = false
+	) {
+		const right = rect.x + rect.width;
+		const bottom = rect.y + rect.height;
+		const hits = this.nodes
+			.filter((node) => {
+				if (!node.visible || node.locked) return false;
+				const { x, y, width, height } = node.transform;
+				return x < right && x + width > rect.x && y < bottom && y + height > rect.y;
+			})
+			.map((node) => node.id);
+		if (additive) {
+			this.setSelection([...this.selectedIds, ...hits], hits[hits.length - 1] ?? this.selectedId);
+		} else {
+			this.setSelection(hits);
+		}
+	}
+
+	isDescendant(ancestorId: string, nodeId: string): boolean {
+		let location = this.findParent(nodeId);
+		while (location?.parent) {
+			if (location.parent.id === ancestorId) return true;
+			location = this.findParent(location.parent.id);
+		}
+		return false;
 	}
 
 	/** Adds a node using the current selection as the target container. */
@@ -565,7 +733,7 @@ class EditorState {
 			this.nodes.push(node);
 		}
 
-		this.selectedId = node.id;
+		this.selectNode(node.id);
 		this.touch();
 		return node;
 	}
@@ -604,6 +772,63 @@ class EditorState {
 		else if (action === 'backward') this.sendBackward(this.selectedId);
 		else if (action === 'front') this.bringToFront(this.selectedId);
 		else this.sendToBack(this.selectedId);
+	}
+
+	/** Z-order action across the whole selection, preserving relative order. */
+	orderSelection(action: 'forward' | 'backward' | 'front' | 'back') {
+		const selected = this.topLevelSelectedNodes().filter((node) => !node.locked);
+		if (selected.length === 0) return;
+		if (selected.length === 1) {
+			this.orderSelected(action);
+			return;
+		}
+
+		const lists = new Map<UINode[], Set<string>>();
+		for (const node of selected) {
+			const location = this.findParent(node.id);
+			const list = location?.parent ? location.parent.children : this.nodes;
+			let ids = lists.get(list);
+			if (!ids) {
+				ids = new Set<string>();
+				lists.set(list, ids);
+			}
+			ids.add(node.id);
+		}
+
+		this.recordHistory(true);
+		for (const [list, ids] of lists) {
+			if (action === 'front' || action === 'back') {
+				const moved = list.filter((node) => ids.has(node.id));
+				for (const node of moved) list.splice(list.indexOf(node), 1);
+				if (action === 'front') list.push(...moved);
+				else list.unshift(...moved);
+			} else if (action === 'forward') {
+				for (let index = list.length - 2; index >= 0; index--) {
+					if (ids.has(list[index].id) && !ids.has(list[index + 1].id)) {
+						const [node] = list.splice(index, 1);
+						list.splice(index + 1, 0, node);
+					}
+				}
+			} else {
+				for (let index = 1; index < list.length; index++) {
+					if (ids.has(list[index].id) && !ids.has(list[index - 1].id)) {
+						const [node] = list.splice(index, 1);
+						list.splice(index - 1, 0, node);
+					}
+				}
+			}
+		}
+		this.touch();
+	}
+
+	/** Locks the selection when any node is unlocked, otherwise unlocks it. */
+	toggleSelectionLock() {
+		const nodes = this.topLevelSelectedNodes();
+		if (nodes.length === 0) return;
+		const unlock = nodes.every((node) => node.locked);
+		this.recordHistory(true);
+		for (const node of nodes) node.locked = !unlock;
+		this.touch();
 	}
 
 	moveNode(id: string, x: number, y: number) {
@@ -651,7 +876,7 @@ class EditorState {
 					targetY - node.transform.y
 				);
 				parent.children.push(node);
-				this.selectedId = node.id;
+				this.selectNode(node.id);
 				this.touch();
 				return node;
 			}
@@ -660,35 +885,254 @@ class EditorState {
 		const cascade = (this.nodes.length % 8) * 12;
 		this.offsetSubtree(node, cascade, cascade);
 		this.nodes.push(node);
-		this.selectedId = node.id;
+		this.selectNode(node.id);
 		this.touch();
 		return node;
 	}
 
+	private removeNodeInternal(id: string, record = true): UINode | null {
+		const node = this.findNode(id);
+		if (!node || node.locked) return null;
+		const location = this.findSiblingList(id);
+		if (!location) return null;
+
+		if (record) this.recordHistory(true);
+		location.list.splice(location.index, 1);
+		// Descendants of the removed node may also have been selected.
+		this.selectedIds = this.selectedIds.filter(
+			(selected) => selected !== id && Boolean(this.findNode(selected))
+		);
+		if (!this.selectedId || !this.selectedIds.includes(this.selectedId)) {
+			this.selectedId = this.selectedIds[this.selectedIds.length - 1] ?? null;
+		}
+		if (record) this.touch();
+		return node;
+	}
+
 	removeNode(id: string) {
+		return this.removeNodeInternal(id, true);
+	}
+
+	/** Removes every top-level selected node as one undoable step. */
+	removeSelected() {
+		const nodes = this.topLevelSelectedNodes().filter((node) => !node.locked);
+		if (nodes.length === 0) return;
+		this.recordHistory(true);
+		for (const node of nodes) this.removeNodeInternal(node.id, false);
+		this.clearSelection();
+		this.touch();
+	}
+
+	/** Detaches a node without recording history or touching selection. */
+	private detachNode(id: string): UINode | null {
+		const location = this.findSiblingList(id);
+		if (!location) return null;
+		const [node] = location.list.splice(location.index, 1);
+		return node ?? null;
+	}
+
+	/** Moves all top-level selected nodes by a delta as one coalesced step. */
+	moveSelectedBy(dx: number, dy: number) {
+		if (dx === 0 && dy === 0) return;
+		const nodes = this.topLevelSelectedNodes().filter((node) => !node.locked);
+		if (nodes.length === 0) return;
+		const key = nodes
+			.map((node) => node.id)
+			.sort()
+			.join(',');
+		this.recordHistory(false, `move:${key}`);
+		for (const node of nodes) this.offsetSubtree(node, dx, dy);
+		this.touch();
+	}
+
+	/** Duplicates every top-level selected node and selects the copies. */
+	duplicateSelected() {
+		const nodes = this.topLevelSelectedNodes();
+		if (nodes.length === 0) return;
+		this.recordHistory(true);
+		const copies: UINode[] = [];
+		for (const node of nodes) {
+			const location = this.findParent(node.id);
+			const copy = JSON.parse(JSON.stringify(node)) as UINode;
+			regenerateNodeIds(copy);
+			copy.name = `${copy.name} (Copy)`;
+			this.offsetSubtree(copy, 15, 15);
+			if (location?.parent) {
+				location.parent.children.splice(location.index + 1, 0, copy);
+			} else {
+				this.nodes.splice(location ? location.index + 1 : this.nodes.length, 0, copy);
+			}
+			copies.push(copy);
+		}
+		this.setSelection(
+			copies.map((copy) => copy.id),
+			copies[copies.length - 1]?.id ?? null
+		);
+		this.touch();
+	}
+
+	/** Reparents/reorders a node while preserving its absolute coordinates. */
+	reparentNode(id: string, parentId: string | null, index: number) {
 		const node = this.findNode(id);
 		if (!node || node.locked) return;
-		const location = this.findParent(id);
-		if (!location) return;
-		const parent = location.parent;
+		if (parentId === id) return;
+		if (parentId && this.isDescendant(id, parentId)) return;
+		if (parentId && this.findNode(parentId)?.locked) return;
+
+		const source = this.findSiblingList(id);
+		if (!source) return;
+		const targetParent = parentId ? this.findNode(parentId) : null;
+		if (parentId && !targetParent) return;
+		const targetList = targetParent ? targetParent.children : this.nodes;
+		let insertIndex = Math.max(0, Math.min(index, targetList.length));
+
 		this.recordHistory(true);
+		source.list.splice(source.index, 1);
+		if (source.list === targetList && source.index < insertIndex) insertIndex -= 1;
+		targetList.splice(Math.max(0, Math.min(insertIndex, targetList.length)), 0, node);
+		this.selectNode(id);
+		this.touch();
+	}
 
-		const removeRecursive = (list: UINode[]): boolean => {
-			const index = list.findIndex((node) => node.id === id);
-			if (index !== -1) {
-				list.splice(index, 1);
-				return true;
-			}
-			for (const node of list) {
-				if (removeRecursive(node.children)) return true;
-			}
-			return false;
-		};
-		removeRecursive(this.nodes);
-
-		if (this.selectedId && !this.findNode(this.selectedId)) {
-			this.selectedId = parent?.id ?? null;
+	/** Aligns multiple selected nodes to their shared selection bounds. */
+	alignSelection(horizontal?: AlignHorizontal, vertical?: AlignVertical) {
+		const nodes = this.topLevelSelectedNodes().filter((node) => !node.locked);
+		if (nodes.length < 2) {
+			this.alignSelected(horizontal, vertical, 'parent');
+			return;
 		}
+		const bounds = this.boundsOf(nodes);
+		if (!bounds) return;
+
+		this.recordHistory(true);
+		for (const node of nodes) {
+			const newX =
+				horizontal === 'left'
+					? bounds.x
+					: horizontal === 'center'
+						? bounds.x + (bounds.width - node.transform.width) / 2
+						: horizontal === 'right'
+							? bounds.x + bounds.width - node.transform.width
+							: node.transform.x;
+			const newY =
+				vertical === 'top'
+					? bounds.y
+					: vertical === 'middle'
+						? bounds.y + (bounds.height - node.transform.height) / 2
+						: vertical === 'bottom'
+							? bounds.y + bounds.height - node.transform.height
+							: node.transform.y;
+			this.offsetSubtree(
+				node,
+				Math.round(newX - node.transform.x),
+				Math.round(newY - node.transform.y)
+			);
+		}
+		this.touch();
+	}
+
+	/** Distributes 3+ selected nodes with equal gaps between the outer two. */
+	distributeSelection(axis: 'horizontal' | 'vertical') {
+		const nodes = this.topLevelSelectedNodes().filter((node) => !node.locked);
+		if (nodes.length < 3) return;
+		const sorted = [...nodes].sort((a, b) =>
+			axis === 'horizontal'
+				? a.transform.x - b.transform.x
+				: a.transform.y - b.transform.y
+		);
+		const start =
+			axis === 'horizontal'
+				? Math.min(...sorted.map((node) => node.transform.x))
+				: Math.min(...sorted.map((node) => node.transform.y));
+		const end =
+			axis === 'horizontal'
+				? Math.max(...sorted.map((node) => node.transform.x + node.transform.width))
+				: Math.max(...sorted.map((node) => node.transform.y + node.transform.height));
+		const totalSize = sorted.reduce(
+			(sum, node) =>
+				sum + (axis === 'horizontal' ? node.transform.width : node.transform.height),
+			0
+		);
+		const gap = (end - start - totalSize) / (sorted.length - 1);
+
+		this.recordHistory(true);
+		let cursor = start;
+		for (const node of sorted) {
+			const current = axis === 'horizontal' ? node.transform.x : node.transform.y;
+			const delta = Math.round(cursor - current);
+			this.offsetSubtree(node, axis === 'horizontal' ? delta : 0, axis === 'horizontal' ? 0 : delta);
+			cursor +=
+				(axis === 'horizontal' ? node.transform.width : node.transform.height) + gap;
+		}
+		this.touch();
+	}
+
+	/** Wraps the selection in a transparent frame tagged as a group. */
+	groupSelected() {
+		const selected = this.topLevelSelectedNodes().filter(
+			(node) => !node.locked && !this.hasLockedAncestor(node.id)
+		);
+		if (selected.length === 0) return;
+		const bounds = this.boundsOf(selected);
+		if (!bounds) return;
+
+		const firstParent = this.findParent(selected[0].id)?.parent ?? null;
+		const sameParent = selected.every(
+			(node) => (this.findParent(node.id)?.parent ?? null) === firstParent
+		);
+		const parent = sameParent ? firstParent : null;
+		const parentList = parent ? parent.children : this.nodes;
+		const indices = selected
+			.map((node) => parentList.indexOf(node))
+			.filter((index) => index >= 0);
+		const insertIndex =
+			sameParent && indices.length > 0 ? Math.min(...indices) : parentList.length;
+
+		this.recordHistory(true);
+		const group = createNode('frame');
+		group.name = 'Group';
+		group.group = true;
+		group.clipContent = false;
+		group.transform = {
+			x: bounds.x,
+			y: bounds.y,
+			width: Math.max(1, bounds.width),
+			height: Math.max(1, bounds.height),
+		};
+		group.anchors = { horizontal: 'left', vertical: 'top' };
+		group.style.fillType = 'none';
+		group.style.fillColor = '#00000000';
+		group.style.radius = [0, 0, 0, 0];
+		group.style.opacity = 1;
+		group.style.border = undefined;
+		group.style.shadow = undefined;
+
+		for (const node of selected) this.detachNode(node.id);
+		for (const node of selected) group.children.push(node);
+		parentList.splice(Math.max(0, Math.min(insertIndex, parentList.length)), 0, group);
+
+		this.selectNode(group.id);
+		this.touch();
+	}
+
+	/** Dissolves selected groups, leaving their children in the parent. */
+	ungroupSelected() {
+		const groups = this.topLevelSelectedNodes().filter(
+			(node) => node.group === true && !node.locked && !this.hasLockedAncestor(node.id)
+		);
+		if (groups.length === 0) return;
+
+		this.recordHistory(true);
+		const released: string[] = [];
+		for (const group of groups) {
+			const location = this.findSiblingList(group.id);
+			if (!location) continue;
+			const children = [...group.children];
+			location.list.splice(location.index, 1);
+			location.list.splice(location.index, 0, ...children);
+			for (const child of children) released.push(child.id);
+		}
+		this.setSelection(released);
 		this.touch();
 	}
 
@@ -700,8 +1144,7 @@ class EditorState {
 		const copy = JSON.parse(JSON.stringify(node)) as UINode;
 		regenerateNodeIds(copy);
 		copy.name = `${copy.name} (Copy)`;
-		copy.transform.x += 15;
-		copy.transform.y += 15;
+		this.offsetSubtree(copy, 15, 15);
 
 		const location = this.findParent(id);
 		if (location?.parent) {
@@ -709,19 +1152,19 @@ class EditorState {
 		} else {
 			this.nodes.splice(location ? location.index + 1 : this.nodes.length, 0, copy);
 		}
-		this.selectedId = copy.id;
+		this.selectNode(copy.id);
 		this.touch();
 	}
 
 	// ---------------------------------------------------------------- clipboard
 
 	async copySelected(): Promise<boolean> {
-		const node = this.selectedNode;
-		if (!node) return false;
+		const nodes = this.topLevelSelectedNodes();
+		if (nodes.length === 0) return false;
 		const payload = JSON.stringify({
-			kind: 'gl-ui-node',
+			kind: 'gl-ui-nodes',
 			version: DOCUMENT_VERSION,
-			node,
+			nodes,
 		});
 		this.clipboard = payload;
 		try {
@@ -734,7 +1177,7 @@ class EditorState {
 
 	async cutSelected(): Promise<boolean> {
 		const copied = await this.copySelected();
-		if (copied && this.selectedId) this.removeNode(this.selectedId);
+		if (copied) this.removeSelected();
 		return copied;
 	}
 
@@ -755,16 +1198,32 @@ class EditorState {
 			return false;
 		}
 
-		const source =
-			typeof parsed === 'object' && parsed !== null && 'node' in parsed
-				? (parsed as { node: unknown }).node
-				: parsed;
-		const node = normalizeSingleNode(source, collectNodeIds(this.nodes));
-		if (!node) return false;
+		let sources: unknown[];
+		if (Array.isArray(parsed)) {
+			sources = parsed;
+		} else if (typeof parsed === 'object' && parsed !== null && 'nodes' in parsed) {
+			const nodes = (parsed as { nodes?: unknown }).nodes;
+			sources = Array.isArray(nodes) ? nodes : [];
+		} else if (typeof parsed === 'object' && parsed !== null && 'node' in parsed) {
+			sources = [(parsed as { node: unknown }).node];
+		} else {
+			sources = [parsed];
+		}
+
+		const ids = collectNodeIds(this.nodes);
+		const pasted: UINode[] = [];
+		for (const source of sources) {
+			const node = normalizeSingleNode(source, ids);
+			if (!node) continue;
+			collectNodeIds([node], ids);
+			pasted.push(node);
+		}
+		if (pasted.length === 0) return false;
 
 		this.recordHistory(true);
-		node.transform.x += 12;
-		node.transform.y += 12;
+		for (const node of pasted) {
+			this.offsetSubtree(node, 12, 12);
+		}
 
 		const selected = this.selectedNode;
 		let parent: UINode | null = null;
@@ -777,10 +1236,13 @@ class EditorState {
 			}
 		}
 
-		if (parent) parent.children.push(node);
-		else this.nodes.push(node);
+		if (parent) parent.children.push(...pasted);
+		else this.nodes.push(...pasted);
 
-		this.selectedId = node.id;
+		this.setSelection(
+			pasted.map((node) => node.id),
+			pasted[pasted.length - 1]?.id ?? null
+		);
 		this.touch();
 		return true;
 	}
@@ -1010,6 +1472,7 @@ class EditorState {
 		this.nodes = normalizeNodes(JSON.parse(JSON.stringify(template.nodes)));
 		this.documentName = template.name;
 		this.selectedId = this.nodes[0]?.id ?? null;
+		this.selectedIds = this.selectedId ? [this.selectedId] : [];
 		this.touch();
 	}
 
@@ -1018,6 +1481,7 @@ class EditorState {
 		clearImageCache();
 		this.nodes = [];
 		this.selectedId = null;
+		this.selectedIds = [];
 		this.documentName = 'Untitled UI';
 		this.touch();
 	}

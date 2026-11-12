@@ -180,6 +180,8 @@ export interface UINode {
 	style: NodeStyle;
 	/** Clips descendants to this node's rounded-rect bounds. */
 	clipContent?: boolean;
+	/** Marks a frame created by Group selection so Ungroup is safe. */
+	group?: boolean;
 	textProps?: TextProps;
 	imageProps?: ImageProps;
 	sliderProps?: SliderProps;
