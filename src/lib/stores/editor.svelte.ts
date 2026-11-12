@@ -42,6 +42,8 @@ interface SessionSnapshot {
 	snapToGrid: boolean;
 	smartGuides: boolean;
 	showRulers: boolean;
+	showLeftSidebar: boolean;
+	showRightSidebar: boolean;
 	gridSize: number;
 }
 
@@ -73,6 +75,8 @@ class EditorState {
 	snapToGrid = $state(true);
 	smartGuides = $state(true);
 	showRulers = $state(false);
+	showLeftSidebar = $state(true);
+	showRightSidebar = $state(true);
 	gridSize = $state(10);
 	previewMode = $state(false);
 	/** Plays node animations on the canvas without entering preview mode. */
@@ -133,6 +137,8 @@ class EditorState {
 			snapToGrid: this.snapToGrid,
 			smartGuides: this.smartGuides,
 			showRulers: this.showRulers,
+			showLeftSidebar: this.showLeftSidebar,
+			showRightSidebar: this.showRightSidebar,
 			gridSize: this.gridSize,
 		};
 	}
@@ -255,6 +261,12 @@ class EditorState {
 				typeof data.smartGuides === 'boolean' ? data.smartGuides : this.smartGuides;
 			this.showRulers =
 				typeof data.showRulers === 'boolean' ? data.showRulers : this.showRulers;
+			this.showLeftSidebar =
+				typeof data.showLeftSidebar === 'boolean' ? data.showLeftSidebar : this.showLeftSidebar;
+			this.showRightSidebar =
+				typeof data.showRightSidebar === 'boolean'
+					? data.showRightSidebar
+					: this.showRightSidebar;
 			this.gridSize = numberOr(data.gridSize, this.gridSize, 1, 100);
 			this.lastSavedAt =
 				typeof data.savedAt === 'number' ? data.savedAt : this.lastSavedAt;
@@ -300,6 +312,10 @@ class EditorState {
 			this.snapToGrid = typeof data.snapToGrid === 'boolean' ? data.snapToGrid : true;
 			this.smartGuides = typeof data.smartGuides === 'boolean' ? data.smartGuides : true;
 			this.showRulers = typeof data.showRulers === 'boolean' ? data.showRulers : false;
+			this.showLeftSidebar =
+				typeof data.showLeftSidebar === 'boolean' ? data.showLeftSidebar : true;
+			this.showRightSidebar =
+				typeof data.showRightSidebar === 'boolean' ? data.showRightSidebar : true;
 			this.gridSize = numberOr(data.gridSize, 10, 1, 100);
 
 			this.historyPast = [];

@@ -21,6 +21,10 @@
 		Magnet,
 		Maximize2,
 		MousePointer2,
+		PanelLeftClose,
+		PanelLeftOpen,
+		PanelRightClose,
+		PanelRightOpen,
 		Plus,
 		Ruler,
 		Scan,
@@ -258,6 +262,39 @@
 			>
 				<Ruler class="size-3.5" />
 			</Button>
+
+			<span class="mx-0.5 h-4 w-px bg-border"></span>
+
+			<Button
+				variant={editor.showLeftSidebar ? 'secondary' : 'ghost'}
+				size="icon-sm"
+				onclick={() => (editor.showLeftSidebar = !editor.showLeftSidebar)}
+				title={editor.showLeftSidebar ? 'Hide left sidebar' : 'Show left sidebar'}
+				aria-label={editor.showLeftSidebar ? 'Hide left sidebar' : 'Show left sidebar'}
+				aria-pressed={editor.showLeftSidebar}
+			>
+				{#if editor.showLeftSidebar}
+					<PanelLeftClose class="size-3.5" />
+				{:else}
+					<PanelLeftOpen class="size-3.5" />
+				{/if}
+			</Button>
+
+			<Button
+				variant={editor.showRightSidebar ? 'secondary' : 'ghost'}
+				size="icon-sm"
+				onclick={() => (editor.showRightSidebar = !editor.showRightSidebar)}
+				title={editor.showRightSidebar ? 'Hide right sidebar' : 'Show right sidebar'}
+				aria-label={editor.showRightSidebar ? 'Hide right sidebar' : 'Show right sidebar'}
+				aria-pressed={editor.showRightSidebar}
+			>
+				{#if editor.showRightSidebar}
+					<PanelRightClose class="size-3.5" />
+				{:else}
+					<PanelRightOpen class="size-3.5" />
+				{/if}
+			</Button>
+
 			<Button
 				variant="ghost"
 				size="icon-sm"

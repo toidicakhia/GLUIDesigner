@@ -135,9 +135,13 @@
 		<Ribbon onCommandPalette={() => (isCommandOpen = true)} />
 
 		<main class="relative flex flex-1 overflow-hidden">
-			<LeftSidebar />
+			{#if editor.showLeftSidebar}
+				<LeftSidebar />
+			{/if}
 			<CanvasArea />
-			<RightSidebar />
+			{#if editor.showRightSidebar}
+				<RightSidebar />
+			{/if}
 		</main>
 	</div>
 {/if}

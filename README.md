@@ -11,7 +11,7 @@
 
 - **Figma-style Ribbon**:
   - Tool strip for **Move (V)**, **Hand (H)**, **Frame (F)**, **Rectangle (R)** and **Text (T)**.
-  - Grouped **Insert**, **Arrange** and **View** sections, plus a command palette (`Ctrl+K`).
+  - Grouped **Insert**, **Arrange** and **View** sections, plus a command palette (`Ctrl+K`). The View section can hide or restore either sidebar.
   - Draw frames, rectangles and text directly on the canvas — drag for custom bounds, click for sensible defaults. Hold `Shift` while drawing to constrain to a square.
   - **Smart guides**: edges and centers snap to nearby elements and to the screen, with Figma-style pink alignment lines. Snap-to-grid remains independent.
   - **Rulers** (`Shift+R`) with minor ticks and world-space labels that follow pan and zoom.
