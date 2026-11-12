@@ -57,6 +57,14 @@ function hasInterLabelText(node: UINode): boolean {
 				node.keybindProps?.keyLabel ||
 					(node.keybindProps?.showLabel && node.keybindProps?.label)
 			);
+		case 'tabs':
+			return Boolean(node.tabsProps?.items.trim());
+		case 'searchBar':
+			return Boolean(node.searchBarProps?.value || node.searchBarProps?.placeholder);
+		case 'moduleRow':
+			return Boolean(node.moduleRowProps?.label);
+		case 'colorSwatch':
+			return Boolean(node.colorSwatchProps?.label || node.colorSwatchProps?.showValue);
 		default:
 			return false;
 	}
@@ -207,6 +215,14 @@ function vanillaLosses(node: UINode): string[] {
 	if (node.type === 'progressBar') losses.add('progress fill is square');
 	if (node.type === 'slider') losses.add('slider track and knob are square');
 	if (node.type === 'dropdown') losses.add('chevron is replaced with the letter "v"');
+	if (node.type === 'tabs') losses.add('active tab pill renders as a sharp rectangle');
+	if (node.type === 'searchBar' && node.searchBarProps?.showIcon) {
+		losses.add('search icon is approximated with small rectangles');
+	}
+	if (node.type === 'moduleRow' && node.moduleRowProps?.showChevron) {
+		losses.add('expand arrow is drawn as a font glyph');
+	}
+	if (node.type === 'colorSwatch') losses.add('color swatch corners are square');
 
 	return [...losses];
 }

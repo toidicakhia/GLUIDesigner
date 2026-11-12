@@ -17,10 +17,12 @@ import {
 	type InteractiveControl,
 	type StateSuffix,
 } from './runtime';
+import { layoutTabs, parseTabLabels } from '../utils/tabs';
 
 function kotlinFieldType(state: ControlState): string {
 	if (state.suffix === 'Checked') return 'Boolean';
 	if (state.suffix === 'Value') return 'Float';
+	if (state.suffix === 'Index') return 'Int';
 	return 'String';
 }
 
@@ -33,7 +35,9 @@ function kotlinInitial(state: ControlState): string {
 					? node.switchProps?.checked
 					: node.type === 'checkbox'
 						? node.checkboxProps?.checked
-						: node.radioProps?.checked;
+						: node.type === 'moduleRow'
+							? node.moduleRowProps?.enabled
+							: node.radioProps?.checked;
 			return checked ? 'true' : 'false';
 		}
 		case 'Value': {
@@ -49,11 +53,20 @@ function kotlinInitial(state: ControlState): string {
 			const text =
 				node.type === 'input'
 					? node.inputProps?.value
-					: node.dropdownProps?.value;
+					: node.type === 'searchBar'
+						? node.searchBarProps?.value
+						: node.dropdownProps?.value;
 			return `"${escapeKotlin(text ?? '')}"`;
 		}
 		case 'Key':
 			return `"${escapeKotlin(node.keybindProps?.keyLabel ?? '')}"`;
+		case 'Index':
+			return String(
+				Math.min(
+					Math.max(0, parseTabLabels(node.tabsProps?.items ?? '').length - 1),
+					Math.max(0, Math.round(node.tabsProps?.activeIndex ?? 0))
+				)
+			);
 	}
 }
 
@@ -761,6 +774,136 @@ export function generateKotlinNanoVG(nodes: UINode[]): string {
 					`${p}NanoVGUtils.roundrect(${f(x)} + (${offsetExpr}), ${f(y)}, ${f(thumbLength)}, ${f(thickness)}, ${f(radius)}, ${c(thumbColor)})`
 				);
 			}
+		} else if (node.type === 'tabs' && node.tabsProps) {
+			const labels = parseTabLabels(node.tabsProps.items);
+			const layout = layoutTabs(width, height, labels);
+			if (layout) {
+				const indexField = stateFor(node, 'Index');
+				const active = clamp(node.tabsProps.activeIndex, 0, Math.max(0, labels.length - 1));
+				const activeExpr = indexField ?? String(active);
+				const activeFill = c(node.tabsProps.activeFillColor);
+				const activeBorder = c(node.tabsProps.activeBorderColor);
+				const activeText = c(node.tabsProps.activeTextColor);
+				const inactiveText = c(node.tabsProps.textColor);
+				const font = fontRef('Inter', layout.fontSize, true);
+
+				labels.forEach((label, index) => {
+					const item = layout.items[index];
+					const itemX = x + item.x;
+					const itemY = y + layout.padding;
+					lines.push(`${p}if (${activeExpr} == ${index}) {`);
+					lines.push(
+						`${p}    NanoVGUtils.roundrect(${f(itemX)}, ${f(itemY)}, ${f(item.width)}, ${f(layout.itemHeight)}, ${f(layout.itemHeight / 2)}, ${activeFill})`
+					);
+					lines.push(
+						`${p}    NanoVGUtils.roundrectStroke(${f(itemX)}, ${f(itemY)}, ${f(item.width)}, ${f(layout.itemHeight)}, ${f(layout.itemHeight / 2)}, 1f, ${activeBorder})`
+					);
+					lines.push(
+						`${p}    ${font}.text("${escapeKotlin(label)}", ${f(itemX)}, ${f(itemY)}, ${f(item.width)}, ${f(layout.itemHeight)}, ${activeText}, Alignment.CENTER)`
+					);
+					lines.push(`${p}} else {`);
+					lines.push(
+						`${p}    ${font}.text("${escapeKotlin(label)}", ${f(itemX)}, ${f(itemY)}, ${f(item.width)}, ${f(layout.itemHeight)}, ${inactiveText}, Alignment.CENTER)`
+					);
+					lines.push(`${p}}`);
+				});
+			}
+		} else if (node.type === 'searchBar' && node.searchBarProps) {
+			const { value, placeholder, textColor, placeholderColor, iconColor, showIcon } =
+				node.searchBarProps;
+			const fontSize = Math.min(16, Math.max(10, height * 0.46));
+			const iconSize = Math.min(8, Math.max(4, height * 0.34));
+			const iconCx = x + 14;
+			const iconCy = y + height / 2;
+			const iconRadius = iconSize / 2;
+			const textField = stateFor(node, 'Text');
+
+			if (showIcon) {
+				lines.push(
+					`${p}NanoVGUtils.circle(${f(iconCx)}, ${f(iconCy - 0.5)}, ${f(iconRadius)}, ${f(Math.max(1, height * 0.05))}, ${c(iconColor)})`
+				);
+				lines.push(
+					`${p}NanoVGUtils.line(${f(iconCx + iconRadius * 0.72)}, ${f(iconCy + iconRadius * 0.22)}, ${f(iconCx + iconRadius * 1.45)}, ${f(iconCy + iconRadius * 0.95)}, ${f(Math.max(1, height * 0.05))}, ${c(iconColor)})`
+				);
+			}
+
+			const left = x + (showIcon ? 26 : 12);
+			const textWidth = Math.max(0, x + width - left - 12);
+			const font = fontRef('Inter', fontSize, false);
+			if (textField) {
+				const textExpr = `(if (${textField}.isEmpty()) "${escapeKotlin(placeholder)}" else ${textField})`;
+				const colorExpr = `(if (${textField}.isEmpty()) ${c(placeholderColor)} else ${c(textColor)})`;
+				lines.push(
+					`${p}${font}.text(${textExpr}, ${f(left)}, ${f(y)}, ${f(textWidth)}, ${f(height)}, ${colorExpr}, Alignment.CENTER_LEFT)`
+				);
+			} else if (value || placeholder) {
+				const text = value || placeholder;
+				lines.push(
+					`${p}${font}.text("${escapeKotlin(text)}", ${f(left)}, ${f(y)}, ${f(textWidth)}, ${f(height)}, ${c(value ? textColor : placeholderColor)}, Alignment.CENTER_LEFT)`
+				);
+			}
+		} else if (node.type === 'moduleRow' && node.moduleRowProps) {
+			const { label, enabled, expanded, textColor, accentColor, chevronColor, showChevron } =
+				node.moduleRowProps;
+			const checkedField = stateFor(node, 'Checked');
+			const checkedExpr = checkedField ?? (enabled ? 'true' : 'false');
+			const labelColorExpr = checkedField
+				? `(if (${checkedExpr}) ${c(accentColor)} else ${c(textColor)})`
+				: c(enabled ? accentColor : textColor);
+			const fontSize = Math.min(13, Math.max(9, height * 0.38));
+			const arrowPadding = 14;
+			const labelWidth = Math.max(0, width - (showChevron ? arrowPadding + 14 : 12));
+
+			if (label) {
+				lines.push(
+					`${p}${fontRef('Inter', fontSize, false)}.text("${escapeKotlin(label)}", ${f(x + 10)}, ${f(y)}, ${f(labelWidth)}, ${f(height)}, ${labelColorExpr}, Alignment.CENTER_LEFT)`
+				);
+			}
+
+			if (showChevron && width > 24) {
+				const size = Math.min(7, Math.max(3, height * 0.2));
+				const cx = x + width - arrowPadding;
+				const cy = y + height / 2;
+				const x1 = expanded ? cx - size / 2 : cx - size / 4;
+				const y1 = expanded ? cy - size / 4 : cy - size / 2;
+				const x2 = expanded ? cx : cx + size / 4;
+				const y2 = expanded ? cy + size / 4 : cy;
+				const x3 = expanded ? cx + size / 2 : cx - size / 4;
+				const y3 = expanded ? cy - size / 4 : cy + size / 2;
+				lines.push(
+					`${p}NanoVGUtils.line(${f(x1)}, ${f(y1)}, ${f(x2)}, ${f(y2)}, 1.4f, ${c(chevronColor)})`
+				);
+				lines.push(
+					`${p}NanoVGUtils.line(${f(x2)}, ${f(y2)}, ${f(x3)}, ${f(y3)}, 1.4f, ${c(chevronColor)})`
+				);
+			}
+		} else if (node.type === 'colorSwatch' && node.colorSwatchProps) {
+			const { label, color, valueText, textColor, valueColor, showValue } =
+				node.colorSwatchProps;
+			const swatchHeight = Math.max(10, height - 8);
+			const swatchWidth = Math.min(30, swatchHeight * 1.35);
+			const swatchX = x + width - swatchWidth - 6;
+			const swatchY = y + (height - swatchHeight) / 2;
+			const valueTextWidth = showValue ? Math.min(72, width * 0.36) : 0;
+			const labelWidth = Math.max(0, swatchX - x - 16 - valueTextWidth);
+
+			if (label) {
+				lines.push(
+					`${p}${fontRef('Inter', 12, false)}.text("${escapeKotlin(label)}", ${f(x + 10)}, ${f(y)}, ${f(labelWidth)}, ${f(height)}, ${c(textColor)}, Alignment.CENTER_LEFT)`
+				);
+			}
+			if (showValue) {
+				const value = valueText || color.toUpperCase();
+				lines.push(
+					`${p}${fontRef('Inter', 10, true)}.text("${escapeKotlin(value)}", ${f(swatchX - 6 - valueTextWidth)}, ${f(y)}, ${f(valueTextWidth)}, ${f(height)}, ${c(valueColor)}, Alignment.CENTER_RIGHT)`
+				);
+			}
+			lines.push(
+				`${p}NanoVGUtils.roundrect(${f(swatchX)}, ${f(swatchY)}, ${f(swatchWidth)}, ${f(swatchHeight)}, 3f, ${c(color)})`
+			);
+			lines.push(
+				`${p}NanoVGUtils.roundrectStroke(${f(swatchX)}, ${f(swatchY)}, ${f(swatchWidth)}, ${f(swatchHeight)}, 3f, 1f, ${c('#ffffff29')})`
+			);
 		}
 
 		// 5. Text content (NVGFont parses § formatting itself)
@@ -821,7 +964,9 @@ export function generateKotlinNanoVG(nodes: UINode[]): string {
 	);
 	const scrollbars = controls.filter((control) => control.node.type === 'scrollbar');
 	const keybinds = controls.filter((control) => control.node.type === 'keybind');
-	const inputs = controls.filter((control) => control.node.type === 'input');
+	const inputs = controls.filter(
+		(control) => control.node.type === 'input' || control.node.type === 'searchBar'
+	);
 	const axisOf = (control: InteractiveControl) =>
 		control.node.type === 'scrollbar' &&
 		control.node.scrollbarProps?.orientation !== 'horizontal'
@@ -881,6 +1026,9 @@ export function generateKotlinNanoVG(nodes: UINode[]): string {
 			if (target.node.type === 'switch' || target.node.type === 'checkbox') {
 				lines.push(`            this.${target.field} = !this.${target.field}`);
 				lines.push(`            notifyChanged("${id}", this.${target.field}, 0f, "")`);
+			} else if (target.node.type === 'moduleRow') {
+				lines.push(`            this.${target.field} = !this.${target.field}`);
+				lines.push(`            notifyChanged("${id}", this.${target.field}, 0f, "")`);
 			} else if (target.node.type === 'radio') {
 				lines.push(`            this.${target.field} = true`);
 				for (const sibling of target.siblings) {
@@ -900,6 +1048,32 @@ export function generateKotlinNanoVG(nodes: UINode[]): string {
 				lines.push(
 					`            notifyChanged("${id}", false, 0f, this.${target.field})`
 				);
+			} else if (target.node.type === 'searchBar') {
+				lines.push(`            this.focusedInputId = "${id}"`);
+				lines.push(
+					`            notifyChanged("${id}", false, 0f, this.${target.field})`
+				);
+			} else if (target.node.type === 'tabs' && target.node.tabsProps) {
+				const labels = parseTabLabels(target.node.tabsProps.items);
+				const layout = layoutTabs(
+					target.node.transform.width,
+					target.node.transform.height,
+					labels
+				);
+				if (layout) {
+					lines.push('            val tabIndex = when {');
+					layout.items.forEach((item, index) => {
+						if (index < layout.items.length - 1) {
+							lines.push(
+								`                mouseX <= ${Math.round(target.node.transform.x + item.x + item.width)} -> ${index}`
+							);
+						}
+					});
+					lines.push(`                else -> ${layout.items.length - 1}`);
+					lines.push('            }');
+					lines.push(`            this.${target.field} = tabIndex`);
+					lines.push(`            notifyChanged("${id}", false, tabIndex.toFloat(), "")`);
+				}
 			} else if (target.node.type === 'dropdown') {
 				lines.push(
 					`            notifyChanged("${id}", false, 0f, this.${target.field})`

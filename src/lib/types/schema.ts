@@ -16,7 +16,11 @@ export type NodeType =
 	| 'input'
 	| 'dropdown'
 	| 'keybind'
-	| 'scrollbar';
+	| 'scrollbar'
+	| 'tabs'
+	| 'searchBar'
+	| 'moduleRow'
+	| 'colorSwatch';
 
 export const NODE_TYPES: NodeType[] = [
 	'frame',
@@ -37,6 +41,10 @@ export const NODE_TYPES: NodeType[] = [
 	'dropdown',
 	'keybind',
 	'scrollbar',
+	'tabs',
+	'searchBar',
+	'moduleRow',
+	'colorSwatch',
 ];
 
 export type EditorTool = 'select' | 'hand' | 'frame' | 'rect' | 'text';
@@ -161,6 +169,44 @@ export interface ScrollbarProps {
 	thumbColor: string;
 }
 
+export interface TabsProps {
+	/** Tab labels separated by "|" or a newline. */
+	items: string;
+	activeIndex: number;
+	textColor: string;
+	activeTextColor: string;
+	activeFillColor: string;
+	activeBorderColor: string;
+}
+
+export interface SearchBarProps {
+	value: string;
+	placeholder: string;
+	textColor: string;
+	placeholderColor: string;
+	iconColor: string;
+	showIcon: boolean;
+}
+
+export interface ModuleRowProps {
+	label: string;
+	enabled: boolean;
+	expanded: boolean;
+	textColor: string;
+	accentColor: string;
+	chevronColor: string;
+	showChevron: boolean;
+}
+
+export interface ColorSwatchProps {
+	label: string;
+	color: string;
+	valueText: string;
+	textColor: string;
+	valueColor: string;
+	showValue: boolean;
+}
+
 export type AnimationPreset =
 	| 'fade'
 	| 'slide'
@@ -247,6 +293,10 @@ export interface UINode {
 	dropdownProps?: DropdownProps;
 	keybindProps?: KeybindProps;
 	scrollbarProps?: ScrollbarProps;
+	tabsProps?: TabsProps;
+	searchBarProps?: SearchBarProps;
+	moduleRowProps?: ModuleRowProps;
+	colorSwatchProps?: ColorSwatchProps;
 	children: UINode[];
 }
 

@@ -14,6 +14,7 @@ import {
 	stripMcFormatting,
 } from './common';
 import { fitImageRect } from '../utils/imageFit';
+import { layoutTabs, parseTabLabels } from '../utils/tabs';
 import {
 	collectControlStates,
 	collectHitTargets,
@@ -27,6 +28,7 @@ import {
 function javaFieldType(state: ControlState): string {
 	if (state.suffix === 'Checked') return 'boolean';
 	if (state.suffix === 'Value') return 'double';
+	if (state.suffix === 'Index') return 'int';
 	return 'String';
 }
 
@@ -39,7 +41,9 @@ function javaInitial(state: ControlState): string {
 					? node.switchProps?.checked
 					: node.type === 'checkbox'
 						? node.checkboxProps?.checked
-						: node.radioProps?.checked;
+						: node.type === 'moduleRow'
+							? node.moduleRowProps?.enabled
+							: node.radioProps?.checked;
 			return checked ? 'true' : 'false';
 		}
 		case 'Value': {
@@ -53,11 +57,22 @@ function javaInitial(state: ControlState): string {
 		}
 		case 'Text': {
 			const text =
-				node.type === 'input' ? node.inputProps?.value : node.dropdownProps?.value;
+				node.type === 'input'
+					? node.inputProps?.value
+					: node.type === 'searchBar'
+						? node.searchBarProps?.value
+						: node.dropdownProps?.value;
 			return `"${escapeJava(text ?? '')}"`;
 		}
 		case 'Key':
 			return `"${escapeJava(node.keybindProps?.keyLabel ?? '')}"`;
+		case 'Index':
+			return String(
+				Math.min(
+					Math.max(0, parseTabLabels(node.tabsProps?.items ?? '').length - 1),
+					Math.max(0, Math.round(node.tabsProps?.activeIndex ?? 0))
+				)
+			);
 	}
 }
 
@@ -536,6 +551,110 @@ export function generateVanillaMinecraft(nodes: UINode[]): string {
 					`${p}drawRect(${intExpr(`${num(x)} + (${offsetExpr})`)}, ${int(y)}, ${intExpr(`${num(x)} + (${offsetExpr}) + ${num(thumbLength)}`)}, ${int(y + thickness)}, ${c(thumbColor)});`
 				);
 			}
+		} else if (node.type === 'tabs' && node.tabsProps) {
+			const labels = parseTabLabels(node.tabsProps.items);
+			const layout = layoutTabs(width, height, labels);
+			if (layout) {
+				const indexField = stateFor(node, 'Index');
+				const active = clamp(node.tabsProps.activeIndex, 0, Math.max(0, labels.length - 1));
+				const activeExpr = indexField ?? String(active);
+				const textY = y + (height - 8) / 2;
+
+				labels.forEach((label, index) => {
+					const item = layout.items[index];
+					const itemX = x + item.x;
+					const itemY = y + layout.padding;
+					const centerX = itemX + item.width / 2;
+					lines.push(`${p}if (${activeExpr} == ${index}) {`);
+					lines.push(
+						`${p}    drawRect(${int(itemX)}, ${int(itemY)}, ${int(itemX + item.width)}, ${int(itemY + layout.itemHeight)}, ${c(node.tabsProps?.activeFillColor ?? '#2a2b3a')});`
+					);
+					lines.push(
+						`${p}    this.drawCenteredString(this.mc.fontRendererObj, "${escapeJava(label)}", ${int(centerX)}, ${int(textY)}, ${c(node.tabsProps?.activeTextColor ?? '#fafafa')});`
+					);
+					lines.push(`${p}} else {`);
+					lines.push(
+						`${p}    this.drawCenteredString(this.mc.fontRendererObj, "${escapeJava(label)}", ${int(centerX)}, ${int(textY)}, ${c(node.tabsProps?.textColor ?? '#a1a1aa')});`
+					);
+					lines.push(`${p}}`);
+				});
+			}
+		} else if (node.type === 'searchBar' && node.searchBarProps) {
+			const { value, placeholder, textColor, placeholderColor, iconColor, showIcon } =
+				node.searchBarProps;
+			const textField = stateFor(node, 'Text');
+			const left = x + (showIcon ? 26 : 12);
+			const textY = y + (height - 8) / 2;
+
+			if (showIcon) {
+				const iconSize = Math.round(Math.min(8, Math.max(4, height * 0.34)));
+				const iconX = x + 10;
+				const iconY = y + (height - iconSize) / 2;
+				const color = c(iconColor);
+				lines.push(`${p}drawRect(${int(iconX)}, ${int(iconY)}, ${int(iconX + iconSize - 2)}, ${int(iconY + 1)}, ${color});`);
+				lines.push(`${p}drawRect(${int(iconX)}, ${int(iconY + iconSize - 3)}, ${int(iconX + iconSize - 2)}, ${int(iconY + iconSize - 2)}, ${color});`);
+				lines.push(`${p}drawRect(${int(iconX)}, ${int(iconY)}, ${int(iconX + 1)}, ${int(iconY + iconSize - 2)}, ${color});`);
+				lines.push(`${p}drawRect(${int(iconX + iconSize - 3)}, ${int(iconY)}, ${int(iconX + iconSize - 2)}, ${int(iconY + iconSize - 2)}, ${color});`);
+				lines.push(`${p}drawRect(${int(iconX + iconSize - 2)}, ${int(iconY + iconSize - 2)}, ${int(iconX + iconSize)}, ${int(iconY + iconSize)}, ${color});`);
+			}
+
+			if (textField) {
+				const textExpr = `(${textField}.isEmpty() ? "${escapeJava(placeholder)}" : ${textField})`;
+				const colorExpr = `(${textField}.isEmpty() ? ${c(placeholderColor)} : ${c(textColor)})`;
+				lines.push(
+					`${p}this.mc.fontRendererObj.drawString(${textExpr}, ${int(left)}, ${int(textY)}, ${colorExpr});`
+				);
+			} else if (value || placeholder) {
+				const text = value || placeholder;
+				lines.push(
+					`${p}this.mc.fontRendererObj.drawString("${escapeJava(text)}", ${int(left)}, ${int(textY)}, ${c(value ? textColor : placeholderColor)});`
+				);
+			}
+		} else if (node.type === 'moduleRow' && node.moduleRowProps) {
+			const { label, enabled, expanded, textColor, accentColor, chevronColor, showChevron } =
+				node.moduleRowProps;
+			const checkedField = stateFor(node, 'Checked');
+			const checkedExpr = checkedField ?? (enabled ? 'true' : 'false');
+			const labelColorExpr = checkedField
+				? `(${checkedExpr} ? ${c(accentColor)} : ${c(textColor)})`
+				: c(enabled ? accentColor : textColor);
+			if (label) {
+				lines.push(
+					`${p}this.mc.fontRendererObj.drawString("${escapeJava(label)}", ${int(x + 10)}, ${int(y + (height - 8) / 2)}, ${labelColorExpr});`
+				);
+			}
+			if (showChevron && width > 24) {
+				lines.push(
+					`${p}this.mc.fontRendererObj.drawString("${expanded ? 'v' : '>'}", ${int(x + width - 14)}, ${int(y + (height - 8) / 2)}, ${c(chevronColor)});`
+				);
+			}
+		} else if (node.type === 'colorSwatch' && node.colorSwatchProps) {
+			const { label, color, valueText, textColor, valueColor, showValue } =
+				node.colorSwatchProps;
+			const swatchHeight = Math.max(10, height - 8);
+			const swatchWidth = Math.min(30, swatchHeight * 1.35);
+			const swatchX = x + width - swatchWidth - 6;
+			const swatchY = y + (height - swatchHeight) / 2;
+			if (label) {
+				lines.push(
+					`${p}this.mc.fontRendererObj.drawString("${escapeJava(label)}", ${int(x + 10)}, ${int(y + (height - 8) / 2)}, ${c(textColor)});`
+				);
+			}
+			if (showValue) {
+				const value = valueText || color.toUpperCase();
+				lines.push(
+					`${p}this.mc.fontRendererObj.drawString("${escapeJava(value)}", ${intExpr(`${num(swatchX - 6)} - this.mc.fontRendererObj.getStringWidth("${escapeJava(value)}")`)}, ${int(y + (height - 8) / 2)}, ${c(valueColor)});`
+				);
+			}
+			lines.push(
+				`${p}drawRect(${int(swatchX)}, ${int(swatchY)}, ${int(swatchX + swatchWidth)}, ${int(swatchY + swatchHeight)}, ${c(color)});`
+			);
+			lines.push(
+				`${p}drawRect(${int(swatchX)}, ${int(swatchY)}, ${int(swatchX + swatchWidth)}, ${int(swatchY + 1)}, ${c('#ffffff29')});`
+			);
+			lines.push(
+				`${p}drawRect(${int(swatchX)}, ${int(swatchY + swatchHeight - 1)}, ${int(swatchX + swatchWidth)}, ${int(swatchY + swatchHeight)}, ${c('#ffffff29')});`
+			);
 		}
 
 		if (node.type === 'text' && textProps) {
@@ -582,7 +701,9 @@ export function generateVanillaMinecraft(nodes: UINode[]): string {
 	);
 	const scrollbars = controls.filter((control) => control.node.type === 'scrollbar');
 	const keybinds = controls.filter((control) => control.node.type === 'keybind');
-	const inputs = controls.filter((control) => control.node.type === 'input');
+	const inputs = controls.filter(
+		(control) => control.node.type === 'input' || control.node.type === 'searchBar'
+	);
 	const axisOf = (control: InteractiveControl) =>
 		control.node.type === 'scrollbar' &&
 		control.node.scrollbarProps?.orientation !== 'horizontal'
@@ -655,6 +776,11 @@ export function generateVanillaMinecraft(nodes: UINode[]): string {
 				lines.push(
 					`            this.notifyChanged("${id}", this.${target.field}, 0.0, "");`
 				);
+			} else if (target.node.type === 'moduleRow') {
+				lines.push(`            this.${target.field} = !this.${target.field};`);
+				lines.push(
+					`            this.notifyChanged("${id}", this.${target.field}, 0.0, "");`
+				);
 			} else if (target.node.type === 'radio') {
 				lines.push(`            this.${target.field} = true;`);
 				for (const sibling of target.siblings) {
@@ -674,6 +800,34 @@ export function generateVanillaMinecraft(nodes: UINode[]): string {
 				lines.push(
 					`            this.notifyChanged("${id}", false, 0.0, this.${target.field});`
 				);
+			} else if (target.node.type === 'searchBar') {
+				lines.push(`            this.focusedInputId = "${id}";`);
+				lines.push(
+					`            this.notifyChanged("${id}", false, 0.0, this.${target.field});`
+				);
+			} else if (target.node.type === 'tabs' && target.node.tabsProps) {
+				const labels = parseTabLabels(target.node.tabsProps.items);
+				const layout = layoutTabs(
+					target.node.transform.width,
+					target.node.transform.height,
+					labels
+				);
+				if (layout) {
+					const boundaries = layout.items
+						.slice(0, -1)
+						.map(
+							(item, index) =>
+								`mouseX <= ${Math.round(target.node.transform.x + item.x + item.width)} ? ${index}`
+						);
+					const expression =
+						boundaries.length > 0
+							? boundaries.join(' : ') + ` : ${layout.items.length - 1}`
+							: String(layout.items.length - 1);
+					lines.push(`            this.${target.field} = ${expression};`);
+					lines.push(
+						`            this.notifyChanged("${id}", false, this.${target.field}, "");`
+					);
+				}
 			} else if (target.node.type === 'dropdown') {
 				lines.push(
 					`            this.notifyChanged("${id}", false, 0.0, this.${target.field});`

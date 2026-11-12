@@ -373,6 +373,107 @@ export function createNode(type: NodeType): UINode {
 				children: [],
 			};
 
+		case 'tabs':
+			return {
+				id,
+				name: 'Pill Tabs',
+				type,
+				visible: true,
+				locked: false,
+				transform: { x: 50, y: 50, width: 300, height: 34 },
+				anchors: defaultAnchors(),
+				style: style({
+					fillColor: '#1b1c26',
+					radius: [17, 17, 17, 17],
+					border: { enabled: true, width: 1, color: '#30313d' },
+				}),
+				tabsProps: {
+					items: 'Combat | Movement | Render | Misc',
+					activeIndex: 0,
+					textColor: '#a1a1aa',
+					activeTextColor: '#fafafa',
+					activeFillColor: '#2a2b3a',
+					activeBorderColor: '#414253',
+				},
+				children: [],
+			};
+
+		case 'searchBar':
+			return {
+				id,
+				name: 'Search Bar',
+				type,
+				visible: true,
+				locked: false,
+				transform: { x: 50, y: 50, width: 300, height: 32 },
+				anchors: defaultAnchors(),
+				style: style({
+					fillColor: '#1b1c26',
+					radius: [16, 16, 16, 16],
+					border: { enabled: true, width: 1, color: '#30313d' },
+				}),
+				searchBarProps: {
+					value: '',
+					placeholder: 'Search',
+					textColor: '#f4f4f5',
+					placeholderColor: '#a1a1aa',
+					iconColor: '#a1a1aa',
+					showIcon: true,
+				},
+				children: [],
+			};
+
+		case 'moduleRow':
+			return {
+				id,
+				name: 'Module Row',
+				type,
+				visible: true,
+				locked: false,
+				transform: { x: 50, y: 50, width: 220, height: 34 },
+				anchors: defaultAnchors(),
+				style: style({
+					fillType: 'none',
+					fillColor: '#00000000',
+					radius: [6, 6, 6, 6],
+				}),
+				moduleRowProps: {
+					label: 'KillAura',
+					enabled: true,
+					expanded: false,
+					textColor: '#a1a1aa',
+					accentColor: '#a855f7',
+					chevronColor: '#71717a',
+					showChevron: true,
+				},
+				children: [],
+			};
+
+		case 'colorSwatch':
+			return {
+				id,
+				name: 'Color Setting',
+				type,
+				visible: true,
+				locked: false,
+				transform: { x: 50, y: 50, width: 220, height: 24 },
+				anchors: defaultAnchors(),
+				style: style({
+					fillType: 'none',
+					fillColor: '#00000000',
+					radius: [0, 0, 0, 0],
+				}),
+				colorSwatchProps: {
+					label: 'Theme Color',
+					color: '#a855f7',
+					valueText: '#A855F7',
+					textColor: '#d4d4d8',
+					valueColor: '#a1a1aa',
+					showValue: true,
+				},
+				children: [],
+			};
+
 		case 'divider':
 			return {
 				id,

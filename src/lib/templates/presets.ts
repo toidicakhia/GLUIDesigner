@@ -942,4 +942,137 @@ export const PRESET_TEMPLATES: PresetTemplate[] = [
 			),
 		],
 	},
+	{
+		id: 'liquidbounce-clickgui',
+		name: 'LiquidBounce ClickGUI',
+		category: 'ClickGUI',
+		description:
+			'Pill tabs, rounded search bar, module rows with expand arrows and a color setting row.',
+		nodes: [
+			makeNode(
+				'lb-tabs',
+				'tabs',
+				'Category Tabs',
+				{ x: 287, y: 34, width: 280, height: 34 },
+				{
+					fillType: 'solid',
+					fillColor: '#161720f2',
+					radius: [17, 17, 17, 17],
+					border: { enabled: true, width: 1, color: '#2e2f3e' },
+					shadow: { enabled: true, color: '#00000077', blur: 14, spread: 1, offsetX: 0, offsetY: 3 },
+				},
+				{
+					tabsProps: {
+						items: 'Combat | Movement | Render | Misc',
+						activeIndex: 0,
+						textColor: '#8b8b99',
+						activeTextColor: '#fafafa',
+						activeFillColor: '#2a2b3a',
+						activeBorderColor: '#414253',
+					},
+				}
+			),
+			makeNode(
+				'lb-search',
+				'searchBar',
+				'Module Search',
+				{ x: 277, y: 78, width: 300, height: 32 },
+				{
+					fillType: 'solid',
+					fillColor: '#14151df2',
+					radius: [16, 16, 16, 16],
+					border: { enabled: true, width: 1, color: '#2e2f3e' },
+				},
+				{
+					searchBarProps: {
+						value: '',
+						placeholder: 'Search',
+						textColor: '#f4f4f5',
+						placeholderColor: '#8b8b99',
+						iconColor: '#8b8b99',
+						showIcon: true,
+					},
+				}
+			),
+			makeNode(
+				'lb-panel',
+				'panel',
+				'Combat Category Panel',
+				{ x: 277, y: 120, width: 300, height: 250 },
+				{
+					fillType: 'solid',
+					fillColor: '#14151df7',
+					radius: [10, 10, 10, 10],
+					border: { enabled: true, width: 1, color: '#2e2f3e' },
+					shadow: { enabled: true, color: '#000000aa', blur: 22, spread: 3, offsetX: 0, offsetY: 6 },
+				},
+				{},
+				[
+					label('lb-category', 'Category Label', { x: 289, y: 132, width: 160, height: 12 }, 'COMBAT', {
+						fontSize: 9, fontWeight: 'bold', textColor: '#6f6f7e',
+					}),
+					makeNode('lb-rule', 'divider', 'Category Divider', { x: 289, y: 147, width: 276, height: 1 }, {
+						fillType: 'solid', fillColor: '#ffffff12', radius: [0, 0, 0, 0],
+					}),
+					makeNode('lb-row-killaura', 'moduleRow', 'KillAura Row', { x: 289, y: 154, width: 276, height: 32 }, {}, {
+						moduleRowProps: {
+							label: 'KillAura',
+							enabled: true,
+							expanded: false,
+							textColor: '#8b8b99',
+							accentColor: '#a855f7',
+							chevronColor: '#6f6f7e',
+							showChevron: true,
+						},
+					}),
+					makeNode('lb-row-velocity', 'moduleRow', 'Velocity Row', { x: 289, y: 188, width: 276, height: 32 }, {}, {
+						moduleRowProps: {
+							label: 'Velocity',
+							enabled: true,
+							expanded: false,
+							textColor: '#8b8b99',
+							accentColor: '#22d3ee',
+							chevronColor: '#6f6f7e',
+							showChevron: true,
+						},
+					}),
+					makeNode('lb-row-criticals', 'moduleRow', 'Criticals Row', { x: 289, y: 222, width: 276, height: 32 }, {}, {
+						moduleRowProps: {
+							label: 'Criticals',
+							enabled: false,
+							expanded: false,
+							textColor: '#8b8b99',
+							accentColor: '#a855f7',
+							chevronColor: '#6f6f7e',
+							showChevron: true,
+						},
+					}),
+					makeNode('lb-row-autoclicker', 'moduleRow', 'AutoClicker Row', { x: 289, y: 256, width: 276, height: 32 }, {}, {
+						moduleRowProps: {
+							label: 'AutoClicker',
+							enabled: false,
+							expanded: true,
+							textColor: '#8b8b99',
+							accentColor: '#a855f7',
+							chevronColor: '#6f6f7e',
+							showChevron: true,
+						},
+					}),
+					makeNode('lb-color', 'colorSwatch', 'Theme Color Setting', { x: 289, y: 298, width: 276, height: 24 }, {}, {
+						colorSwatchProps: {
+							label: 'Theme Color',
+							color: '#a855f7',
+							valueText: '#A855F7',
+							textColor: '#d4d4d8',
+							valueColor: '#8b8b99',
+							showValue: true,
+						},
+					}),
+					label('lb-footer', 'Panel Footer', { x: 289, y: 338, width: 276, height: 12 }, '§8Right-click a module for settings', {
+						fontSize: 9, textColor: '#6f6f7e',
+					}),
+				]
+			),
+		],
+	},
 ];

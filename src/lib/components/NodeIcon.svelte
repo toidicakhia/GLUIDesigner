@@ -5,11 +5,15 @@
 		Box,
 		CircleDot,
 		Gauge,
+		GalleryHorizontalEnd,
 		GalleryVerticalEnd,
 		Image as ImageIcon,
 		Keyboard,
+		ListTree,
 		Minus,
+		Palette,
 		PanelTop,
+		Search,
 		SlidersHorizontal,
 		Spline,
 		Square,
@@ -47,6 +51,10 @@
 		input: TextCursorInput,
 		dropdown: SquareChevronDown,
 		scrollbar: GalleryVerticalEnd,
+		tabs: GalleryHorizontalEnd,
+		searchBar: Search,
+		moduleRow: ListTree,
+		colorSwatch: Palette,
 	};
 
 	const Icon = $derived(ICONS[type] ?? Square);

@@ -27,6 +27,22 @@ export const NODE_CATALOG: Record<NodeType, NodeCatalogEntry> = {
 	input: { label: 'Input field', description: 'Text field with placeholder', group: 'Controls' },
 	dropdown: { label: 'Dropdown', description: 'Select field with a chevron', group: 'Controls' },
 	scrollbar: { label: 'Scrollbar', description: 'Track and thumb for long lists', group: 'Controls' },
+	tabs: { label: 'Pill tabs', description: 'LiquidBounce-style rounded tab bar', group: 'Controls' },
+	searchBar: {
+		label: 'Search bar',
+		description: 'Rounded search field with an optional icon',
+		group: 'Controls',
+	},
+	moduleRow: {
+		label: 'Module row',
+		description: 'Module name with enabled state and expand arrow',
+		group: 'Controls',
+	},
+	colorSwatch: {
+		label: 'Color setting',
+		description: 'Label, hex value and color swatch row',
+		group: 'Controls',
+	},
 };
 
 export const PALETTE_GROUPS: { title: NodeGroup; types: NodeType[] }[] = [
@@ -34,7 +50,20 @@ export const PALETTE_GROUPS: { title: NodeGroup; types: NodeType[] }[] = [
 	{ title: 'Content', types: ['text', 'image', 'svg', 'button', 'badge', 'keybind'] },
 	{
 		title: 'Controls',
-		types: ['switch', 'slider', 'progressBar', 'checkbox', 'radio', 'input', 'dropdown', 'scrollbar'],
+		types: [
+			'switch',
+			'slider',
+			'progressBar',
+			'checkbox',
+			'radio',
+			'input',
+			'dropdown',
+			'scrollbar',
+			'tabs',
+			'searchBar',
+			'moduleRow',
+			'colorSwatch',
+		],
 	},
 ];
 

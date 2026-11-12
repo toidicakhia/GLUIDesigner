@@ -1,7 +1,7 @@
 import type { UINode } from '../types/schema';
 import type { Rect } from '../utils/imageFit';
 
-export type StateSuffix = 'Checked' | 'Value' | 'Text' | 'Key';
+export type StateSuffix = 'Checked' | 'Value' | 'Text' | 'Key' | 'Index';
 
 export interface ControlState {
 	node: UINode;
@@ -50,7 +50,10 @@ export function isInteractiveNode(node: UINode): boolean {
 		node.type === 'scrollbar' ||
 		node.type === 'input' ||
 		node.type === 'dropdown' ||
-		node.type === 'keybind'
+		node.type === 'keybind' ||
+		node.type === 'tabs' ||
+		node.type === 'searchBar' ||
+		node.type === 'moduleRow'
 	);
 }
 
@@ -59,6 +62,7 @@ function stateSuffix(node: UINode): StateSuffix | null {
 		case 'switch':
 		case 'checkbox':
 		case 'radio':
+		case 'moduleRow':
 			return 'Checked';
 		case 'slider':
 		case 'scrollbar':
@@ -66,9 +70,12 @@ function stateSuffix(node: UINode): StateSuffix | null {
 			return 'Value';
 		case 'input':
 		case 'dropdown':
+		case 'searchBar':
 			return 'Text';
 		case 'keybind':
 			return 'Key';
+		case 'tabs':
+			return 'Index';
 		default:
 			return null;
 	}

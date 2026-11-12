@@ -65,7 +65,7 @@
   - **Export PNG** of the transparent, pixel-accurate screen at 2× scaled resolution.
 - **Runtime Interaction Codegen**:
   - Generated Java extends `GuiScreen` and overrides click, drag, release, wheel and key handlers; Kotlin emits a render hook plus the same handler methods.
-  - Every control gets a public state field (checked/value/text/key) used by the draw code, so toggling a switch or dragging a slider changes the exported UI at runtime.
+  - Every control gets a public state field (checked/value/text/key/index) used by the draw code, so toggling a switch or dragging a slider changes the exported UI at runtime.
   - A single `ControlListener` callback reports `(id, checked, value, text)` for config/module binding; radio groups uncheck their siblings and clipping containers constrain hit-testing.
 - **Live Code Generation**:
   - **Kotlin (NanoVG)**: draw calls for the BlossomClient API (`NanoVGUtils.roundrect`, `roundrectComplex`, `roundrectStroke`, `shadowRect`, `gradientRectH/V`, and `NanoVGFonts` text).
@@ -82,8 +82,9 @@
   - Scoreboard HUD
   - Keystroke HUD (WASD)
   - ClickGUI Settings Window (keybinds, dropdown, radio group, scrollbar)
+  - LiquidBounce ClickGUI (pill tabs, search bar, module rows, color setting)
 - **Control Components**:
-  - Switch, slider, progress bar, badge, checkbox, radio, input, dropdown, keybind, scrollbar and divider.
+  - Switch, slider, progress bar, badge, checkbox, radio, input, dropdown, keybind, scrollbar, pill tabs, search bar, module row, color setting and divider.
   - Dedicated inspector controls for every component prop, with color pickers that preserve alpha.
   - Canvas rendering and Kotlin (NanoVG) / Java (OpenGL) draw calls for every component.
   - Generated Kotlin uses BlossomClient's `NanoVGUtils`/`NanoVGFonts`; Inter/Minecraftia map to Nunito and JetBrains Mono maps to Consolas.

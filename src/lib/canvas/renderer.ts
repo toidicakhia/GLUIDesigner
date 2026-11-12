@@ -10,6 +10,7 @@ import { ensureImage, getTintedImage, isImageReady } from './imageCache';
 import { fitImageRect } from '../utils/imageFit';
 import { animationTransform, type AnimationTransform } from '../utils/animation';
 import { svgToDataUrl } from '../utils/svg';
+import { parseTabLabels, layoutTabs } from '../utils/tabs';
 
 export type HandleType = 'tl' | 'tr' | 'bl' | 'br' | 't' | 'b' | 'l' | 'r';
 export type CanvasTheme = 'dark' | 'light';
@@ -969,6 +970,176 @@ export class CanvasRenderer {
 			}
 			ctx.fillStyle = safeColor(thumbColor, '#fafafa');
 			ctx.fill();
+			return;
+		}
+
+		if (node.type === 'tabs' && node.tabsProps) {
+			const labels = parseTabLabels(node.tabsProps.items);
+			const layout = layoutTabs(width, height, labels);
+			if (!layout) return;
+
+			const active = Math.min(labels.length - 1, Math.max(0, node.tabsProps.activeIndex));
+			const radius = layout.itemHeight / 2;
+
+			labels.forEach((label, index) => {
+				const itemX = x + layout.items[index].x;
+				const itemY = y + layout.padding;
+				const itemWidth = layout.items[index].width;
+				if (index === active) {
+					ctx.save();
+					this.drawRoundedPath(itemX, itemY, itemWidth, layout.itemHeight, [
+						radius,
+						radius,
+						radius,
+						radius,
+					]);
+					ctx.fillStyle = safeColor(node.tabsProps?.activeFillColor, '#2a2b3a');
+					ctx.fill();
+					if (node.tabsProps?.activeBorderColor) {
+						ctx.lineWidth = 1;
+						ctx.strokeStyle = safeColor(node.tabsProps.activeBorderColor, '#414253');
+						ctx.stroke();
+					}
+					ctx.restore();
+				}
+
+				ctx.save();
+				ctx.font = `600 ${layout.fontSize}px Inter, sans-serif`;
+				ctx.textAlign = 'center';
+				ctx.textBaseline = 'middle';
+				ctx.fillStyle = safeColor(
+					index === active ? node.tabsProps?.activeTextColor : node.tabsProps?.textColor,
+					index === active ? '#fafafa' : '#a1a1aa'
+				);
+				ctx.fillText(
+					label,
+					itemX + itemWidth / 2,
+					itemY + layout.itemHeight / 2,
+					Math.max(0, itemWidth - 8)
+				);
+				ctx.restore();
+			});
+			return;
+		}
+
+		if (node.type === 'searchBar' && node.searchBarProps) {
+			const { value, placeholder, textColor, placeholderColor, iconColor, showIcon } =
+				node.searchBarProps;
+			const text = value || placeholder;
+			const fontSize = Math.min(16, Math.max(10, height * 0.46));
+			const iconSize = Math.min(8, Math.max(4, height * 0.34));
+			const iconCx = x + 14;
+			const iconCy = y + height / 2;
+			const iconRadius = iconSize / 2;
+
+			if (showIcon) {
+				ctx.save();
+				ctx.strokeStyle = safeColor(iconColor, '#a1a1aa');
+				ctx.lineWidth = Math.max(1, height * 0.05);
+				ctx.lineCap = 'round';
+				ctx.beginPath();
+				ctx.arc(iconCx, iconCy - 0.5, iconRadius, 0, Math.PI * 2);
+				ctx.stroke();
+				ctx.beginPath();
+				ctx.moveTo(iconCx + iconRadius * 0.72, iconCy + iconRadius * 0.22);
+				ctx.lineTo(iconCx + iconRadius * 1.45, iconCy + iconRadius * 0.95);
+				ctx.stroke();
+				ctx.restore();
+			}
+
+			if (text) {
+				const left = x + (showIcon ? 26 : 12);
+				ctx.save();
+				ctx.font = `400 ${fontSize}px Inter, sans-serif`;
+				ctx.textAlign = 'left';
+				ctx.textBaseline = 'middle';
+				ctx.fillStyle = safeColor(value ? textColor : placeholderColor, '#a1a1aa');
+				ctx.fillText(
+					text,
+					left,
+					y + height / 2,
+					Math.max(0, x + width - left - 12)
+				);
+				ctx.restore();
+			}
+			return;
+		}
+
+		if (node.type === 'moduleRow' && node.moduleRowProps) {
+			const { label, enabled, expanded, textColor, accentColor, chevronColor, showChevron } =
+				node.moduleRowProps;
+			const fontSize = Math.min(13, Math.max(9, height * 0.38));
+			const arrowPadding = 14;
+			const labelWidth = Math.max(0, width - (showChevron ? arrowPadding + 14 : 12));
+
+			ctx.save();
+			ctx.font = `500 ${fontSize}px Inter, sans-serif`;
+			ctx.textAlign = 'left';
+			ctx.textBaseline = 'middle';
+			ctx.fillStyle = safeColor(enabled ? accentColor : textColor, '#a1a1aa');
+			if (label) ctx.fillText(label, x + 10, y + height / 2, labelWidth);
+			ctx.restore();
+
+			if (showChevron && width > 24) {
+				const size = Math.min(7, Math.max(3, height * 0.2));
+				const cx = x + width - arrowPadding;
+				const cy = y + height / 2;
+				ctx.save();
+				ctx.beginPath();
+				if (expanded) {
+					ctx.moveTo(cx - size / 2, cy - size / 4);
+					ctx.lineTo(cx, cy + size / 4);
+					ctx.lineTo(cx + size / 2, cy - size / 4);
+				} else {
+					ctx.moveTo(cx - size / 4, cy - size / 2);
+					ctx.lineTo(cx + size / 4, cy);
+					ctx.lineTo(cx - size / 4, cy + size / 2);
+				}
+				ctx.lineWidth = 1.4;
+				ctx.lineCap = 'round';
+				ctx.lineJoin = 'round';
+				ctx.strokeStyle = safeColor(chevronColor, '#71717a');
+				ctx.stroke();
+				ctx.restore();
+			}
+			return;
+		}
+
+		if (node.type === 'colorSwatch' && node.colorSwatchProps) {
+			const { label, color, valueText, textColor, valueColor, showValue } =
+				node.colorSwatchProps;
+			const swatchHeight = Math.max(10, height - 8);
+			const swatchWidth = Math.min(30, swatchHeight * 1.35);
+			const swatchX = x + width - swatchWidth - 6;
+			const swatchY = y + (height - swatchHeight) / 2;
+			const valueTextWidth = showValue ? Math.min(72, width * 0.36) : 0;
+
+			this.drawInlineLabel(
+				label,
+				x + 10,
+				y,
+				Math.max(0, swatchX - x - 16 - valueTextWidth),
+				height,
+				textColor
+			);
+
+			if (showValue) {
+				const value = valueText || color.toUpperCase();
+				ctx.save();
+				ctx.font = '600 10px Inter, sans-serif';
+				ctx.textAlign = 'right';
+				ctx.textBaseline = 'middle';
+				ctx.fillStyle = safeColor(valueColor, '#a1a1aa');
+				ctx.fillText(value, swatchX - 6, y + height / 2, valueTextWidth);
+				ctx.restore();
+			}
+
+			this.drawRoundedPath(swatchX, swatchY, swatchWidth, swatchHeight, [3, 3, 3, 3]);
+			ctx.fillStyle = safeColor(color, '#a855f7');
+			ctx.fill();
+			ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+			ctx.lineWidth = 1;
+			ctx.stroke();
 			return;
 		}
 	}

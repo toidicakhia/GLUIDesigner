@@ -12,6 +12,7 @@
 		createAnimation,
 	} from '$lib/utils/animation';
 	import { MAX_EMBEDDED_IMAGE_BYTES } from '$lib/utils/limits';
+	import { parseTabLabels } from '$lib/utils/tabs';
 	import {
 		MAX_SVG_SOURCE_LENGTH,
 		downloadDataUrl,
@@ -100,6 +101,10 @@
 		'dropdown',
 		'keybind',
 		'scrollbar',
+		'tabs',
+		'searchBar',
+		'moduleRow',
+		'colorSwatch',
 	];
 
 	function update(mutator: (node: UINode) => void) {
@@ -2208,6 +2213,346 @@
 											if (node.scrollbarProps) node.scrollbarProps.thumbColor = value;
 										})}
 								/>
+							</div>
+						{:else if selected.type === 'tabs' && selected.tabsProps}
+							{@const tabCount = Math.max(1, parseTabLabels(selected.tabsProps.items).length)}
+							<label class="space-y-1">
+								<span class="block text-[10px] font-medium text-muted-foreground">Tabs</span>
+								<Input
+									type="text"
+									value={selected.tabsProps.items}
+									oninput={(e) => {
+										const value = e.currentTarget.value;
+										update((node) => {
+											if (node.tabsProps) {
+												node.tabsProps.items = value;
+												const count = Math.max(1, parseTabLabels(value).length);
+												node.tabsProps.activeIndex = Math.min(
+													count - 1,
+													Math.max(0, node.tabsProps.activeIndex)
+												);
+											}
+										});
+									}}
+									class="h-8 text-xs"
+									aria-label="Tab labels"
+								/>
+								<span class="block text-[10px] leading-relaxed text-muted-foreground/70">
+									Separate labels with | or a new line.
+								</span>
+							</label>
+							<div class="grid grid-cols-2 gap-2">
+								<label class="space-y-1">
+									<span class="block text-[10px] text-muted-foreground">Active tab</span>
+									<Input
+										type="number"
+										min="1"
+										max={tabCount}
+										value={selected.tabsProps.activeIndex + 1}
+										onchange={(e) => {
+											const value = Math.max(
+												1,
+												Math.min(tabCount, Math.round(Number(e.currentTarget.value) || 1))
+											);
+											update((node) => {
+												if (node.tabsProps) node.tabsProps.activeIndex = value - 1;
+											});
+										}}
+										class="h-7 font-mono text-[11px]"
+										aria-label="Active tab"
+									/>
+								</label>
+								<label class="space-y-1">
+									<span class="block text-[10px] text-muted-foreground">Text color</span>
+									<ColorField
+										value={selected.tabsProps.textColor}
+										ariaLabel="Tab text color"
+										onchange={(value) =>
+											update((node) => {
+												if (node.tabsProps) node.tabsProps.textColor = value;
+											})}
+									/>
+								</label>
+								<label class="space-y-1">
+									<span class="block text-[10px] text-muted-foreground">Active text</span>
+									<ColorField
+										value={selected.tabsProps.activeTextColor}
+										ariaLabel="Active tab text color"
+										onchange={(value) =>
+											update((node) => {
+												if (node.tabsProps) node.tabsProps.activeTextColor = value;
+											})}
+									/>
+								</label>
+								<label class="space-y-1">
+									<span class="block text-[10px] text-muted-foreground">Active fill</span>
+									<ColorField
+										value={selected.tabsProps.activeFillColor}
+										ariaLabel="Active tab fill color"
+										onchange={(value) =>
+											update((node) => {
+												if (node.tabsProps) node.tabsProps.activeFillColor = value;
+											})}
+									/>
+								</label>
+								<label class="col-span-2 space-y-1">
+									<span class="block text-[10px] text-muted-foreground">Active border</span>
+									<ColorField
+										value={selected.tabsProps.activeBorderColor}
+										ariaLabel="Active tab border color"
+										onchange={(value) =>
+											update((node) => {
+												if (node.tabsProps) node.tabsProps.activeBorderColor = value;
+											})}
+									/>
+								</label>
+							</div>
+						{:else if selected.type === 'searchBar' && selected.searchBarProps}
+							<div class="grid grid-cols-2 gap-2">
+								<label class="space-y-1">
+									<span class="block text-[10px] text-muted-foreground">Placeholder</span>
+									<Input
+										type="text"
+										value={selected.searchBarProps.placeholder}
+										oninput={(e) => {
+											const value = e.currentTarget.value;
+											update((node) => {
+												if (node.searchBarProps) node.searchBarProps.placeholder = value;
+											});
+										}}
+										class="h-8 text-xs"
+										aria-label="Search placeholder"
+									/>
+								</label>
+								<label class="space-y-1">
+									<span class="block text-[10px] text-muted-foreground">Value</span>
+									<Input
+										type="text"
+										value={selected.searchBarProps.value}
+										oninput={(e) => {
+											const value = e.currentTarget.value;
+											update((node) => {
+												if (node.searchBarProps) node.searchBarProps.value = value;
+											});
+										}}
+										class="h-8 text-xs"
+										aria-label="Search value"
+									/>
+								</label>
+							</div>
+							<div class="flex items-center justify-between">
+								<span class="text-[11px] font-medium text-muted-foreground">Search icon</span>
+								<Switch
+									checked={selected.searchBarProps.showIcon}
+									aria-label="Show search icon"
+									onCheckedChange={(checked) =>
+										update((node) => {
+											if (node.searchBarProps) node.searchBarProps.showIcon = checked;
+										})}
+								/>
+							</div>
+							<div class="grid grid-cols-3 gap-2">
+								<label class="space-y-1">
+									<span class="block text-[10px] text-muted-foreground">Text</span>
+									<ColorField
+										value={selected.searchBarProps.textColor}
+										ariaLabel="Search text color"
+										onchange={(value) =>
+											update((node) => {
+												if (node.searchBarProps) node.searchBarProps.textColor = value;
+											})}
+									/>
+								</label>
+								<label class="space-y-1">
+									<span class="block text-[10px] text-muted-foreground">Hint</span>
+									<ColorField
+										value={selected.searchBarProps.placeholderColor}
+										ariaLabel="Search placeholder color"
+										onchange={(value) =>
+											update((node) => {
+												if (node.searchBarProps)
+													node.searchBarProps.placeholderColor = value;
+											})}
+									/>
+								</label>
+								<label class="space-y-1">
+									<span class="block text-[10px] text-muted-foreground">Icon</span>
+									<ColorField
+										value={selected.searchBarProps.iconColor}
+										ariaLabel="Search icon color"
+										onchange={(value) =>
+											update((node) => {
+												if (node.searchBarProps) node.searchBarProps.iconColor = value;
+											})}
+									/>
+								</label>
+							</div>
+						{:else if selected.type === 'moduleRow' && selected.moduleRowProps}
+							<label class="space-y-1">
+								<span class="block text-[10px] font-medium text-muted-foreground">Label</span>
+								<Input
+									type="text"
+									value={selected.moduleRowProps.label}
+									oninput={(e) => {
+										const value = e.currentTarget.value;
+										update((node) => {
+											if (node.moduleRowProps) node.moduleRowProps.label = value;
+										});
+									}}
+									class="h-8 text-xs"
+									aria-label="Module label"
+								/>
+							</label>
+							<div class="space-y-2">
+								<div class="flex items-center justify-between">
+									<span class="text-[11px] font-medium text-muted-foreground">Enabled</span>
+									<Switch
+										checked={selected.moduleRowProps.enabled}
+										aria-label="Module enabled"
+										onCheckedChange={(checked) =>
+											update((node) => {
+												if (node.moduleRowProps) node.moduleRowProps.enabled = checked;
+											})}
+									/>
+								</div>
+								<div class="flex items-center justify-between">
+									<span class="text-[11px] font-medium text-muted-foreground">Expanded</span>
+									<Switch
+										checked={selected.moduleRowProps.expanded}
+										aria-label="Module expanded"
+										onCheckedChange={(checked) =>
+											update((node) => {
+												if (node.moduleRowProps) node.moduleRowProps.expanded = checked;
+											})}
+									/>
+								</div>
+								<div class="flex items-center justify-between">
+									<span class="text-[11px] font-medium text-muted-foreground">Show arrow</span>
+									<Switch
+										checked={selected.moduleRowProps.showChevron}
+										aria-label="Show module expand arrow"
+										onCheckedChange={(checked) =>
+											update((node) => {
+												if (node.moduleRowProps) node.moduleRowProps.showChevron = checked;
+											})}
+									/>
+								</div>
+							</div>
+							<div class="grid grid-cols-3 gap-2">
+								<label class="space-y-1">
+									<span class="block text-[10px] text-muted-foreground">Text</span>
+									<ColorField
+										value={selected.moduleRowProps.textColor}
+										ariaLabel="Module text color"
+										onchange={(value) =>
+											update((node) => {
+												if (node.moduleRowProps) node.moduleRowProps.textColor = value;
+											})}
+									/>
+								</label>
+								<label class="space-y-1">
+									<span class="block text-[10px] text-muted-foreground">Enabled</span>
+									<ColorField
+										value={selected.moduleRowProps.accentColor}
+										ariaLabel="Module enabled color"
+										onchange={(value) =>
+											update((node) => {
+												if (node.moduleRowProps) node.moduleRowProps.accentColor = value;
+											})}
+									/>
+								</label>
+								<label class="space-y-1">
+									<span class="block text-[10px] text-muted-foreground">Arrow</span>
+									<ColorField
+										value={selected.moduleRowProps.chevronColor}
+										ariaLabel="Module arrow color"
+										onchange={(value) =>
+											update((node) => {
+												if (node.moduleRowProps) node.moduleRowProps.chevronColor = value;
+											})}
+									/>
+								</label>
+							</div>
+						{:else if selected.type === 'colorSwatch' && selected.colorSwatchProps}
+							<div class="grid grid-cols-2 gap-2">
+								<label class="space-y-1">
+									<span class="block text-[10px] text-muted-foreground">Label</span>
+									<Input
+										type="text"
+										value={selected.colorSwatchProps.label}
+										oninput={(e) => {
+											const value = e.currentTarget.value;
+											update((node) => {
+												if (node.colorSwatchProps) node.colorSwatchProps.label = value;
+											});
+										}}
+										class="h-8 text-xs"
+										aria-label="Color setting label"
+									/>
+								</label>
+								<label class="space-y-1">
+									<span class="block text-[10px] text-muted-foreground">Value text</span>
+									<Input
+										type="text"
+										value={selected.colorSwatchProps.valueText}
+										oninput={(e) => {
+											const value = e.currentTarget.value;
+											update((node) => {
+												if (node.colorSwatchProps) node.colorSwatchProps.valueText = value;
+											});
+										}}
+										class="h-8 font-mono text-[11px]"
+										aria-label="Color value text"
+									/>
+								</label>
+							</div>
+							<div class="flex items-center justify-between">
+								<span class="text-[11px] font-medium text-muted-foreground">Show hex value</span>
+								<Switch
+									checked={selected.colorSwatchProps.showValue}
+									aria-label="Show color value"
+									onCheckedChange={(checked) =>
+										update((node) => {
+											if (node.colorSwatchProps) node.colorSwatchProps.showValue = checked;
+										})}
+								/>
+							</div>
+							<div class="space-y-1.5">
+								<span class="block text-[10px] font-medium text-muted-foreground">Swatch color</span>
+								<ColorField
+									value={selected.colorSwatchProps.color}
+									ariaLabel="Swatch color"
+									onchange={(value) =>
+										update((node) => {
+											if (node.colorSwatchProps) node.colorSwatchProps.color = value;
+										})}
+								/>
+							</div>
+							<div class="grid grid-cols-2 gap-2">
+								<label class="space-y-1">
+									<span class="block text-[10px] text-muted-foreground">Label color</span>
+									<ColorField
+										value={selected.colorSwatchProps.textColor}
+										ariaLabel="Color label color"
+										onchange={(value) =>
+											update((node) => {
+												if (node.colorSwatchProps)
+													node.colorSwatchProps.textColor = value;
+											})}
+									/>
+								</label>
+								<label class="space-y-1">
+									<span class="block text-[10px] text-muted-foreground">Value color</span>
+									<ColorField
+										value={selected.colorSwatchProps.valueColor}
+										ariaLabel="Color value color"
+										onchange={(value) =>
+											update((node) => {
+												if (node.colorSwatchProps)
+													node.colorSwatchProps.valueColor = value;
+											})}
+									/>
+								</label>
 							</div>
 						{/if}
 					</InspectorSection>

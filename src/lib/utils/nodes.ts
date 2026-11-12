@@ -16,6 +16,7 @@ import { createNode, createNodeId } from './nodeFactory';
 import { MAX_IMAGE_DATA_URL } from './limits';
 import { MAX_SVG_SOURCE_LENGTH, wellFormedString } from './svg';
 import { sanitizeAnimation } from './animation';
+import { MAX_TAB_LABEL_LENGTH, MAX_TABS, parseTabLabels } from './tabs';
 
 const MAX_NODES = 4000;
 const MAX_DEPTH = 24;
@@ -324,6 +325,56 @@ function sanitizeProps(node: UINode): UINode {
 			p.thumbColor = normalizeColor(p.thumbColor, '#fafafa');
 			break;
 		}
+		case 'tabs': {
+			const p = node.tabsProps;
+			if (!p) return node;
+			p.items = String(p.items ?? '')
+				.split(/[|\n]/)
+				.slice(0, MAX_TABS)
+				.map((label) => label.trim().slice(0, MAX_TAB_LABEL_LENGTH))
+				.join(' | ');
+			const count = Math.max(1, parseTabLabels(p.items).length);
+			p.activeIndex = Math.round(clampNumber(p.activeIndex, 0, 0, count - 1));
+			p.textColor = normalizeColor(p.textColor, '#a1a1aa');
+			p.activeTextColor = normalizeColor(p.activeTextColor, '#fafafa');
+			p.activeFillColor = normalizeColor(p.activeFillColor, '#2a2b3a');
+			p.activeBorderColor = normalizeColor(p.activeBorderColor, '#414253');
+			break;
+		}
+		case 'searchBar': {
+			const p = node.searchBarProps;
+			if (!p) return node;
+			p.value = String(p.value ?? '').slice(0, 1000);
+			p.placeholder = String(p.placeholder ?? '').slice(0, 1000);
+			p.textColor = normalizeColor(p.textColor, '#f4f4f5');
+			p.placeholderColor = normalizeColor(p.placeholderColor, '#a1a1aa');
+			p.iconColor = normalizeColor(p.iconColor, '#a1a1aa');
+			p.showIcon = booleanOr(p.showIcon, true);
+			break;
+		}
+		case 'moduleRow': {
+			const p = node.moduleRowProps;
+			if (!p) return node;
+			p.label = String(p.label ?? '').slice(0, 500);
+			p.enabled = booleanOr(p.enabled, false);
+			p.expanded = booleanOr(p.expanded, false);
+			p.textColor = normalizeColor(p.textColor, '#a1a1aa');
+			p.accentColor = normalizeColor(p.accentColor, '#a855f7');
+			p.chevronColor = normalizeColor(p.chevronColor, '#71717a');
+			p.showChevron = booleanOr(p.showChevron, true);
+			break;
+		}
+		case 'colorSwatch': {
+			const p = node.colorSwatchProps;
+			if (!p) return node;
+			p.label = String(p.label ?? '').slice(0, 500);
+			p.color = normalizeColor(p.color, '#a855f7');
+			p.valueText = String(p.valueText ?? '').slice(0, 40);
+			p.textColor = normalizeColor(p.textColor, '#d4d4d8');
+			p.valueColor = normalizeColor(p.valueColor, '#a1a1aa');
+			p.showValue = booleanOr(p.showValue, true);
+			break;
+		}
 		default:
 			break;
 	}
@@ -423,6 +474,13 @@ export function normalizeNode(
 	if (base.dropdownProps) node.dropdownProps = mergeProps(base.dropdownProps, raw.dropdownProps);
 	if (base.keybindProps) node.keybindProps = mergeProps(base.keybindProps, raw.keybindProps);
 	if (base.scrollbarProps) node.scrollbarProps = mergeProps(base.scrollbarProps, raw.scrollbarProps);
+	if (base.tabsProps) node.tabsProps = mergeProps(base.tabsProps, raw.tabsProps);
+	if (base.searchBarProps)
+		node.searchBarProps = mergeProps(base.searchBarProps, raw.searchBarProps);
+	if (base.moduleRowProps)
+		node.moduleRowProps = mergeProps(base.moduleRowProps, raw.moduleRowProps);
+	if (base.colorSwatchProps)
+		node.colorSwatchProps = mergeProps(base.colorSwatchProps, raw.colorSwatchProps);
 
 	sanitizeProps(node);
 
