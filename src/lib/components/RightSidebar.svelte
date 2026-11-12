@@ -3,7 +3,6 @@
 	import { editor } from '$lib/stores/editor.svelte';
 	import { MC_COLOR_CODES, type UINode } from '$lib/types/schema';
 	import { nodeTypeLabel } from '$lib/types/nodeCatalog';
-	import { copyText } from '$lib/utils/clipboard';
 	import { normalizeColor } from '$lib/utils/nodes';
 	import { MAX_EMBEDDED_IMAGE_BYTES } from '$lib/utils/limits';
 	import {
@@ -13,15 +12,12 @@
 		rasterizeSvg,
 		svgToDataUrl,
 	} from '$lib/utils/svg';
-	import { generateKotlinNanoVG } from '$lib/codegen/kotlinNanoVG';
-	import { generateVanillaMinecraft } from '$lib/codegen/vanillaOpenGL';
 	import Button from '$lib/components/ui/button/button.svelte';
 	import Badge from '$lib/components/ui/badge/badge.svelte';
 	import Input from '$lib/components/ui/input/input.svelte';
 	import Switch from '$lib/components/ui/switch/switch.svelte';
 	import Slider from '$lib/components/ui/slider/slider.svelte';
 	import { Textarea } from '$lib/components/ui/textarea';
-	import { Tabs, TabsContent, TabsList, TabsTrigger } from '$lib/components/ui/tabs';
 	import InspectorSection from '$lib/components/inspector/InspectorSection.svelte';
 	import ColorField from '$lib/components/inspector/ColorField.svelte';
 	import {
@@ -36,9 +32,7 @@
 		ArrowDown,
 		ArrowUp,
 		BringToFront,
-		Check,
 		ChevronDown,
-		Code2,
 		Component as ComponentIcon,
 		Copy,
 		Download,
@@ -62,7 +56,6 @@
 		Upload,
 	} from '@lucide/svelte';
 
-	let activeTab = $state('inspector');
 	let imageInput = $state<HTMLInputElement | null>(null);
 	let imageError = $state<string | null>(null);
 	let svgInput = $state<HTMLInputElement | null>(null);
@@ -71,11 +64,7 @@
 	let svgTimer: ReturnType<typeof setTimeout> | undefined;
 	let svgPending: { nodeId: string; value: string } | null = null;
 	let svgUploadToken = 0;
-	let codeTarget = $state<'kotlin' | 'vanilla' | 'json'>('kotlin');
-	let copyFeedback = $state(false);
-	let copyError = $state(false);
 	let contentEl = $state<HTMLTextAreaElement | null>(null);
-	let feedbackTimer: ReturnType<typeof setTimeout> | undefined;
 
 	const selected = $derived(editor.selectedNode);
 	const selectedCount = $derived(editor.selectedIds.length);
@@ -84,15 +73,7 @@
 		selected && editor.findParent(selected.id)?.parent ? 'parent' : 'screen'
 	);
 
-	const generatedCode = $derived.by(() => {
-		if (activeTab !== 'code') return '';
-		if (codeTarget === 'kotlin') return generateKotlinNanoVG(editor.nodes);
-		if (codeTarget === 'vanilla') return generateVanillaMinecraft(editor.nodes);
-		return JSON.stringify(editor.exportDocument(), null, 2);
-	});
-
 	onDestroy(() => {
-		if (feedbackTimer) clearTimeout(feedbackTimer);
 		if (svgTimer) clearTimeout(svgTimer);
 	});
 
@@ -110,17 +91,6 @@
 		'keybind',
 		'scrollbar',
 	];
-
-	async function copyCode() {
-		const ok = await copyText(generatedCode);
-		copyFeedback = ok;
-		copyError = !ok;
-		if (feedbackTimer) clearTimeout(feedbackTimer);
-		feedbackTimer = setTimeout(() => {
-			copyFeedback = false;
-			copyError = false;
-		}, 2000);
-	}
 
 	function update(mutator: (node: UINode) => void) {
 		const node = editor.selectedNode;
@@ -421,22 +391,15 @@
 </script>
 
 <aside class="z-10 flex w-80 shrink-0 select-none flex-col border-l border-border bg-muted/30">
-	<Tabs bind:value={activeTab} class="flex h-full min-h-0 flex-col gap-0">
-		<div class="border-b border-border p-2">
-			<TabsList class="w-full">
-				<TabsTrigger value="inspector" class="gap-1.5 px-1.5 text-xs">
-					<Sliders class="size-3.5" />
-					Inspector
-				</TabsTrigger>
-				<TabsTrigger value="code" class="gap-1.5 px-1.5 text-xs">
-					<Code2 class="size-3.5" />
-					Code
-				</TabsTrigger>
-			</TabsList>
+	<div class="border-b border-border p-2">
+		<div class="flex h-8 items-center gap-1.5 px-2 text-xs font-medium text-foreground">
+			<Sliders class="size-3.5 text-muted-foreground" />
+			<span>Inspector</span>
 		</div>
+	</div>
 
-		<!-- Inspector -->
-		<TabsContent value="inspector" class="m-0 min-h-0 flex-1 overflow-y-auto">
+	<!-- Inspector -->
+	<div class="m-0 min-h-0 flex-1 overflow-y-auto">
 			{#if selectedCount > 1}
 				<div class="flex h-full flex-col">
 					<section class="border-b border-border px-4 py-3">
@@ -2128,46 +2091,5 @@
 					</InspectorSection>
 				{/if}
 			{/if}
-		</TabsContent>
-
-		<!-- Live code -->
-		<TabsContent value="code" class="m-0 flex min-h-0 flex-1 flex-col gap-3 p-3">
-			<div class="flex items-center justify-between gap-2">
-				<div class="grid grid-cols-3 gap-0.5 rounded-md bg-muted p-0.5">
-					{#each [
-						{ id: 'kotlin', label: 'Kotlin' },
-						{ id: 'vanilla', label: 'Java' },
-						{ id: 'json', label: 'JSON' },
-					] as target (target.id)}
-						<button
-							onclick={() => (codeTarget = target.id as 'kotlin' | 'vanilla' | 'json')}
-							aria-pressed={codeTarget === target.id}
-							class="h-6 rounded-[5px] px-2 text-[11px] font-medium transition-colors {codeTarget ===
-							target.id
-								? 'bg-background text-foreground shadow-xs dark:bg-input/70'
-								: 'text-muted-foreground hover:text-foreground'}"
-						>
-							{target.label}
-						</button>
-					{/each}
-				</div>
-
-				<Button variant="outline" size="sm" onclick={copyCode} class="h-7 gap-1.5 px-2 text-xs">
-					{#if copyFeedback}
-						<Check class="size-3.5" />
-						Copied
-					{:else if copyError}
-						Copy failed
-					{:else}
-						<Copy class="size-3.5" />
-						Copy
-					{/if}
-				</Button>
-			</div>
-
-			<div class="code-surface min-h-0 flex-1 overflow-auto rounded-md border border-border p-3">
-				<pre class="select-text whitespace-pre">{generatedCode}</pre>
-			</div>
-		</TabsContent>
-	</Tabs>
+	</div>
 </aside>
