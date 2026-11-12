@@ -25,6 +25,22 @@ export type HitTarget =
 	| ({ kind: 'control' } & InteractiveControl)
 	| { kind: 'action'; node: UINode; clip: Rect | null };
 
+export interface RasterProps {
+	assetPath: string;
+	naturalWidth: number;
+	naturalHeight: number;
+	fit: 'stretch' | 'contain' | 'cover';
+	tint: string;
+	smoothing: boolean;
+}
+
+/** Image and SVG nodes share the same raster export fields. */
+export function rasterPropsFor(node: UINode): RasterProps | null {
+	if (node.type === 'image') return node.imageProps ?? null;
+	if (node.type === 'svg') return node.svgProps ?? null;
+	return null;
+}
+
 export function isInteractiveNode(node: UINode): boolean {
 	return (
 		node.type === 'switch' ||

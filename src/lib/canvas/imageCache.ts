@@ -1,5 +1,6 @@
 import type { UINode } from '../types/schema';
 import { normalizeColor } from '../utils/nodes';
+import { svgToDataUrl } from '../utils/svg';
 
 interface CacheEntry {
 	image: HTMLImageElement;
@@ -23,6 +24,7 @@ const MAX_TINTS_PER_IMAGE = 4;
 const MAX_TINT_PIXELS_PER_IMAGE = 4_000_000;
 const MAX_TINT_PIXELS_TOTAL = 16_000_000;
 const IMAGE_LOAD_TIMEOUT_MS = 8000;
+const MAX_IMAGE_ENTRIES = 64;
 
 let tintPixels = 0;
 
@@ -64,6 +66,10 @@ export function ensureImage(src: string, onReady?: () => void): HTMLImageElement
 
 	let entry = entries.get(src);
 	if (!entry) {
+		if (entries.size >= MAX_IMAGE_ENTRIES) {
+			const oldest = entries.keys().next().value;
+			if (oldest) entries.delete(oldest);
+		}
 		const image = new Image();
 		const created: CacheEntry = { image, ready: false, failed: false, callbacks: [] };
 		entries.set(src, created);
@@ -106,27 +112,35 @@ export function isImageFailed(src: string): boolean {
 export function getTintedImage(
 	src: string,
 	image: HTMLImageElement,
-	tint: string
+	tint: string,
+	targetSize?: number
 ): CanvasImageSource {
 	if (isNoTint(tint)) return image;
 
 	const normalized = normalizeTint(tint);
+	// Bucket vector raster targets to powers of two so zooming reuses a canvas.
+	const requested =
+		targetSize && Number.isFinite(targetSize) && targetSize > 0
+			? Math.min(4096, 2 ** Math.ceil(Math.log2(targetSize)))
+			: 0;
+	const key = `${normalized}|${requested}`;
 	let variants = tints.get(src);
-	const cached = variants?.get(normalized);
+	const cached = variants?.get(key);
 	if (cached) {
 		// Refresh LRU order within this source.
-		variants!.delete(normalized);
-		variants!.set(normalized, cached);
+		variants!.delete(key);
+		variants!.set(key, cached);
 		return cached.canvas;
 	}
 
 	if (typeof document === 'undefined') return image;
 	const naturalWidth = Math.max(1, image.naturalWidth);
 	const naturalHeight = Math.max(1, image.naturalHeight);
-	const scale = Math.min(
-		1,
-		Math.sqrt(MAX_TINT_PIXELS_PER_IMAGE / (naturalWidth * naturalHeight))
+	const maxNatural = Math.max(naturalWidth, naturalHeight);
+	const capScale = Math.sqrt(
+		MAX_TINT_PIXELS_PER_IMAGE / (naturalWidth * naturalHeight)
 	);
+	const scale = Math.min(capScale, Math.max(1, requested / maxNatural));
 	const width = Math.max(1, Math.round(naturalWidth * scale));
 	const height = Math.max(1, Math.round(naturalHeight * scale));
 
@@ -151,7 +165,7 @@ export function getTintedImage(
 
 	const pixels = width * height;
 	tintPixels += pixels;
-	variants.set(normalized, { tint: normalized, canvas, pixels });
+	variants.set(key, { tint: normalized, canvas, pixels });
 
 	while (tintPixels > MAX_TINT_PIXELS_TOTAL) {
 		let evicted = false;
@@ -171,6 +185,9 @@ function collectSources(nodes: UINode[], into: Set<string>) {
 	for (const node of nodes) {
 		if (!node.visible) continue;
 		if (node.type === 'image' && node.imageProps?.src) into.add(node.imageProps.src);
+		if (node.type === 'svg' && node.svgProps?.source.trim()) {
+			into.add(svgToDataUrl(node.svgProps.source));
+		}
 		collectSources(node.children, into);
 	}
 }

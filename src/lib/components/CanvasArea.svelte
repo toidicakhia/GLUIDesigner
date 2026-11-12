@@ -6,6 +6,9 @@
 	import { CanvasRenderer, type HandleType } from '$lib/canvas/renderer';
 	import Button from '$lib/components/ui/button/button.svelte';
 	import Separator from '$lib/components/ui/separator/separator.svelte';
+	import CanvasContextMenu from '$lib/components/CanvasContextMenu.svelte';
+	import type { ContextMenuItem } from '$lib/types/contextMenu';
+	import { downloadDataUrl, rasterizeSvg } from '$lib/utils/svg';
 	import { ZoomIn, ZoomOut, Maximize2, MousePointer, X } from '@lucide/svelte';
 
 	type DrawingTool = 'frame' | 'rect' | 'text';
@@ -48,6 +51,7 @@
 	let marquee = $state<Marquee | null>(null);
 	let marqueeAdditive = false;
 	let dragNodeId: string | null = null;
+	let contextMenu = $state<{ x: number; y: number } | null>(null);
 	let guides = $state<{ x: number | null; y: number | null }>({ x: null, y: null });
 
 	let creating = false;
@@ -296,6 +300,120 @@
 			y: bestY !== null ? rawY + bestYDelta : snap(rawY),
 			guides: { x: bestX, y: bestY },
 		};
+	}
+
+	async function downloadSelectedSvg() {
+		const nodes = editor.selectedNodes.filter((node) => node.type === 'svg');
+		for (const node of nodes) {
+			const props = node.svgProps;
+			if (!props?.source.trim()) continue;
+			try {
+				const url = await rasterizeSvg(
+					props.source,
+					props.naturalWidth,
+					props.naturalHeight
+				);
+				const fileName =
+					props.assetPath.split('/').pop() || `${node.name || 'vector'}.png`;
+				downloadDataUrl(
+					url,
+					fileName.toLowerCase().endsWith('.png') ? fileName : `${fileName}.png`
+				);
+			} catch (error) {
+				console.error('Failed to rasterize SVG', error);
+			}
+		}
+	}
+
+	const contextItems = $derived.by<ContextMenuItem[]>(() => {
+		const count = editor.selectedIds.length;
+		const topLevel = editor.topLevelSelectedNodes();
+		const canUngroup = topLevel.some(
+			(node) => node.group === true && !node.locked
+		);
+		const allLocked = topLevel.length > 0 && topLevel.every((node) => node.locked);
+		const hasSvg = topLevel.some((node) => node.type === 'svg');
+
+		if (count === 0) {
+			return [
+				{ label: 'Paste', shortcut: 'Ctrl V', run: () => void editor.paste() },
+				{ separator: true },
+				{ label: 'Select all', shortcut: 'Ctrl A', run: () => editor.selectAll() },
+			];
+		}
+
+		const items: ContextMenuItem[] = [
+			{ label: 'Copy', shortcut: 'Ctrl C', run: () => void editor.copySelected() },
+			{ label: 'Cut', shortcut: 'Ctrl X', run: () => void editor.cutSelected() },
+			{ label: 'Paste', shortcut: 'Ctrl V', run: () => void editor.paste() },
+			{ label: 'Duplicate', shortcut: 'Ctrl D', run: () => editor.duplicateSelected() },
+			{ separator: true },
+			{ label: 'Group', shortcut: 'Ctrl G', run: () => editor.groupSelected() },
+		];
+		if (canUngroup) {
+			items.push({
+				label: 'Ungroup',
+				shortcut: 'Ctrl Shift G',
+				run: () => editor.ungroupSelected(),
+			});
+		}
+		items.push(
+			{ separator: true },
+			{ label: 'Bring to front', run: () => editor.orderSelection('front') },
+			{
+				label: 'Bring forward',
+				shortcut: 'Ctrl ]',
+				run: () => editor.orderSelection('forward'),
+			},
+			{
+				label: 'Send backward',
+				shortcut: 'Ctrl [',
+				run: () => editor.orderSelection('backward'),
+			},
+			{ label: 'Send to back', run: () => editor.orderSelection('back') },
+			{ separator: true },
+			{
+				label: allLocked ? 'Unlock selection' : 'Lock selection',
+				run: () => editor.toggleSelectionLock(),
+			}
+		);
+		if (hasSvg) {
+			items.push({
+				label: 'Download SVG as PNG',
+				run: () => void downloadSelectedSvg(),
+			});
+		}
+		items.push(
+			{ separator: true },
+			{
+				label: 'Delete',
+				shortcut: 'Del',
+				danger: true,
+				run: () => editor.removeSelected(),
+			}
+		);
+		return items;
+	});
+
+	function handleContextMenu(event: MouseEvent) {
+		if (editor.previewMode || !renderer) return;
+		event.preventDefault();
+		const { worldX, worldY } = getCanvasCoords(event);
+		const hit = renderer.hitTest(
+			editor.nodes,
+			editor.selectedNode,
+			worldX,
+			worldY,
+			editor.zoom
+		);
+		if (hit.node) {
+			if (!editor.selectedIds.includes(hit.node.id)) {
+				editor.selectNode(hit.node.id);
+			}
+		} else {
+			editor.clearSelection();
+		}
+		contextMenu = { x: event.clientX, y: event.clientY };
 	}
 
 	function handleMouseDown(e: MouseEvent) {
@@ -723,6 +841,7 @@
 
 	function handleKeyDown(e: KeyboardEvent) {
 		if (document.querySelector('[role="dialog"]')) return;
+		if (document.querySelector('[data-canvas-context-menu]')) return;
 
 		if (
 			e.code === 'Space' &&
@@ -939,6 +1058,7 @@
 	<canvas
 		bind:this={canvasEl}
 		onmousedown={handleMouseDown}
+		oncontextmenu={handleContextMenu}
 		onwheel={handleWheel}
 		style:cursor={cursor}
 		class="block h-full w-full outline-none"
@@ -1075,5 +1195,14 @@
 				</Button>
 			</div>
 		</div>
+	{/if}
+
+	{#if contextMenu}
+		<CanvasContextMenu
+			x={contextMenu.x}
+			y={contextMenu.y}
+			items={contextItems}
+			onClose={() => (contextMenu = null)}
+		/>
 	{/if}
 </div>

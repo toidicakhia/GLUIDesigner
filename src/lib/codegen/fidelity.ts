@@ -1,5 +1,6 @@
 import type { UINode } from '../types/schema';
 import { parseColor } from './common';
+import { rasterPropsFor } from './runtime';
 
 export type CodegenTarget = 'kotlin' | 'vanilla';
 
@@ -69,7 +70,7 @@ function isNoTint(tint: string): boolean {
 }
 
 function imagePathLosses(node: UINode, losses: Set<string>) {
-	const props = node.imageProps;
+	const props = rasterPropsFor(node);
 	if (!props) return;
 	if (!props.assetPath.trim()) {
 		losses.add('image is not emitted without a resource path');
@@ -81,6 +82,9 @@ function imagePathLosses(node: UINode, losses: Set<string>) {
 	if (node.style.radius.some((value) => value > 0)) {
 		losses.add('image corners use a rectangular scissor');
 	}
+	if (node.type === 'svg') {
+		losses.add('SVG is referenced as a PNG texture for export (export it from the inspector)');
+	}
 }
 
 function kotlinLosses(node: UINode, alpha: number): string[] {
@@ -90,12 +94,13 @@ function kotlinLosses(node: UINode, alpha: number): string[] {
 		losses.add('rounded clipping becomes a rectangular scissor');
 	}
 
-	if (node.type === 'image' && node.imageProps) {
+	const raster = rasterPropsFor(node);
+	if (raster) {
 		imagePathLosses(node, losses);
-		if (!isNoTint(node.imageProps.tint) || alpha < 1) {
+		if (!isNoTint(raster.tint) || alpha < 1) {
 			losses.add('image tint/opacity are not emitted in Kotlin');
 		}
-		if (node.imageProps.smoothing) {
+		if (raster.smoothing) {
 			losses.add('image smoothing is not emitted in Kotlin');
 		}
 	}
@@ -166,12 +171,13 @@ function vanillaLosses(node: UINode): string[] {
 	if (hasRoundedCorners(node)) losses.add('rounded corners render as sharp rectangles');
 	if (node.style.shadow?.enabled) losses.add('drop shadows are not emitted');
 
-	if (node.type === 'image' && node.imageProps) {
+	const raster = rasterPropsFor(node);
+	if (raster) {
 		imagePathLosses(node, losses);
-		if (!isNoTint(node.imageProps.tint)) {
+		if (!isNoTint(raster.tint)) {
 			losses.add('image tint is multiplied into the texture (preview recolours the sprite)');
 		}
-		if (node.imageProps.smoothing) {
+		if (raster.smoothing) {
 			losses.add('image smoothing is ignored (Minecraft uses nearest-neighbour)');
 		}
 	}

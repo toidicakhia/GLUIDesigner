@@ -5,6 +5,7 @@ export type NodeType =
 	| 'divider'
 	| 'text'
 	| 'image'
+	| 'svg'
 	| 'button'
 	| 'slider'
 	| 'switch'
@@ -24,6 +25,7 @@ export const NODE_TYPES: NodeType[] = [
 	'divider',
 	'text',
 	'image',
+	'svg',
 	'button',
 	'slider',
 	'switch',
@@ -169,6 +171,16 @@ export interface ImageProps {
 	smoothing: boolean; // false keeps pixel art crisp
 }
 
+export interface SvgProps {
+	source: string; // Raw SVG markup used by the editor
+	assetPath: string; // Rasterized PNG resource path used by code generation
+	naturalWidth: number;
+	naturalHeight: number;
+	fit: 'stretch' | 'contain' | 'cover';
+	tint: string;
+	smoothing: boolean;
+}
+
 export interface UINode {
 	id: string;
 	name: string;
@@ -184,6 +196,7 @@ export interface UINode {
 	group?: boolean;
 	textProps?: TextProps;
 	imageProps?: ImageProps;
+	svgProps?: SvgProps;
 	sliderProps?: SliderProps;
 	switchProps?: SwitchProps;
 	progressBarProps?: ProgressBarProps;

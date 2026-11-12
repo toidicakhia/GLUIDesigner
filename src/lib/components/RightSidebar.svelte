@@ -6,6 +6,13 @@
 	import { copyText } from '$lib/utils/clipboard';
 	import { normalizeColor } from '$lib/utils/nodes';
 	import { MAX_EMBEDDED_IMAGE_BYTES } from '$lib/utils/limits';
+	import {
+		MAX_SVG_SOURCE_LENGTH,
+		downloadDataUrl,
+		loadSvgImage,
+		rasterizeSvg,
+		svgToDataUrl,
+	} from '$lib/utils/svg';
 	import { generateKotlinNanoVG } from '$lib/codegen/kotlinNanoVG';
 	import { generateVanillaMinecraft } from '$lib/codegen/vanillaOpenGL';
 	import Button from '$lib/components/ui/button/button.svelte';
@@ -34,6 +41,7 @@
 		Code2,
 		Component as ComponentIcon,
 		Copy,
+		Download,
 		Group,
 		ImagePlus,
 		LayoutGrid,
@@ -43,6 +51,7 @@
 		Paintbrush,
 		SendToBack,
 		Sliders,
+		Spline,
 		TextAlignCenter,
 		TextAlignEnd,
 		TextAlignStart,
@@ -50,11 +59,18 @@
 		Type,
 		Ungroup,
 		Unlock,
+		Upload,
 	} from '@lucide/svelte';
 
 	let activeTab = $state('inspector');
 	let imageInput = $state<HTMLInputElement | null>(null);
 	let imageError = $state<string | null>(null);
+	let svgInput = $state<HTMLInputElement | null>(null);
+	let svgError = $state<string | null>(null);
+	let svgDraft = $state('');
+	let svgTimer: ReturnType<typeof setTimeout> | undefined;
+	let svgPending: { nodeId: string; value: string } | null = null;
+	let svgUploadToken = 0;
 	let codeTarget = $state<'kotlin' | 'vanilla' | 'json'>('kotlin');
 	let copyFeedback = $state(false);
 	let copyError = $state(false);
@@ -77,10 +93,12 @@
 
 	onDestroy(() => {
 		if (feedbackTimer) clearTimeout(feedbackTimer);
+		if (svgTimer) clearTimeout(svgTimer);
 	});
 
 	const componentTypes = [
 		'image',
+		'svg',
 		'switch',
 		'slider',
 		'progressBar',
@@ -268,9 +286,137 @@
 		}
 	}
 
+	async function commitSvgPending() {
+		if (svgTimer) {
+			clearTimeout(svgTimer);
+			svgTimer = undefined;
+		}
+		const pending = svgPending;
+		svgPending = null;
+		if (!pending) return;
+
+		const image = await loadSvgImage(pending.value).catch(() => null);
+		if (!editor.findNode(pending.nodeId)) return;
+		editor.updateNode(pending.nodeId, (target) => {
+			if (!target.svgProps) return;
+			target.svgProps.source = pending.value;
+			if (image?.naturalWidth) target.svgProps.naturalWidth = image.naturalWidth;
+			if (image?.naturalHeight) target.svgProps.naturalHeight = image.naturalHeight;
+		});
+	}
+
+	function queueSvgSource(value: string) {
+		svgDraft = value;
+		if (value.length > MAX_SVG_SOURCE_LENGTH) {
+			svgError = 'SVG markup must be under 500 KB.';
+			svgPending = null;
+			if (svgTimer) clearTimeout(svgTimer);
+			svgTimer = undefined;
+			return;
+		}
+
+		svgError = null;
+		const node = editor.selectedNode;
+		if (!node?.svgProps) return;
+		svgPending = { nodeId: node.id, value };
+		if (svgTimer) clearTimeout(svgTimer);
+		svgTimer = setTimeout(() => void commitSvgPending(), 350);
+	}
+
+	async function handleSvgFile(event: Event) {
+		const input = event.currentTarget as HTMLInputElement;
+		const file = input.files?.[0];
+		input.value = '';
+		const node = editor.selectedNode;
+		if (!file || !node?.svgProps) return;
+
+		if (!file.name.toLowerCase().endsWith('.svg') && file.type !== 'image/svg+xml') {
+			svgError = 'Choose an .svg file.';
+			return;
+		}
+		if (file.size > MAX_SVG_SOURCE_LENGTH) {
+			svgError = 'SVG files must be under 500 KB.';
+			return;
+		}
+
+		await commitSvgPending();
+		const ownerId = node.id;
+		const token = ++svgUploadToken;
+		svgError = null;
+		try {
+			const source = await file.text();
+			if (token !== svgUploadToken) return;
+			if (source.length > MAX_SVG_SOURCE_LENGTH) {
+				if (editor.selectedId === ownerId) {
+					svgError = 'SVG files must be under 500 KB.';
+				}
+				return;
+			}
+			if (!/<svg[\s>]/i.test(source)) {
+				if (editor.selectedId === ownerId) {
+					svgError = 'That file does not contain SVG markup.';
+				}
+				return;
+			}
+			const image = await loadSvgImage(source).catch(() => null);
+			if (token !== svgUploadToken || !editor.findNode(ownerId)) return;
+			const base =
+				file.name
+					.replace(/\.[^.]+$/, '')
+					.replace(/[^a-z0-9_-]+/gi, '-')
+					.toLowerCase() || 'vector';
+			editor.updateNode(ownerId, (target) => {
+				if (!target.svgProps) return;
+				target.svgProps.source = source;
+				target.svgProps.naturalWidth = Math.max(1, image?.naturalWidth || 64);
+				target.svgProps.naturalHeight = Math.max(1, image?.naturalHeight || 64);
+				if (
+					!target.svgProps.assetPath ||
+					target.svgProps.assetPath === 'textures/gui/vector.png'
+				) {
+					target.svgProps.assetPath = `textures/gui/${base}.png`;
+				}
+			});
+		} catch {
+			if (editor.selectedId === ownerId) {
+				svgError = 'That SVG could not be read.';
+			}
+		}
+	}
+
+	async function downloadSvgPng() {
+		await commitSvgPending();
+		const node = editor.selectedNode;
+		if (!node?.svgProps) return;
+		if (!node.svgProps.source.trim()) {
+			svgError = 'Add SVG markup before exporting a PNG.';
+			return;
+		}
+		try {
+			const url = await rasterizeSvg(
+				node.svgProps.source,
+				node.svgProps.naturalWidth,
+				node.svgProps.naturalHeight
+			);
+			const fileName =
+				node.svgProps.assetPath.split('/').pop() || `${node.name || 'vector'}.png`;
+			downloadDataUrl(
+				url,
+				fileName.toLowerCase().endsWith('.png') ? fileName : `${fileName}.png`
+			);
+			svgError = null;
+		} catch {
+			svgError = 'SVG could not be rasterized.';
+		}
+	}
+
 	$effect(() => {
 		void editor.selectedId;
+		void commitSvgPending();
 		imageError = null;
+		svgError = null;
+		svgDraft = editor.selectedNode?.svgProps?.source ?? '';
+		if (svgTimer) clearTimeout(svgTimer);
 	});
 </script>
 
@@ -1013,7 +1159,176 @@
 				<!-- Component-specific -->
 				{#if componentTypes.includes(selected.type)}
 					<InspectorSection title="Component" icon={ComponentIcon}>
-						{#if selected.type === 'image' && selected.imageProps}
+						{#if selected.type === 'svg' && selected.svgProps}
+							<div class="flex items-center gap-2">
+								<div
+									class="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-md border border-border bg-background"
+								>
+									{#if selected.svgProps.source}
+										<img
+											src={svgToDataUrl(selected.svgProps.source)}
+											alt=""
+											class="size-full object-contain"
+										/>
+									{:else}
+										<Spline class="size-4 text-muted-foreground" />
+									{/if}
+								</div>
+								<div class="grid min-w-0 flex-1 grid-cols-2 gap-1.5">
+									<Button
+										variant="outline"
+										size="sm"
+										class="h-7 gap-1 text-[11px]"
+										onclick={() => svgInput?.click()}
+									>
+										<Upload class="size-3" />
+										Load SVG
+									</Button>
+									<Button
+										variant="outline"
+										size="sm"
+										class="h-7 gap-1 text-[11px]"
+										onclick={downloadSvgPng}
+									>
+										<Download class="size-3" />
+										PNG
+									</Button>
+									<input
+										bind:this={svgInput}
+										type="file"
+										accept=".svg,image/svg+xml"
+										class="sr-only"
+										onchange={handleSvgFile}
+									/>
+								</div>
+							</div>
+							{#if svgError}
+								<p class="text-[10px] leading-relaxed text-destructive">{svgError}</p>
+							{/if}
+							<label class="block space-y-1">
+								<span class="block text-[10px] font-medium text-muted-foreground">
+									SVG markup
+								</span>
+								<Textarea
+									rows={4}
+									value={svgDraft}
+									oninput={(e) => queueSvgSource(e.currentTarget.value)}
+									maxlength={MAX_SVG_SOURCE_LENGTH}
+									spellcheck="false"
+									class="min-h-20 font-mono text-[10px]"
+									aria-label="SVG markup"
+								></Textarea>
+								<span class="block text-[10px] leading-relaxed text-muted-foreground/70">
+									Preview applies after a short delay. Code export rasterizes this to the
+									PNG path below.
+								</span>
+							</label>
+							<label class="block space-y-1">
+								<span class="block text-[10px] font-medium text-muted-foreground">
+									Resource path (PNG)
+								</span>
+								<Input
+									value={selected.svgProps.assetPath}
+									oninput={(e) => {
+										const value = e.currentTarget.value;
+										update((node) => {
+											if (node.svgProps) node.svgProps.assetPath = value;
+										});
+									}}
+									class="h-8 font-mono text-[11px]"
+									aria-label="SVG resource path"
+								/>
+							</label>
+							<div class="space-y-1.5">
+								<span class="block text-[10px] font-medium text-muted-foreground">Fit</span>
+								<div class="grid grid-cols-3 gap-0.5 rounded-md bg-muted p-0.5">
+									{#each ['stretch', 'contain', 'cover'] as fit (fit)}
+										<button
+											onclick={() =>
+												update((node) => {
+													if (node.svgProps)
+														node.svgProps.fit = fit as
+															| 'stretch'
+															| 'contain'
+															| 'cover';
+												})}
+											aria-pressed={selected.svgProps.fit === fit}
+											class={segmentedClass(selected.svgProps.fit === fit)}
+										>
+											{fit}
+										</button>
+									{/each}
+								</div>
+							</div>
+							<div class="space-y-1.5">
+								<span class="block text-[10px] font-medium text-muted-foreground">Tint</span>
+								<ColorField
+									value={selected.svgProps.tint}
+									ariaLabel="SVG tint"
+									onchange={(value) =>
+										update((node) => {
+											if (node.svgProps)
+												node.svgProps.tint = normalizeColor(value, '#ffffffff');
+										})}
+								/>
+							</div>
+							<div class="flex items-center justify-between gap-2">
+								<div>
+									<span class="block text-[11px] font-medium text-muted-foreground">
+										Smooth scaling
+									</span>
+									<span class="block text-[10px] leading-relaxed text-muted-foreground/70">
+										Keeps vector edges smooth.
+									</span>
+								</div>
+								<Switch
+									checked={selected.svgProps.smoothing}
+									aria-label="Smooth SVG scaling"
+									onCheckedChange={(checked) =>
+										update((node) => {
+											if (node.svgProps) node.svgProps.smoothing = checked;
+										})}
+								/>
+							</div>
+							<div class="grid grid-cols-2 gap-2">
+								<label class="space-y-1">
+									<span class="block text-[10px] text-muted-foreground">Source W</span>
+									<Input
+										type="number"
+										min="1"
+										value={selected.svgProps.naturalWidth}
+										oninput={(e) =>
+											update((node) => {
+												if (node.svgProps)
+													node.svgProps.naturalWidth = Math.max(
+														1,
+														parseInt(e.currentTarget.value) || 1
+													);
+											})}
+										class="h-8 font-mono text-[11px]"
+										aria-label="SVG source width"
+									/>
+								</label>
+								<label class="space-y-1">
+									<span class="block text-[10px] text-muted-foreground">Source H</span>
+									<Input
+										type="number"
+										min="1"
+										value={selected.svgProps.naturalHeight}
+										oninput={(e) =>
+											update((node) => {
+												if (node.svgProps)
+													node.svgProps.naturalHeight = Math.max(
+														1,
+														parseInt(e.currentTarget.value) || 1
+													);
+											})}
+										class="h-8 font-mono text-[11px]"
+										aria-label="SVG source height"
+									/>
+								</label>
+							</div>
+						{:else if selected.type === 'image' && selected.imageProps}
 							<div class="flex items-center gap-2">
 								<div
 									class="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-md border border-border bg-background"
@@ -1060,7 +1375,7 @@
 								</span>
 								<Input
 									value={selected.imageProps.assetPath}
-									onchange={(e) => {
+									oninput={(e) => {
 										const value = e.currentTarget.value;
 										update((node) => {
 											if (node.imageProps) node.imageProps.assetPath = value;
@@ -1135,7 +1450,7 @@
 										type="number"
 										min="1"
 										value={selected.imageProps.naturalWidth}
-										onchange={(e) =>
+										oninput={(e) =>
 											update((node) => {
 												if (node.imageProps)
 													node.imageProps.naturalWidth = Math.max(
@@ -1153,7 +1468,7 @@
 										type="number"
 										min="1"
 										value={selected.imageProps.naturalHeight}
-										onchange={(e) =>
+										oninput={(e) =>
 											update((node) => {
 												if (node.imageProps)
 													node.imageProps.naturalHeight = Math.max(

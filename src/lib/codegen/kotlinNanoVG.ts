@@ -12,6 +12,7 @@ import {
 	collectControlStates,
 	collectHitTargets,
 	collectInteractiveControls,
+	rasterPropsFor,
 	type ControlState,
 	type InteractiveControl,
 	type StateSuffix,
@@ -245,9 +246,13 @@ export function generateKotlinNanoVG(nodes: UINode[]): string {
 			}
 		}
 
-		if (node.type === 'image' && node.imageProps) {
-			const props = node.imageProps;
-			const assetPath = props.assetPath.replace(/^\/+/, '').replace(/[\\"]/g, '').trim();
+		const raster = rasterPropsFor(node);
+		if (raster) {
+			const props = raster;
+			const assetPath = props.assetPath
+				.replace(/^\/+/, '')
+				.replace(/[\\"\r\n\t]/g, '')
+				.trim();
 			if (!assetPath) {
 				lines.push(`${p}// Image skipped: set a resource path in the inspector.`);
 			} else {
@@ -260,6 +265,11 @@ export function generateKotlinNanoVG(nodes: UINode[]): string {
 					props.fit
 				);
 				const needsClip = props.fit === 'cover' || style.radius.some((value) => value > 0);
+				if (node.type === 'svg') {
+					lines.push(
+						`${p}// SVG is referenced as the PNG ${assetPath}; export it from the inspector.`
+					);
+				}
 				if (needsClip) {
 					lines.push(scissorCall(p, intersectRect(activeClip, { x, y, width, height })));
 				}

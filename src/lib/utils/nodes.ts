@@ -8,11 +8,13 @@ import {
 	type NodeStyle,
 	type NodeType,
 	type ResolutionPreset,
+	type SvgProps,
 	type Transform,
 	type UINode,
 } from '../types/schema';
 import { createNode, createNodeId } from './nodeFactory';
 import { MAX_IMAGE_DATA_URL } from './limits';
+import { MAX_SVG_SOURCE_LENGTH, wellFormedString } from './svg';
 
 const MAX_NODES = 4000;
 const MAX_DEPTH = 24;
@@ -156,6 +158,35 @@ const FONT_FAMILIES = ['Inter', 'Minecraftia', 'JetBrains Mono'];
 const TEXT_ALIGNS = ['left', 'center', 'right'];
 const IMAGE_FITS: ImageProps['fit'][] = ['stretch', 'contain', 'cover'];
 
+function sanitizeSvgProps(raw: unknown, base: SvgProps): SvgProps {
+	const source = isRecord(raw) ? raw : {};
+	const rawSource = typeof source.source === 'string' ? source.source : base.source;
+	// Never store a half-truncated document: fall back to the default instead.
+	const svgSource =
+		rawSource.length <= MAX_SVG_SOURCE_LENGTH
+			? wellFormedString(rawSource)
+			: base.source;
+	const hasAssetPath = typeof source.assetPath === 'string';
+	const rawPath = hasAssetPath ? (source.assetPath as string) : base.assetPath;
+	const assetPath = rawPath
+		.replace(/^\/+/, '')
+		.replace(/[\\"\r\n\t]/g, '')
+		.trim()
+		.slice(0, 300);
+
+	return {
+		source: svgSource,
+		assetPath: hasAssetPath ? assetPath : base.assetPath,
+		naturalWidth: Math.round(clampNumber(source.naturalWidth, base.naturalWidth, 1, 8192)),
+		naturalHeight: Math.round(clampNumber(source.naturalHeight, base.naturalHeight, 1, 8192)),
+		fit: IMAGE_FITS.includes(source.fit as ImageProps['fit'])
+			? (source.fit as ImageProps['fit'])
+			: base.fit,
+		tint: normalizeColor(source.tint, base.tint),
+		smoothing: booleanOr(source.smoothing, base.smoothing),
+	};
+}
+
 function sanitizeImageProps(raw: unknown, base: ImageProps): ImageProps {
 	const source = isRecord(raw) ? raw : {};
 	const rawSrc = typeof source.src === 'string' ? source.src : '';
@@ -169,7 +200,7 @@ function sanitizeImageProps(raw: unknown, base: ImageProps): ImageProps {
 	const rawPath = hasAssetPath ? (source.assetPath as string) : base.assetPath;
 	const assetPath = rawPath
 		.replace(/^\/+/, '')
-		.replace(/[\\"]/g, '')
+		.replace(/[\\"\r\n\t]/g, '')
 		.trim()
 		.slice(0, 300);
 
@@ -374,6 +405,7 @@ export function normalizeNode(
 	// Copy the type-specific props with runtime validation.
 	if (base.textProps) node.textProps = mergeProps(base.textProps, raw.textProps);
 	if (base.imageProps) node.imageProps = sanitizeImageProps(raw.imageProps, base.imageProps);
+	if (base.svgProps) node.svgProps = sanitizeSvgProps(raw.svgProps, base.svgProps);
 	if (base.sliderProps) node.sliderProps = mergeProps(base.sliderProps, raw.sliderProps);
 	if (base.switchProps) node.switchProps = mergeProps(base.switchProps, raw.switchProps);
 	if (base.progressBarProps)

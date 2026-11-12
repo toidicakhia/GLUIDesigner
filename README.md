@@ -25,8 +25,9 @@
   - Linear and radial gradients with real angle handling on non-square nodes.
   - Drop shadows with blur, spread and offsets, plus per-node opacity.
   - Minecraft typography engine supporting section formatting codes (`§a`, `§c`, `§l`, `§o`, `§n`, `§m`, `§r`, …), multiline text and drop shadows.
-- **Textures & Clipping**:
+- **Textures, SVGs & Clipping**:
   - Image/texture nodes with embedded assets, `stretch` / `contain` / `cover` fitting, tint, optional nearest-neighbour scaling and a Minecraft resource path for code export.
+  - SVG/vector nodes with raw markup editing or `.svg` upload, live vector preview, tint and fit controls, plus a one-click PNG rasterizer for the resource path used by code export.
   - Rounded clipping containers: enable **Clip content** on frames/panels to clip descendants; canvas, PNG export and both code generators honour the bounds (OpenGL scissor stack, NanoVG scissor).
 - **8-Point Transform Gizmo**:
   - Screen-constant handles and a live `W × H` dimension tag at every zoom level.
@@ -45,6 +46,7 @@
   - Group (`Ctrl+G`) and ungroup (`Ctrl+Shift+G`) without changing absolute positions.
 - **Editing Workflow**:
   - Select, drag, resize, duplicate (`Ctrl+D`), copy/cut/paste (`Ctrl+C/X/V`), select all (`Ctrl+A`).
+  - Right-click the canvas for a context menu with clipboard, group, z-order, lock, delete and SVG-to-PNG actions.
   - 80-step undo/redo that restores the selection with each step.
   - Full-screen **preview mode** with no editor chrome.
   - Keyboard shortcut sheet (`?`), a searchable command palette (`Ctrl+K`) and a shortcut for every common action.

@@ -77,6 +77,29 @@ export function createNode(type: NodeType): UINode {
 				children: [],
 			};
 
+		case 'svg':
+			return {
+				id,
+				name: 'SVG',
+				type,
+				visible: true,
+				locked: false,
+				transform: { x: 50, y: 50, width: 64, height: 64 },
+				anchors: defaultAnchors(),
+				style: style({ fillType: 'none', fillColor: '#00000000', radius: [0, 0, 0, 0] }),
+				svgProps: {
+					source:
+						'<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64"><circle cx="32" cy="32" r="26" fill="#38bdf8"/></svg>',
+					assetPath: 'textures/gui/vector.png',
+					naturalWidth: 64,
+					naturalHeight: 64,
+					fit: 'contain',
+					tint: '#ffffffff',
+					smoothing: true,
+				},
+				children: [],
+			};
+
 		case 'frame':
 			return {
 				id,

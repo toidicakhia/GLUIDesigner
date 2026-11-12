@@ -8,6 +8,7 @@ import {
 } from '../types/schema';
 import { ensureImage, getTintedImage, isImageReady } from './imageCache';
 import { fitImageRect } from '../utils/imageFit';
+import { svgToDataUrl } from '../utils/svg';
 
 export type HandleType = 'tl' | 'tr' | 'bl' | 'br' | 't' | 'b' | 'l' | 'r';
 export type CanvasTheme = 'dark' | 'light';
@@ -312,7 +313,7 @@ export class CanvasRenderer {
 			node.type !== 'radio' &&
 			Boolean(style.border?.enabled) &&
 			(style.border?.width ?? 0) > 0;
-		if (drawsBorder && node.type !== 'image' && style.border) {
+		if (drawsBorder && node.type !== 'image' && node.type !== 'svg' && style.border) {
 			this.strokeRoundedRect(
 				x,
 				y,
@@ -327,7 +328,7 @@ export class CanvasRenderer {
 		this.renderComponent(node);
 
 		// Images paint over the fill, so their border must sit on top of them.
-		if (drawsBorder && node.type === 'image' && style.border) {
+		if (drawsBorder && (node.type === 'image' || node.type === 'svg') && style.border) {
 			this.strokeRoundedRect(
 				x,
 				y,
@@ -496,29 +497,80 @@ export class CanvasRenderer {
 
 	private renderImage(node: UINode) {
 		const props = node.imageProps;
+		if (!props) return;
+		this.renderRasterImage(
+			node,
+			props.src,
+			props.naturalWidth,
+			props.naturalHeight,
+			props.fit,
+			props.tint,
+			props.smoothing,
+			'IMAGE',
+			false
+		);
+	}
+
+	private renderSvg(node: UINode) {
+		const props = node.svgProps;
+		if (!props) return;
+		if (!props.source.trim()) {
+			const { x, y, width, height } = node.transform;
+			this.drawImagePlaceholder(x, y, width, height, 'SVG');
+			return;
+		}
+		this.renderRasterImage(
+			node,
+			svgToDataUrl(props.source),
+			props.naturalWidth,
+			props.naturalHeight,
+			props.fit,
+			props.tint,
+			props.smoothing,
+			'SVG',
+			true
+		);
+	}
+
+	private renderRasterImage(
+		node: UINode,
+		source: string,
+		naturalWidth: number,
+		naturalHeight: number,
+		fit: 'stretch' | 'contain' | 'cover',
+		tint: string,
+		smoothing: boolean,
+		placeholder: string,
+		vector: boolean
+	) {
 		const { ctx } = this;
 		const { x, y, width, height } = node.transform;
 		const radius = node.style.radius;
 
 		ctx.save();
-		if (props && (props.fit === 'cover' || radius.some((value) => value > 0))) {
+		if (fit === 'cover' || radius.some((value) => value > 0)) {
 			this.drawRoundedPath(x, y, width, height, radius);
 			ctx.clip();
 		}
 
-		const image = props ? ensureImage(props.src, this.onAssetReady) : null;
-		if (!props || !image || !isImageReady(image)) {
-			this.drawImagePlaceholder(x, y, width, height);
+		const image = source ? ensureImage(source, this.onAssetReady) : null;
+		if (!image || !isImageReady(image)) {
+			this.drawImagePlaceholder(x, y, width, height, placeholder);
 			ctx.restore();
 			return;
 		}
 
-		const naturalWidth = Math.max(1, props.naturalWidth || image.naturalWidth);
-		const naturalHeight = Math.max(1, props.naturalHeight || image.naturalHeight);
-		const rect = fitImageRect({ x, y, width, height }, naturalWidth, naturalHeight, props.fit);
-		ctx.imageSmoothingEnabled = props.smoothing;
+		const widthValue = Math.max(1, naturalWidth || image.naturalWidth);
+		const heightValue = Math.max(1, naturalHeight || image.naturalHeight);
+		const rect = fitImageRect({ x, y, width, height }, widthValue, heightValue, fit);
+		ctx.imageSmoothingEnabled = smoothing;
+		const transform = ctx.getTransform();
+		const drawScale = Math.max(Math.abs(transform.a), Math.abs(transform.d));
+		const tintTarget = vector
+			? Math.max(rect.width, rect.height) * drawScale
+			: undefined;
 		ctx.drawImage(
-			getTintedImage(props.src, image, props.tint),
+			getTintedImage(source, image, tint, tintTarget),
 			rect.x,
 			rect.y,
 			rect.width,
@@ -527,7 +579,13 @@ export class CanvasRenderer {
 		ctx.restore();
 	}
 
-	private drawImagePlaceholder(x: number, y: number, width: number, height: number) {
+	private drawImagePlaceholder(
+		x: number,
+		y: number,
+		width: number,
+		height: number,
+		label = 'IMAGE'
+	) {
 		if (width <= 0 || height <= 0) return;
 		const { ctx } = this;
 		ctx.save();
@@ -546,7 +604,7 @@ export class CanvasRenderer {
 		ctx.font = '600 10px Inter, sans-serif';
 		ctx.textAlign = 'center';
 		ctx.textBaseline = 'middle';
-		ctx.fillText('IMAGE', x + width / 2, y + height / 2);
+		ctx.fillText(label, x + width / 2, y + height / 2);
 		ctx.restore();
 	}
 
@@ -557,6 +615,11 @@ export class CanvasRenderer {
 
 		if (node.type === 'image' && node.imageProps) {
 			this.renderImage(node);
+			return;
+		}
+
+		if (node.type === 'svg' && node.svgProps) {
+			this.renderSvg(node);
 			return;
 		}
 
