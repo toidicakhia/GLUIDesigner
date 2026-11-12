@@ -105,6 +105,11 @@
   ::selection {
     background: color-mix(in oklch, var(--primary) 22%, transparent);
   }
+
+  select option {
+    background-color: var(--popover);
+    color: var(--popover-foreground);
+  }
 }
 
 @layer components {
