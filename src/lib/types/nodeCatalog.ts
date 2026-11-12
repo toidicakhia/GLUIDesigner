@@ -89,15 +89,21 @@ export const PALETTE_GROUPS: { title: NodeGroup; types: NodeType[] }[] = [
 			'input',
 			'dropdown',
 			'scrollbar',
-			'tabs',
-			'searchBar',
-			'moduleRow',
-			'colorSwatch',
 			'rangeProgress',
 		],
 	},
 	{ title: 'Primitives', types: ['circle', 'line', 'triangle', 'concaveCorner'] },
 ];
+
+/**
+ * Node types kept for existing documents, imports and presets, but hidden from
+ * the insertion UI.
+ */
+export const HIDDEN_NODE_TYPES: NodeType[] = ['tabs', 'searchBar', 'moduleRow', 'colorSwatch'];
+
+export function isNodeTypeHidden(type: NodeType): boolean {
+	return HIDDEN_NODE_TYPES.includes(type);
+}
 
 export function nodeTypeLabel(type: NodeType): string {
 	return NODE_CATALOG[type]?.label ?? type;

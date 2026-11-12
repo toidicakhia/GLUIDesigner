@@ -84,8 +84,10 @@
   - ClickGUI Settings Window (keybinds, dropdown, radio group, scrollbar)
   - LiquidBounce ClickGUI (pill tabs, search bar, module rows, color setting)
   - Render Primitives (circle, ring, triangle, line, range progress, glass, concave corner)
+  - Presets are **added to the current canvas** instead of replacing the document.
 - **Control Components**:
-  - Switch, slider, progress bar, badge, checkbox, radio, input, dropdown, keybind, scrollbar, pill tabs, search bar, module row, color setting and divider.
+  - Switch, slider, progress bar, badge, checkbox, radio, input, dropdown, keybind, scrollbar and divider.
+  - LiquidBounce-inspired nodes remain compatible with existing documents and presets, but are hidden from the Elements palette.
 - **Render Primitives**:
   - Circle and ring with gradients, borders and glow; line; triangle; range progress; glass panel; concave corner fillet.
   - Kotlin/NanoVG export maps directly to `NanoVGUtils.circle`, `gradientCircle`, `line`, `triangle`, `rangeProgressRoundRect`, `glass` and `concaveFillet`.

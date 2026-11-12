@@ -39,13 +39,7 @@
 	let saveFeedback = $state(false);
 	let saveFailed = $state(false);
 	let clearOpen = $state(false);
-	let templateOpen = $state(false);
-	let pendingTemplateId = $state<string | null>(null);
 	let saveTimer: ReturnType<typeof setTimeout> | undefined;
-
-	const pendingTemplate = $derived(
-		PRESET_TEMPLATES.find((template) => template.id === pendingTemplateId) ?? null
-	);
 
 	function saveSession() {
 		if (saveTimer) clearTimeout(saveTimer);
@@ -103,23 +97,12 @@
 		editor.setGuiScale(scale);
 	}
 
-	function requestTemplate(e: Event) {
+	function addTemplate(e: Event) {
 		const target = e.target as HTMLSelectElement;
 		const id = target.value;
 		presetId = '';
 		if (!id) return;
-
-		if (editor.nodes.length === 0) {
-			editor.loadTemplate(id);
-			return;
-		}
-		pendingTemplateId = id;
-		templateOpen = true;
-	}
-
-	function confirmTemplate() {
-		if (pendingTemplateId) editor.loadTemplate(pendingTemplateId);
-		pendingTemplateId = null;
+		editor.addTemplate(id);
 	}
 </script>
 
@@ -141,11 +124,11 @@
 			<LayoutTemplate class="pointer-events-none absolute left-2.5 size-3.5 text-muted-foreground" />
 			<select
 				bind:value={presetId}
-				onchange={requestTemplate}
-				title="Load a template"
+				onchange={addTemplate}
+				title="Add a template"
 				class="h-8 appearance-none rounded-md border border-input bg-transparent pl-8 pr-7 text-xs text-foreground outline-none transition-colors hover:bg-accent focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30"
 			>
-				<option value="" disabled>Load template</option>
+				<option value="" disabled>Add template</option>
 				{#each PRESET_TEMPLATES as template (template.id)}
 					<option value={template.id} class="bg-popover text-popover-foreground">
 						{template.name}
@@ -330,15 +313,5 @@
 	confirmLabel="Clear canvas"
 	destructive
 	onconfirm={() => editor.resetCanvas()}
-/>
-
-<ConfirmDialog
-	bind:open={templateOpen}
-	title="Load this template?"
-	description={`“${pendingTemplate?.name ?? 'This template'}” will replace the current canvas. You can undo this, but the document is autosaved.`}
-	confirmLabel="Load template"
-	destructive
-	onconfirm={confirmTemplate}
-	oncancel={() => (pendingTemplateId = null)}
 />
 

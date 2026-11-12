@@ -10,7 +10,6 @@
 	import { Tabs, TabsContent, TabsList, TabsTrigger } from '$lib/components/ui/tabs';
 	import LayerTree from '$lib/components/layers/LayerTree.svelte';
 	import NodeIcon from '$lib/components/NodeIcon.svelte';
-	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
 	import {
 		ChevronsDownUp,
 		ChevronsUpDown,
@@ -22,15 +21,10 @@
 	} from '@lucide/svelte';
 
 	let activeTab = $state('elements');
-	let templateOpen = $state(false);
-	let pendingTemplateId = $state<string | null>(null);
 
 	const expanded = new SvelteSet<string>();
 	const known = new Set<string>();
 
-	const pendingTemplate = $derived(
-		PRESET_TEMPLATES.find((template) => template.id === pendingTemplateId) ?? null
-	);
 	const totalNodes = $derived(countNodesDeep(editor.nodes));
 
 	// Expand newly created containers automatically, without fighting manual
@@ -70,20 +64,6 @@
 
 	function addElement(type: NodeType) {
 		editor.addNodeSmart(type);
-	}
-
-	function requestTemplate(id: string) {
-		if (editor.nodes.length === 0) {
-			editor.loadTemplate(id);
-			return;
-		}
-		pendingTemplateId = id;
-		templateOpen = true;
-	}
-
-	function confirmTemplate() {
-		if (pendingTemplateId) editor.loadTemplate(pendingTemplateId);
-		pendingTemplateId = null;
 	}
 </script>
 
@@ -197,7 +177,7 @@
 						<div>
 							<p class="text-xs font-medium text-foreground">No layers yet</p>
 							<p class="mt-1 text-[11px] leading-relaxed text-muted-foreground">
-								Add an element from the Elements tab or load a template.
+								Add an element from the Elements tab or add a preset.
 							</p>
 						</div>
 					</div>
@@ -235,10 +215,10 @@
 							<Button
 								variant="outline"
 								size="sm"
-								onclick={() => requestTemplate(template.id)}
+								onclick={() => editor.addTemplate(template.id)}
 								class="h-7 w-full text-xs"
 							>
-								Apply template
+								Add to canvas
 							</Button>
 						</div>
 					{/each}
@@ -247,18 +227,3 @@
 		</div>
 	</Tabs>
 </aside>
-
-<ConfirmDialog
-	bind:open={templateOpen}
-	title="Load this template?"
-	description={`“${pendingTemplate?.name ?? 'This template'}” will replace the current canvas. You can undo this, but the document is autosaved.`}
-	confirmLabel="Load template"
-	destructive
-	onconfirm={confirmTemplate}
-	oncancel={() => (pendingTemplateId = null)}
->
-	<p>
-		Current document: <span class="font-medium text-foreground">{editor.documentName}</span>
-		({totalNodes} {totalNodes === 1 ? 'node' : 'nodes'})
-	</p>
-</ConfirmDialog>

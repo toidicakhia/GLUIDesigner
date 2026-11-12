@@ -1482,15 +1482,20 @@ class EditorState {
 
 	// ---------------------------------------------------------------- documents
 
-	loadTemplate(templateId: string) {
+	addTemplate(templateId: string) {
 		const template = PRESET_TEMPLATES.find((entry) => entry.id === templateId);
 		if (!template) return;
+
+		const additions = normalizeNodes(
+			JSON.parse(JSON.stringify(template.nodes)),
+			collectNodeIds(this.nodes)
+		);
+		if (additions.length === 0) return;
+
 		this.recordHistory(true);
-		clearImageCache();
-		this.nodes = normalizeNodes(JSON.parse(JSON.stringify(template.nodes)));
-		this.documentName = template.name;
-		this.selectedId = this.nodes[0]?.id ?? null;
-		this.selectedIds = this.selectedId ? [this.selectedId] : [];
+		this.nodes.push(...additions);
+		this.selectedId = additions[0]?.id ?? null;
+		this.selectedIds = additions.map((node) => node.id);
 		this.touch();
 	}
 

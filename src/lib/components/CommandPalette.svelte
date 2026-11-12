@@ -2,7 +2,7 @@
 	import { tick, type Component } from 'svelte';
 	import { editor } from '$lib/stores/editor.svelte';
 	import { theme } from '$lib/stores/theme.svelte';
-	import { NODE_CATALOG } from '$lib/types/nodeCatalog';
+	import { NODE_CATALOG, isNodeTypeHidden } from '$lib/types/nodeCatalog';
 	import type { EditorTool, NodeType } from '$lib/types/schema';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import { Kbd } from '$lib/components/ui/kbd';
@@ -119,6 +119,7 @@
 
 		const insertCommand = group('Insert');
 		for (const type of Object.keys(NODE_CATALOG) as NodeType[]) {
+			if (isNodeTypeHidden(type)) continue;
 			list.push(
 				insertCommand({
 					id: `insert:${type}`,
