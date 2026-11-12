@@ -222,17 +222,21 @@
 		const dpr = window.devicePixelRatio || 1;
 		const width = Math.max(1, containerEl.clientWidth);
 		const height = Math.max(1, containerEl.clientHeight);
+		const pixelWidth = Math.round(width * dpr);
+		const pixelHeight = Math.round(height * dpr);
 
-		canvasEl.width = Math.round(width * dpr);
-		canvasEl.height = Math.round(height * dpr);
-		canvasEl.style.width = `${width}px`;
-		canvasEl.style.height = `${height}px`;
+		// Assigning width/height clears the backing store even when the value is
+		// unchanged, which causes a visible flash when panels toggle.
+		if (canvasEl.width !== pixelWidth) canvasEl.width = pixelWidth;
+		if (canvasEl.height !== pixelHeight) canvasEl.height = pixelHeight;
 
 		const ctx = canvasEl.getContext('2d');
 		if (ctx) {
 			ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-			renderer = new CanvasRenderer(ctx, requestDraw);
-			requestDraw();
+			renderer ??= new CanvasRenderer(ctx, requestDraw);
+			// Paint synchronously before the browser presents the resized canvas;
+			// deferring to requestAnimationFrame exposes a cleared frame.
+			drawNow();
 		}
 		drawRulers();
 	}
