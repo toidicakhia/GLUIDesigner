@@ -165,6 +165,9 @@ function kotlinLosses(node: UINode, alpha: number): string[] {
 function vanillaLosses(node: UINode): string[] {
 	const losses = new Set<string>();
 	if (rotationOf(node) !== 0) losses.add('rotation is not emitted');
+	if (node.animation?.enabled) {
+		losses.add('animation is not emitted (use the Kotlin/NanoVG target)');
+	}
 	if (node.clipContent && node.style.radius.some((value) => value > 0)) {
 		losses.add('rounded clipping becomes a rectangular scissor');
 	}

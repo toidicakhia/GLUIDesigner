@@ -75,6 +75,8 @@ class EditorState {
 	showRulers = $state(false);
 	gridSize = $state(10);
 	previewMode = $state(false);
+	/** Plays node animations on the canvas without entering preview mode. */
+	animationPreview = $state(false);
 
 	// Active design tool
 	activeTool = $state<EditorTool>('select');

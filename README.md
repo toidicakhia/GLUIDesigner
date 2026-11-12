@@ -29,6 +29,11 @@
   - Image/texture nodes with embedded assets, `stretch` / `contain` / `cover` fitting, tint, optional nearest-neighbour scaling and a Minecraft resource path for code export.
   - SVG/vector nodes with raw markup editing or `.svg` upload, live vector preview, tint and fit controls, plus a one-click PNG rasterizer for the resource path used by code export.
   - Rounded clipping containers: enable **Clip content** on frames/panels to clip descendants; canvas, PNG export and both code generators honour the bounds (OpenGL scissor stack, NanoVG scissor).
+- **Node Animations**:
+  - Per-node entrance and looping animations: **fade**, **slide**, **scale**, **pulse**, **spin**, **float** and **breathe**.
+  - Inspector controls for trigger (enter/loop), duration, delay, easing, direction, distance and scale.
+  - Playback toggle on the canvas and automatic playback in preview mode; children follow an animated container.
+  - Kotlin/NanoVG export uses BlossomClient's `Easing` helpers and emits `restartAnimations()` for replaying entrance effects. The Java/OpenGL target lists animation as an approximation.
 - **8-Point Transform Gizmo**:
   - Screen-constant handles and a live `W × H` dimension tag at every zoom level.
   - Edge-based grid snapping, adaptive handles for tiny nodes and hover cursors.

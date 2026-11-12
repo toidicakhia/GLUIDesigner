@@ -1,4 +1,4 @@
-import type { UINode } from '../types/schema';
+import type { NodeAnimation, UINode } from '../types/schema';
 import {
 	commentText,
 	contrastHex,
@@ -97,6 +97,111 @@ function clamp(value: number, min: number, max: number): number {
 	return Math.min(max, Math.max(min, value));
 }
 
+const EASING_ENUM: Record<NodeAnimation['easing'], string> = {
+	linear: 'LINEAR',
+	easeOutQuad: 'EASE_OUT_QUAD',
+	easeOutCubic: 'EASE_OUT_CUBIC',
+	easeOutBack: 'EASE_OUT_BACK',
+	easeOutElastic: 'EASE_OUT_ELASTIC',
+	easeInOutSine: 'EASE_IN_OUT_SINE',
+};
+
+function hasAnimations(nodes: UINode[]): boolean {
+	for (const node of nodes) {
+		if (node.animation?.enabled) return true;
+		if (hasAnimations(node.children)) return true;
+	}
+	return false;
+}
+
+interface AnimationLines {
+	lines: string[];
+	alphaExpr: string | null;
+}
+
+function animationLines(
+	animation: NodeAnimation,
+	variable: string,
+	p: string,
+	x: number,
+	y: number,
+	width: number,
+	height: number
+): AnimationLines {
+	const loop = animation.trigger === 'loop';
+	const eased = `${variable}Ease`;
+	const distance = Math.max(0, animation.distance);
+	const scaleAmount = clamp(animation.scale, 0.05, 4);
+	const scaleDelta = f(scaleAmount - 1);
+	const cx = f(x + width / 2);
+	const cy = f(y + height / 2);
+	const negCx = f(-(x + width / 2));
+	const negCy = f(-(y + height / 2));
+	const lines: string[] = [];
+	let alphaExpr: string | null = null;
+
+	switch (animation.preset) {
+		case 'fade':
+			alphaExpr = loop ? `${f(0.3)} + ${f(0.7)} * ${eased}` : eased;
+			break;
+		case 'breathe':
+			alphaExpr = loop ? `${f(0.4)} + ${f(0.6)} * ${eased}` : eased;
+			break;
+		case 'slide': {
+			const remaining = `(1f - ${eased})`;
+			const dx =
+				animation.direction === 'left'
+					? `${f(distance)} * ${remaining}`
+					: animation.direction === 'right'
+						? `${f(-distance)} * ${remaining}`
+						: '0f';
+			const dy =
+				animation.direction === 'up'
+					? `${f(distance)} * ${remaining}`
+					: animation.direction === 'down'
+						? `${f(-distance)} * ${remaining}`
+						: '0f';
+			if (dx !== '0f' || dy !== '0f') {
+				lines.push(`${p}NanoVGUtils.translate(${dx}, ${dy})`);
+			}
+			break;
+		}
+		case 'scale': {
+			const factor = `1f + (${scaleDelta}) * (1f - ${eased})`;
+			lines.push(
+				`${p}NanoVGUtils.translate(${cx}, ${cy})`,
+				`${p}NanoVGUtils.scale(${factor})`,
+				`${p}NanoVGUtils.translate(${negCx}, ${negCy})`
+			);
+			break;
+		}
+		case 'pulse': {
+			const wave = loop ? eased : `kotlin.math.sin(Math.PI.toFloat() * ${eased})`;
+			const factor = `1f + (${scaleDelta}) * (${wave})`;
+			lines.push(
+				`${p}NanoVGUtils.translate(${cx}, ${cy})`,
+				`${p}NanoVGUtils.scale(${factor})`,
+				`${p}NanoVGUtils.translate(${negCx}, ${negCy})`
+			);
+			break;
+		}
+		case 'spin': {
+			const angle = loop ? `${variable} % 1f` : eased;
+			lines.push(`${p}NanoVGUtils.rotate(360f * (${angle}), ${cx}, ${cy})`);
+			break;
+		}
+		case 'float': {
+			const dy = loop
+				? `${f(-distance)} * kotlin.math.sin(2f * Math.PI.toFloat() * (${variable} % 1f))`
+				: `${f(-distance)} * (1f - ${eased})`;
+			lines.push(`${p}NanoVGUtils.translate(0f, ${dy})`);
+			break;
+		}
+	}
+
+	return { lines, alphaExpr };
+}
+
 function fontRef(fontFamily: string, fontSize: number, bold: boolean): string {
 	const font = fontFamily === 'JetBrains Mono' ? 'CONSOLAS' : 'NUNITO';
 	const style = bold ? 'Style.BOLD' : 'Style.REGULAR';
@@ -117,10 +222,23 @@ export function generateKotlinNanoVG(nodes: UINode[]): string {
 		const state = states.get(node.id);
 		return state && state.suffix === suffix ? state.field : null;
 	};
+	const animated = hasAnimations(nodes);
+	const animVariables = new Map<string, string>();
+	let animCounter = 0;
+	const animVarFor = (node: UINode): string => {
+		let variable = animVariables.get(node.id);
+		if (!variable) {
+			animCounter += 1;
+			variable = `anim${animCounter}`;
+			animVariables.set(node.id, variable);
+		}
+		return variable;
+	};
 
 	const lines: string[] = [
 		'package net.bloom.client.ui.screens',
 		'',
+		...(animated ? ['import net.bloom.client.utils.animations.Easing'] : []),
 		'import net.bloom.client.utils.render.nanovg.Alignment',
 		'import net.bloom.client.utils.render.nanovg.NanoVGUtils',
 		'import net.bloom.client.utils.render.nanovg.font.NanoVGFonts',
@@ -138,6 +256,8 @@ export function generateKotlinNanoVG(nodes: UINode[]): string {
 		' * rename those helpers if your client build exposes a different API.',
 		' * Image paths are relative to your client assets and must be PNG files.',
 		' * State fields are public so a module/config can read and write them.',
+		' * Animations use System.currentTimeMillis(); call restartAnimations() when',
+		' * the screen opens to replay entrance effects.',
 		' * Call render(...) from your screen/HUD hook and forward mouse/key events',
 		' * to mouseClicked / mouseDragged / mouseReleased / mouseScrolled / keyTyped.',
 		' */',
@@ -160,6 +280,28 @@ export function generateKotlinNanoVG(nodes: UINode[]): string {
 		'        listener?.onControlChanged(id, checked, value, text)',
 		'    }',
 		'',
+		...(animated
+			? [
+					'    private var animationStart = System.currentTimeMillis()',
+					'',
+					'    fun restartAnimations() {',
+					'        this.animationStart = System.currentTimeMillis()',
+					'    }',
+					'',
+					'    private fun animationProgress(delayMs: Int, durationMs: Int, loop: Boolean): Float {',
+					'        val elapsed = System.currentTimeMillis() - this.animationStart - delayMs',
+					'        if (elapsed <= 0L) return 0f',
+					'        val raw = elapsed.toFloat() / durationMs.coerceAtLeast(1).toFloat()',
+					'        return if (loop) raw else raw.coerceIn(0f, 1f)',
+					'    }',
+					'',
+					'    private fun pingPong(value: Float): Float {',
+					'        val wrapped = value % 1f',
+					'        return 1f - kotlin.math.abs(wrapped * 2f - 1f)',
+					'    }',
+					'',
+				]
+			: []),
 		'    fun render(mouseX: Int, mouseY: Int, partialTicks: Float) {',
 	];
 
@@ -167,14 +309,58 @@ export function generateKotlinNanoVG(nodes: UINode[]): string {
 		node: UINode,
 		level: number,
 		inheritedOpacity: number,
-		clip: Rect | null
+		clip: Rect | null,
+		parentAnimAlpha: string | null = null
 	) {
 		if (!node.visible) return;
 
 		const alpha = clamp(inheritedOpacity * (node.style.opacity ?? 1), 0, 1);
 		if (alpha <= 0.001) return;
 
-		const p = indent(level);
+		const animation = node.animation?.enabled ? node.animation : null;
+		let bodyLevel = level;
+		let childAnimAlpha = parentAnimAlpha;
+
+		if (animation) {
+			const wrapperIndent = indent(level);
+			const variable = animVarFor(node);
+			const loop = animation.trigger === 'loop';
+			const duration = Math.max(1, Math.round(animation.duration));
+			const delay = Math.max(0, Math.round(animation.delay));
+			lines.push(
+				`${wrapperIndent}// Animation: ${animation.preset}, ${animation.trigger}, ${duration}ms`
+			);
+			lines.push(`${wrapperIndent}NanoVGUtils.save {`);
+			bodyLevel = level + 1;
+			const bp = indent(bodyLevel);
+			lines.push(
+				`${bp}val ${variable} = this.animationProgress(${delay}, ${duration}, ${loop})`
+			);
+			lines.push(
+				`${bp}val ${variable}Ease = Easing.${EASING_ENUM[animation.easing]}.easing(${
+					loop ? `this.pingPong(${variable})` : variable
+				})`
+			);
+			const applied = animationLines(
+				animation,
+				variable,
+				bp,
+				node.transform.x,
+				node.transform.y,
+				node.transform.width,
+				node.transform.height
+			);
+			lines.push(...applied.lines);
+			if (applied.alphaExpr) {
+				const combined = parentAnimAlpha
+					? `${parentAnimAlpha} * (${applied.alphaExpr})`
+					: applied.alphaExpr;
+				lines.push(`${bp}NanoVGUtils.alpha(${combined})`);
+				childAnimAlpha = combined;
+			}
+		}
+
+		const p = indent(bodyLevel);
 		const { x, y, width, height } = node.transform;
 		const { style, textProps } = node;
 		const activeClip = node.clipContent
@@ -609,14 +795,18 @@ export function generateKotlinNanoVG(nodes: UINode[]): string {
 			lines.push(`${p}// Clip children to this container.`);
 			lines.push(scissorCall(p, activeClip));
 			for (const child of node.children) {
-				renderNode(child, level + 1, alpha, activeClip);
+				renderNode(child, bodyLevel + 1, alpha, activeClip, childAnimAlpha);
 			}
 			if (clip) lines.push(scissorCall(p, clip));
 			else lines.push(`${p}NanoVGUtils.resetScissor();`);
 		} else {
 			for (const child of node.children) {
-				renderNode(child, level + 1, alpha, clip);
+				renderNode(child, bodyLevel + 1, alpha, clip, childAnimAlpha);
 			}
+		}
+
+		if (animation) {
+			lines.push(`${indent(level)}}`);
 		}
 	}
 

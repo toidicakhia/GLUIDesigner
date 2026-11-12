@@ -1,9 +1,16 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
 	import { editor } from '$lib/stores/editor.svelte';
-	import { MC_COLOR_CODES, type UINode } from '$lib/types/schema';
+	import { MC_COLOR_CODES, type NodeAnimation, type UINode } from '$lib/types/schema';
 	import { nodeTypeLabel } from '$lib/types/nodeCatalog';
 	import { normalizeColor } from '$lib/utils/nodes';
+	import {
+		ANIMATION_DIRECTIONS,
+		ANIMATION_EASINGS,
+		ANIMATION_PRESETS,
+		ANIMATION_TRIGGERS,
+		createAnimation,
+	} from '$lib/utils/animation';
 	import { MAX_EMBEDDED_IMAGE_BYTES } from '$lib/utils/limits';
 	import {
 		MAX_SVG_SOURCE_LENGTH,
@@ -43,8 +50,11 @@
 		Move,
 		MousePointer2,
 		Paintbrush,
+		Pause,
+		Play,
 		SendToBack,
 		Sliders,
+		Sparkles,
 		Spline,
 		TextAlignCenter,
 		TextAlignEnd,
@@ -95,6 +105,15 @@
 	function update(mutator: (node: UINode) => void) {
 		const node = editor.selectedNode;
 		if (node) editor.updateNode(node.id, mutator);
+	}
+
+	function updateAnimation(mutator: (animation: NodeAnimation) => void) {
+		const node = editor.selectedNode;
+		if (!node) return;
+		editor.updateNode(node.id, (target) => {
+			target.animation ??= createAnimation();
+			mutator(target.animation);
+		});
 	}
 
 	type TransformKey = 'x' | 'y' | 'width' | 'height';
@@ -1117,6 +1136,267 @@
 							aria-label="Opacity"
 						/>
 					</div>
+				</InspectorSection>
+
+				<!-- Animation -->
+				<InspectorSection title="Animation" icon={Sparkles}>
+					<div class="flex items-start justify-between gap-2">
+						<div>
+							<span class="block text-[10px] font-medium text-muted-foreground">
+								Animate this element
+							</span>
+							<span class="block text-[10px] leading-relaxed text-muted-foreground/70">
+								Entrance or looping motion. Children follow an animated container.
+							</span>
+						</div>
+						<div class="flex shrink-0 items-center gap-1">
+							<Button
+								variant={editor.animationPreview ? 'secondary' : 'ghost'}
+								size="icon-xs"
+								onclick={() => (editor.animationPreview = !editor.animationPreview)}
+								title={editor.animationPreview
+									? 'Pause animation preview'
+									: 'Play animation preview'}
+								aria-label={editor.animationPreview
+									? 'Pause animation preview'
+									: 'Play animation preview'}
+							>
+								{#if editor.animationPreview}
+									<Pause class="size-3.5" />
+								{:else}
+									<Play class="size-3.5" />
+								{/if}
+							</Button>
+							<Switch
+								checked={selected.animation?.enabled ?? false}
+								aria-label="Enable animation"
+								onCheckedChange={(checked) => {
+									if (!selected.animation) {
+										update(
+											(node) =>
+												(node.animation = createAnimation({ enabled: checked }))
+										);
+										return;
+									}
+									updateAnimation((animation) => (animation.enabled = checked));
+								}}
+							/>
+						</div>
+					</div>
+
+					{#if selected.animation?.enabled}
+						{@const animation = selected.animation}
+						<div class="space-y-2.5 rounded-md border border-border bg-card p-2.5">
+							<label class="space-y-1">
+								<span class="block text-[10px] text-muted-foreground">Preset</span>
+								<div class="relative">
+									<select
+										value={animation.preset}
+										onchange={(e) =>
+											updateAnimation(
+												(anim) =>
+													(anim.preset = e.currentTarget
+														.value as NodeAnimation['preset'])
+											)}
+										class="select-field h-7 text-[11px]"
+										aria-label="Animation preset"
+									>
+										{#each ANIMATION_PRESETS as option (option.value)}
+											<option value={option.value}>{option.label}</option>
+										{/each}
+									</select>
+									<ChevronDown
+										class="pointer-events-none absolute right-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
+									/>
+								</div>
+							</label>
+
+							<div class="space-y-1">
+								<span class="block text-[10px] text-muted-foreground">Trigger</span>
+								<div class="grid grid-cols-2 gap-0.5 rounded-md bg-muted p-0.5">
+									{#each ANIMATION_TRIGGERS as option (option.value)}
+										<button
+											onclick={() =>
+												updateAnimation(
+													(anim) => (anim.trigger = option.value)
+												)}
+											aria-pressed={animation.trigger === option.value}
+											class={segmentedClass(animation.trigger === option.value)}
+										>
+											{option.label}
+										</button>
+									{/each}
+								</div>
+							</div>
+
+							<div class="grid grid-cols-2 gap-2">
+								<label class="space-y-1">
+									<span class="block text-[10px] text-muted-foreground">
+										Duration (ms)
+									</span>
+									<Input
+										type="number"
+										min="50"
+										max="60000"
+										step="10"
+										value={animation.duration}
+										onchange={(e) =>
+											updateAnimation(
+												(anim) =>
+													(anim.duration = Math.min(
+														60000,
+														Math.max(
+															50,
+															Math.round(
+																parseFloat(e.currentTarget.value) || 300
+															)
+														)
+													))
+											)}
+										class="h-7 font-mono text-[11px]"
+										aria-label="Animation duration"
+									/>
+								</label>
+
+								<label class="space-y-1">
+									<span class="block text-[10px] text-muted-foreground">
+										Delay (ms)
+									</span>
+									<Input
+										type="number"
+										min="0"
+										max="60000"
+										step="10"
+										value={animation.delay}
+										onchange={(e) =>
+											updateAnimation(
+												(anim) =>
+													(anim.delay = Math.min(
+														60000,
+														Math.max(
+															0,
+															Math.round(
+																parseFloat(e.currentTarget.value) || 0
+															)
+														)
+													))
+											)}
+										class="h-7 font-mono text-[11px]"
+										aria-label="Animation delay"
+									/>
+								</label>
+							</div>
+
+							<label class="space-y-1">
+								<span class="block text-[10px] text-muted-foreground">Easing</span>
+								<div class="relative">
+									<select
+										value={animation.easing}
+										onchange={(e) =>
+											updateAnimation(
+												(anim) =>
+													(anim.easing = e.currentTarget
+														.value as NodeAnimation['easing'])
+											)}
+										class="select-field h-7 text-[11px]"
+										aria-label="Animation easing"
+									>
+										{#each ANIMATION_EASINGS as option (option.value)}
+											<option value={option.value}>{option.label}</option>
+										{/each}
+									</select>
+									<ChevronDown
+										class="pointer-events-none absolute right-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
+									/>
+								</div>
+							</label>
+
+							{#if animation.preset === 'slide' || animation.preset === 'float'}
+								<div class="grid grid-cols-2 gap-2">
+									<label class="space-y-1">
+										<span class="block text-[10px] text-muted-foreground">
+											Direction
+										</span>
+										<div class="relative">
+											<select
+												value={animation.direction}
+												onchange={(e) =>
+													updateAnimation(
+														(anim) =>
+															(anim.direction = e.currentTarget
+																.value as NodeAnimation['direction'])
+													)}
+												class="select-field h-7 text-[11px]"
+												aria-label="Animation direction"
+											>
+												{#each ANIMATION_DIRECTIONS as option (option.value)}
+													<option value={option.value}>
+														{option.label}
+													</option>
+												{/each}
+											</select>
+											<ChevronDown
+												class="pointer-events-none absolute right-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
+											/>
+										</div>
+									</label>
+
+									<label class="space-y-1">
+										<span class="block text-[10px] text-muted-foreground">
+											Distance (px)
+										</span>
+										<Input
+											type="number"
+											min="0"
+											max="2000"
+											value={animation.distance}
+											onchange={(e) =>
+												updateAnimation(
+													(anim) =>
+														(anim.distance = Math.min(
+															2000,
+															Math.max(
+																0,
+																parseFloat(e.currentTarget.value) || 0
+															)
+														))
+												)}
+											class="h-7 font-mono text-[11px]"
+											aria-label="Animation distance"
+										/>
+									</label>
+								</div>
+							{/if}
+
+							{#if animation.preset === 'scale' || animation.preset === 'pulse'}
+								<div class="space-y-1">
+									<div
+										class="flex items-center justify-between text-[10px] text-muted-foreground"
+									>
+										<span class="font-medium">Scale</span>
+										<span class="font-mono tabular-nums">
+											{Math.round(animation.scale * 100)}%
+										</span>
+									</div>
+									<Slider
+										type="single"
+										min={10}
+										max={200}
+										step={1}
+										value={Math.round(animation.scale * 100)}
+										onValueChange={(value) =>
+											updateAnimation((anim) => (anim.scale = value / 100))}
+										aria-label="Animation scale"
+									/>
+								</div>
+							{/if}
+
+							<p class="text-[10px] leading-relaxed text-muted-foreground/70">
+								Kotlin export uses Blossom's Easing helpers. Call restartAnimations()
+								when the screen opens.
+							</p>
+						</div>
+					{/if}
 				</InspectorSection>
 
 				<!-- Component-specific -->

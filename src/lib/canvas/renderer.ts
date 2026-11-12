@@ -8,6 +8,7 @@ import {
 } from '../types/schema';
 import { ensureImage, getTintedImage, isImageReady } from './imageCache';
 import { fitImageRect } from '../utils/imageFit';
+import { animationTransform, type AnimationTransform } from '../utils/animation';
 import { svgToDataUrl } from '../utils/svg';
 
 export type HandleType = 'tl' | 'tr' | 'bl' | 'br' | 't' | 'b' | 'l' | 'r';
@@ -32,6 +33,10 @@ export interface CanvasViewport {
 	guides?: { x: number | null; y: number | null };
 	selectedIds?: string[];
 	marquee?: { x: number; y: number; width: number; height: number } | null;
+	/** Animation playhead in milliseconds. */
+	animationTime?: number;
+	/** When false, animated nodes are drawn in their resting state. */
+	animationActive?: boolean;
 }
 
 interface CanvasPalette {
@@ -44,6 +49,11 @@ interface CanvasPalette {
 	badgeFill: string;
 	badgeText: string;
 	handleFill: string;
+}
+
+interface AnimationContext {
+	timeMs: number;
+	active: boolean;
 }
 
 const PALETTES: Record<CanvasTheme, CanvasPalette> = {
@@ -157,7 +167,10 @@ export class CanvasRenderer {
 		}
 
 		for (const node of nodes) {
-			this.renderNode(node, 1);
+			this.renderNode(node, 1, {
+				timeMs: viewport.animationTime ?? 0,
+				active: viewport.animationActive ?? false,
+			});
 		}
 
 		if (viewport.guides && (viewport.guides.x !== null || viewport.guides.y !== null)) {
@@ -280,12 +293,19 @@ export class CanvasRenderer {
 		ctx.restore();
 	}
 
-	private renderNode(node: UINode, inheritedAlpha: number) {
+	private renderNode(node: UINode, inheritedAlpha: number, animation?: AnimationContext) {
 		if (!node.visible) return;
 		const { ctx } = this;
 		const { x, y, width, height } = node.transform;
 		const { style } = node;
-		const alpha = inheritedAlpha * clamp01(style.opacity);
+		const anim: AnimationTransform | null = node.animation
+			? animationTransform(
+					node.animation,
+					animation?.timeMs ?? 0,
+					animation?.active ?? false
+				)
+			: null;
+		const alpha = clamp01(inheritedAlpha * clamp01(style.opacity) * (anim?.alpha ?? 1));
 		if (alpha <= 0.001) return;
 
 		const drawsOwnBase =
@@ -300,6 +320,26 @@ export class CanvasRenderer {
 			ctx.translate(cx, cy);
 			ctx.rotate((node.transform.rotation * Math.PI) / 180);
 			ctx.translate(-cx, -cy);
+		}
+
+		if (anim) {
+			if (anim.dx !== 0 || anim.dy !== 0) {
+				ctx.translate(anim.dx, anim.dy);
+			}
+			if (anim.scale !== 1) {
+				const cx = x + width / 2;
+				const cy = y + height / 2;
+				ctx.translate(cx, cy);
+				ctx.scale(anim.scale, anim.scale);
+				ctx.translate(-cx, -cy);
+			}
+			if (anim.rotate !== 0) {
+				const cx = x + width / 2;
+				const cy = y + height / 2;
+				ctx.translate(cx, cy);
+				ctx.rotate((anim.rotate * Math.PI) / 180);
+				ctx.translate(-cx, -cy);
+			}
 		}
 
 		if (!drawsOwnBase && style.fillType !== 'none' && width > 0 && height > 0) {
@@ -349,12 +389,12 @@ export class CanvasRenderer {
 			this.drawRoundedPath(x, y, width, height, style.radius);
 			ctx.clip();
 			for (const child of node.children) {
-				this.renderNode(child, alpha);
+				this.renderNode(child, alpha, animation);
 			}
 			ctx.restore();
 		} else {
 			for (const child of node.children) {
-				this.renderNode(child, alpha);
+				this.renderNode(child, alpha, animation);
 			}
 		}
 

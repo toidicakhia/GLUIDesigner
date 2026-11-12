@@ -6,6 +6,7 @@ import type {
 	UINode,
 } from '../types/schema';
 import { createNode } from '../utils/nodeFactory';
+import { createAnimation } from '../utils/animation';
 
 function makeNode(
 	id: string,
@@ -737,7 +738,16 @@ export const PRESET_TEMPLATES: PresetTemplate[] = [
 					border: { enabled: true, width: 1, color: '#31324799' },
 					shadow: { enabled: true, color: '#000000cc', blur: 20, spread: 3, offsetX: 0, offsetY: 6 },
 				},
-				{},
+				{
+					animation: createAnimation({
+						preset: 'slide',
+						trigger: 'enter',
+						direction: 'left',
+						distance: 48,
+						duration: 420,
+						easing: 'easeOutCubic',
+					}),
+				},
 				[
 					makeNode('toast-accent', 'rect', 'Accent Bar', { x: 48, y: 52, width: 3, height: 52 }, {
 						fillType: 'solid', fillColor: '#a855f7', radius: [2, 2, 2, 2],

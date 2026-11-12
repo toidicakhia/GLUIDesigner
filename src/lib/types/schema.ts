@@ -161,6 +161,44 @@ export interface ScrollbarProps {
 	thumbColor: string;
 }
 
+export type AnimationPreset =
+	| 'fade'
+	| 'slide'
+	| 'scale'
+	| 'pulse'
+	| 'spin'
+	| 'float'
+	| 'breathe';
+
+export type AnimationTrigger = 'enter' | 'loop';
+
+export type AnimationEasing =
+	| 'linear'
+	| 'easeOutQuad'
+	| 'easeOutCubic'
+	| 'easeOutBack'
+	| 'easeOutElastic'
+	| 'easeInOutSine';
+
+export type AnimationDirection = 'up' | 'down' | 'left' | 'right';
+
+export interface NodeAnimation {
+	enabled: boolean;
+	preset: AnimationPreset;
+	trigger: AnimationTrigger;
+	/** Duration of one pass, in milliseconds. */
+	duration: number;
+	/** Delay before the animation starts, in milliseconds. */
+	delay: number;
+	easing: AnimationEasing;
+	/** Travel direction for slide/float. */
+	direction: AnimationDirection;
+	/** Travel distance in GUI pixels for slide/float. */
+	distance: number;
+	/** Starting or peak scale for scale/pulse. */
+	scale: number;
+}
+
 export interface ImageProps {
 	src: string; // Data URL or remote URL used by the editor and PNG export
 	assetPath: string; // Resource path used by code generation, e.g. textures/gui/logo.png
@@ -194,6 +232,8 @@ export interface UINode {
 	clipContent?: boolean;
 	/** Marks a frame created by Group selection so Ungroup is safe. */
 	group?: boolean;
+	/** Optional entrance or looping animation applied to this node and its children. */
+	animation?: NodeAnimation;
 	textProps?: TextProps;
 	imageProps?: ImageProps;
 	svgProps?: SvgProps;
@@ -272,7 +312,7 @@ export function effectiveGuiScale(
 	return scaledResolution(resolution, guiScale).scale;
 }
 
-export const DOCUMENT_VERSION = 2;
+export const DOCUMENT_VERSION = 3;
 
 export interface GLUIDocument {
 	version: number;

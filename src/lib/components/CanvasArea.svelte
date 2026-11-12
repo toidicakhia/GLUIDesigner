@@ -9,7 +9,7 @@
 	import CanvasContextMenu from '$lib/components/CanvasContextMenu.svelte';
 	import type { ContextMenuItem } from '$lib/types/contextMenu';
 	import { downloadDataUrl, rasterizeSvg } from '$lib/utils/svg';
-	import { ZoomIn, ZoomOut, Maximize2, MousePointer, X } from '@lucide/svelte';
+	import { ZoomIn, ZoomOut, Maximize2, MousePointer, Pause, Play, X } from '@lucide/svelte';
 
 	type DrawingTool = 'frame' | 'rect' | 'text';
 
@@ -69,6 +69,8 @@
 
 	let mcMouseX = $state(0);
 	let mcMouseY = $state(0);
+	let animationTime = 0;
+	let animationFrame = 0;
 
 	const RULER_HEIGHT = 20;
 	const RULER_WIDTH = 28;
@@ -116,10 +118,12 @@
 			showGrid: editor.showGrid && !editor.previewMode,
 			gridSize: editor.gridSize,
 			theme: theme.current,
-			showSelection: !editor.previewMode,
+			showSelection: !editor.previewMode && !editor.animationPreview,
 			selectedIds: editor.selectedIds,
 			marquee,
 			guides,
+			animationTime,
+			animationActive: editor.previewMode || editor.animationPreview,
 		});
 	}
 
@@ -155,6 +159,31 @@
 
 	$effect(() => {
 		if (!editor.smartGuides || editor.activeTool !== 'select') clearGuides();
+	});
+
+	$effect(() => {
+		// Animation playback drives its own frame loop so static editing keeps
+		// using the cheaper on-demand render path.
+		const active = editor.previewMode || editor.animationPreview;
+		if (!active) {
+			animationTime = 0;
+			requestDraw();
+			return;
+		}
+
+		const startedAt = performance.now();
+		animationTime = 0;
+		const tick = (now: number) => {
+			animationTime = now - startedAt;
+			drawNow();
+			animationFrame = requestAnimationFrame(tick);
+		};
+		animationFrame = requestAnimationFrame(tick);
+
+		return () => {
+			if (animationFrame) cancelAnimationFrame(animationFrame);
+			animationFrame = 0;
+		};
 	});
 
 	$effect(() => {
@@ -1175,6 +1204,22 @@
 					{/each}
 				</select>
 			</label>
+
+			<Separator orientation="vertical" class="mx-0.5 h-4 self-center" />
+
+			<Button
+				variant={editor.animationPreview ? 'secondary' : 'ghost'}
+				size="icon-xs"
+				onclick={() => (editor.animationPreview = !editor.animationPreview)}
+				title={editor.animationPreview ? 'Pause animations' : 'Play animations'}
+				aria-label={editor.animationPreview ? 'Pause animations' : 'Play animations'}
+			>
+				{#if editor.animationPreview}
+					<Pause class="size-3.5" />
+				{:else}
+					<Play class="size-3.5" />
+				{/if}
+			</Button>
 
 			<Separator orientation="vertical" class="mx-0.5 h-4 self-center" />
 

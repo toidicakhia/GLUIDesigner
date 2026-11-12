@@ -15,6 +15,7 @@ import {
 import { createNode, createNodeId } from './nodeFactory';
 import { MAX_IMAGE_DATA_URL } from './limits';
 import { MAX_SVG_SOURCE_LENGTH, wellFormedString } from './svg';
+import { sanitizeAnimation } from './animation';
 
 const MAX_NODES = 4000;
 const MAX_DEPTH = 24;
@@ -400,6 +401,10 @@ export function normalizeNode(
 	}
 	if (booleanOr(raw.group, false)) {
 		node.group = true;
+	}
+	const animation = sanitizeAnimation(raw.animation);
+	if (animation) {
+		node.animation = animation;
 	}
 
 	// Copy the type-specific props with runtime validation.
