@@ -103,6 +103,12 @@ function intExpr(expression: string): string {
 	return `(int) Math.round(${expression})`;
 }
 
+/** Format a Java float literal. */
+function fl(value: number): string {
+	const safe = Number.isFinite(value) ? value : 0;
+	return `${String(Math.round(safe * 1000) / 1000)}F`;
+}
+
 function clamp(value: number, min: number, max: number): number {
 	return Math.min(max, Math.max(min, value));
 }
@@ -194,6 +200,67 @@ export function generateVanillaMinecraft(nodes: UINode[]): string {
 		'        }',
 		'    }',
 		'',
+		'    private void beginShape(int color) {',
+		'        float a = (float) (color >> 24 & 255) / 255.0F;',
+		'        float r = (float) (color >> 16 & 255) / 255.0F;',
+		'        float g = (float) (color >> 8 & 255) / 255.0F;',
+		'        float b = (float) (color & 255) / 255.0F;',
+		'        GlStateManager.enableBlend();',
+		'        GlStateManager.disableTexture2D();',
+		'        GlStateManager.tryBlendFuncSeparate(770, 771, 1, 0);',
+		'        GlStateManager.color(r, g, b, a);',
+		'    }',
+		'',
+		'    private void endShape() {',
+		'        GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);',
+		'        GlStateManager.enableTexture2D();',
+		'        GlStateManager.disableBlend();',
+		'    }',
+		'',
+		'    private void drawShapeCircle(float cx, float cy, float radius, int color) {',
+		'        this.beginShape(color);',
+		'        GL11.glBegin(GL11.GL_TRIANGLE_FAN);',
+		'        GL11.glVertex2f(cx, cy);',
+		'        for (int i = 0; i <= 48; i++) {',
+		'            double angle = i * Math.PI * 2.0 / 48.0;',
+		'            GL11.glVertex2f(cx + (float) Math.cos(angle) * radius, cy + (float) Math.sin(angle) * radius);',
+		'        }',
+		'        GL11.glEnd();',
+		'        this.endShape();',
+		'    }',
+		'',
+		'    private void drawShapeCircleStroke(float cx, float cy, float radius, float width, int color) {',
+		'        this.beginShape(color);',
+		'        GL11.glLineWidth(width);',
+		'        GL11.glBegin(GL11.GL_LINE_LOOP);',
+		'        for (int i = 0; i < 48; i++) {',
+		'            double angle = i * Math.PI * 2.0 / 48.0;',
+		'            GL11.glVertex2f(cx + (float) Math.cos(angle) * radius, cy + (float) Math.sin(angle) * radius);',
+		'        }',
+		'        GL11.glEnd();',
+		'        this.endShape();',
+		'    }',
+		'',
+		'    private void drawShapeLine(float x0, float y0, float x1, float y1, float width, int color) {',
+		'        this.beginShape(color);',
+		'        GL11.glLineWidth(width);',
+		'        GL11.glBegin(GL11.GL_LINES);',
+		'        GL11.glVertex2f(x0, y0);',
+		'        GL11.glVertex2f(x1, y1);',
+		'        GL11.glEnd();',
+		'        this.endShape();',
+		'    }',
+		'',
+		'    private void drawShapeTriangle(float x1, float y1, float x2, float y2, float x3, float y3, int color) {',
+		'        this.beginShape(color);',
+		'        GL11.glBegin(GL11.GL_TRIANGLES);',
+		'        GL11.glVertex2f(x1, y1);',
+		'        GL11.glVertex2f(x2, y2);',
+		'        GL11.glVertex2f(x3, y3);',
+		'        GL11.glEnd();',
+		'        this.endShape();',
+		'    }',
+		'',
 		'    @Override',
 		'    public void drawScreen(int mouseX, int mouseY, float partialTicks) {',
 		'        super.drawScreen(mouseX, mouseY, partialTicks);',
@@ -211,7 +278,15 @@ export function generateVanillaMinecraft(nodes: UINode[]): string {
 		const { style, textProps } = node;
 		const c = (hex: string) => hexToMCColorInt(hex, alpha);
 		const drawsOwnBase =
-			node.type === 'switch' || node.type === 'checkbox' || node.type === 'radio';
+			node.type === 'switch' ||
+			node.type === 'checkbox' ||
+			node.type === 'radio' ||
+			node.type === 'circle' ||
+			node.type === 'line' ||
+			node.type === 'triangle' ||
+			node.type === 'rangeProgress' ||
+			node.type === 'glass' ||
+			node.type === 'concaveCorner';
 
 		lines.push(`${p}// ${commentText(node.name)}`);
 
@@ -275,9 +350,7 @@ export function generateVanillaMinecraft(nodes: UINode[]): string {
 
 		// Rectangular border approximation
 		if (
-			node.type !== 'switch' &&
-			node.type !== 'checkbox' &&
-			node.type !== 'radio' &&
+			!drawsOwnBase &&
 			style.border?.enabled &&
 			style.border.width > 0
 		) {
@@ -654,6 +727,107 @@ export function generateVanillaMinecraft(nodes: UINode[]): string {
 			);
 			lines.push(
 				`${p}drawRect(${int(swatchX)}, ${int(swatchY + swatchHeight - 1)}, ${int(swatchX + swatchWidth)}, ${int(swatchY + swatchHeight)}, ${c('#ffffff29')});`
+			);
+		} else if (node.type === 'circle') {
+			const radius = Math.min(width, height) / 2;
+			if (radius > 0) {
+				const cx = x + width / 2;
+				const cy = y + height / 2;
+				if (style.fillType === 'gradient' && style.gradient) {
+					lines.push(`${p}// Circle gradient is flattened to its start colour.`);
+					lines.push(
+						`${p}this.drawShapeCircle(${fl(cx)}, ${fl(cy)}, ${fl(radius)}, ${c(style.gradient.startColor)});`
+					);
+				} else if (style.fillType === 'solid') {
+					lines.push(
+						`${p}this.drawShapeCircle(${fl(cx)}, ${fl(cy)}, ${fl(radius)}, ${c(style.fillColor)});`
+					);
+				}
+				if (style.border?.enabled && style.border.width > 0) {
+					lines.push(
+						`${p}this.drawShapeCircleStroke(${fl(cx)}, ${fl(cy)}, ${fl(radius)}, ${fl(style.border.width)}, ${c(style.border.color)});`
+					);
+				}
+			}
+		} else if (node.type === 'line' && node.lineProps) {
+			const line = node.lineProps;
+			const x0 = x + (width * line.startX) / 100;
+			const y0 = y + (height * line.startY) / 100;
+			const x1 = x + (width * line.endX) / 100;
+			const y1 = y + (height * line.endY) / 100;
+			lines.push(
+				`${p}this.drawShapeLine(${fl(x0)}, ${fl(y0)}, ${fl(x1)}, ${fl(y1)}, ${fl(Math.max(0.1, line.thickness))}, ${c(line.color)});`
+			);
+		} else if (node.type === 'triangle' && node.triangleProps) {
+			const t = node.triangleProps;
+			const ax = x + (width * t.ax) / 100;
+			const ay = y + (height * t.ay) / 100;
+			const bx = x + (width * t.bx) / 100;
+			const by = y + (height * t.by) / 100;
+			const cx = x + (width * t.cx) / 100;
+			const cy = y + (height * t.cy) / 100;
+			if (style.fillType !== 'none') {
+				if (style.fillType === 'gradient') {
+					lines.push(`${p}// Triangle gradient is flattened to its start colour.`);
+				}
+				const fill =
+					style.fillType === 'gradient'
+						? (style.gradient?.startColor ?? style.fillColor)
+						: style.fillColor;
+				lines.push(
+					`${p}this.drawShapeTriangle(${fl(ax)}, ${fl(ay)}, ${fl(bx)}, ${fl(by)}, ${fl(cx)}, ${fl(cy)}, ${c(fill)});`
+				);
+			}
+			if (style.border?.enabled && style.border.width > 0) {
+				const color = c(style.border.color);
+				const stroke = fl(style.border.width);
+				lines.push(
+					`${p}this.drawShapeLine(${fl(ax)}, ${fl(ay)}, ${fl(bx)}, ${fl(by)}, ${stroke}, ${color});`
+				);
+				lines.push(
+					`${p}this.drawShapeLine(${fl(bx)}, ${fl(by)}, ${fl(cx)}, ${fl(cy)}, ${stroke}, ${color});`
+				);
+				lines.push(
+					`${p}this.drawShapeLine(${fl(cx)}, ${fl(cy)}, ${fl(ax)}, ${fl(ay)}, ${stroke}, ${color});`
+				);
+			}
+		} else if (node.type === 'rangeProgress' && node.rangeProgressProps) {
+			const { start, end, barColor } = node.rangeProgressProps;
+			const startExpr = Math.min(100, Math.max(0, start));
+			const endExpr = Math.min(100, Math.max(startExpr, end));
+			if (style.fillType !== 'none') {
+				lines.push(
+					`${p}drawRect(${int(x)}, ${int(y)}, ${int(x + width)}, ${int(y + height)}, ${c(style.fillColor)});`
+				);
+			}
+			if (endExpr > startExpr) {
+				lines.push(
+					`${p}drawRect(${intExpr(`${num(x)} + ${num(width)} * ${num(startExpr)} / 100.0`)}, ${int(y)}, ${intExpr(`${num(x)} + ${num(width)} * ${num(endExpr)} / 100.0`)}, ${int(y + height)}, ${c(barColor)});`
+				);
+			}
+		} else if (node.type === 'glass' && node.glassProps) {
+			const { tintColor, borderColor, strokeWidth } = node.glassProps;
+			lines.push(
+				`${p}drawRect(${int(x)}, ${int(y)}, ${int(x + width)}, ${int(y + height)}, ${c(tintColor)});`
+			);
+			if (strokeWidth > 0) {
+				const bw = Math.max(1, Math.round(strokeWidth));
+				const color = c(borderColor);
+				lines.push(`${p}drawRect(${int(x)}, ${int(y)}, ${int(x + width)}, ${int(y + bw)}, ${color});`);
+				lines.push(
+					`${p}drawRect(${int(x)}, ${int(y + height - bw)}, ${int(x + width)}, ${int(y + height)}, ${color});`
+				);
+				lines.push(`${p}drawRect(${int(x)}, ${int(y)}, ${int(x + bw)}, ${int(y + height)}, ${color});`);
+				lines.push(
+					`${p}drawRect(${int(x + width - bw)}, ${int(y)}, ${int(x + width)}, ${int(y + height)}, ${color});`
+				);
+			}
+		} else if (node.type === 'concaveCorner' && node.concaveCornerProps) {
+			lines.push(
+				`${p}// Concave corners are rasterised as a square in vanilla.`
+			);
+			lines.push(
+				`${p}drawRect(${int(x)}, ${int(y)}, ${int(x + width)}, ${int(y + height)}, ${c(node.concaveCornerProps.color)});`
 			);
 		}
 

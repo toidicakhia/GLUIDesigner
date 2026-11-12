@@ -474,6 +474,128 @@ export function createNode(type: NodeType): UINode {
 				children: [],
 			};
 
+		case 'circle':
+			return {
+				id,
+				name: 'Circle',
+				type,
+				visible: true,
+				locked: false,
+				transform: { x: 50, y: 50, width: 64, height: 64 },
+				anchors: defaultAnchors(),
+				style: style({
+					fillColor: '#a855f7',
+					radius: [0, 0, 0, 0],
+					shadow: {
+						enabled: true,
+						color: '#a855f766',
+						blur: 12,
+						spread: 2,
+						offsetX: 0,
+						offsetY: 0,
+					},
+				}),
+				children: [],
+			};
+
+		case 'line':
+			return {
+				id,
+				name: 'Line',
+				type,
+				visible: true,
+				locked: false,
+				transform: { x: 50, y: 50, width: 160, height: 2 },
+				anchors: defaultAnchors(),
+				style: style({
+					fillType: 'none',
+					fillColor: '#00000000',
+					radius: [0, 0, 0, 0],
+				}),
+				lineProps: {
+					startX: 0,
+					startY: 50,
+					endX: 100,
+					endY: 50,
+					thickness: 2,
+					color: '#f4f4f5',
+				},
+				children: [],
+			};
+
+		case 'triangle':
+			return {
+				id,
+				name: 'Triangle',
+				type,
+				visible: true,
+				locked: false,
+				transform: { x: 50, y: 50, width: 72, height: 64 },
+				anchors: defaultAnchors(),
+				style: style({
+					fillColor: '#22d3ee',
+					radius: [0, 0, 0, 0],
+					border: { enabled: false, width: 1, color: '#67e8f9' },
+				}),
+				triangleProps: { ax: 50, ay: 0, bx: 100, by: 100, cx: 0, cy: 100 },
+				children: [],
+			};
+
+		case 'rangeProgress':
+			return {
+				id,
+				name: 'Range Progress',
+				type,
+				visible: true,
+				locked: false,
+				transform: { x: 50, y: 50, width: 180, height: 10 },
+				anchors: defaultAnchors(),
+				style: style({ fillColor: '#27272a', radius: [5, 5, 5, 5] }),
+				rangeProgressProps: { start: 25, end: 75, barColor: '#a855f7' },
+				children: [],
+			};
+
+		case 'glass':
+			return {
+				id,
+				name: 'Glass Panel',
+				type,
+				visible: true,
+				locked: false,
+				transform: { x: 50, y: 50, width: 240, height: 140 },
+				anchors: defaultAnchors(),
+				style: style({
+					fillType: 'none',
+					fillColor: '#00000000',
+					radius: [12, 12, 12, 12],
+				}),
+				glassProps: {
+					blurRadius: 15,
+					tintColor: '#ffffff20',
+					borderColor: '#ffffff30',
+					strokeWidth: 1,
+				},
+				children: [],
+			};
+
+		case 'concaveCorner':
+			return {
+				id,
+				name: 'Concave Corner',
+				type,
+				visible: true,
+				locked: false,
+				transform: { x: 50, y: 50, width: 16, height: 16 },
+				anchors: defaultAnchors(),
+				style: style({
+					fillType: 'none',
+					fillColor: '#00000000',
+					radius: [0, 0, 0, 0],
+				}),
+				concaveCornerProps: { corner: 'topLeft', color: '#a855f7' },
+				children: [],
+			};
+
 		case 'divider':
 			return {
 				id,

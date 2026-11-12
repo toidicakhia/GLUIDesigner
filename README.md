@@ -83,8 +83,12 @@
   - Keystroke HUD (WASD)
   - ClickGUI Settings Window (keybinds, dropdown, radio group, scrollbar)
   - LiquidBounce ClickGUI (pill tabs, search bar, module rows, color setting)
+  - Render Primitives (circle, ring, triangle, line, range progress, glass, concave corner)
 - **Control Components**:
   - Switch, slider, progress bar, badge, checkbox, radio, input, dropdown, keybind, scrollbar, pill tabs, search bar, module row, color setting and divider.
+- **Render Primitives**:
+  - Circle and ring with gradients, borders and glow; line; triangle; range progress; glass panel; concave corner fillet.
+  - Kotlin/NanoVG export maps directly to `NanoVGUtils.circle`, `gradientCircle`, `line`, `triangle`, `rangeProgressRoundRect`, `glass` and `concaveFillet`.
   - Dedicated inspector controls for every component prop, with color pickers that preserve alpha.
   - Canvas rendering and Kotlin (NanoVG) / Java (OpenGL) draw calls for every component.
   - Generated Kotlin uses BlossomClient's `NanoVGUtils`/`NanoVGFonts`; Inter/Minecraftia map to Nunito and JetBrains Mono maps to Consolas.

@@ -381,7 +381,15 @@ export function generateKotlinNanoVG(nodes: UINode[]): string {
 			: clip;
 		const c = (hex: string) => hexToAwtRgb(hex, alpha);
 		const drawsOwnBase =
-			node.type === 'switch' || node.type === 'checkbox' || node.type === 'radio';
+			node.type === 'switch' ||
+			node.type === 'checkbox' ||
+			node.type === 'radio' ||
+			node.type === 'circle' ||
+			node.type === 'line' ||
+			node.type === 'triangle' ||
+			node.type === 'rangeProgress' ||
+			node.type === 'glass' ||
+			node.type === 'concaveCorner';
 		const [tl, tr, br, bl] = style.radius;
 		const uniformRadius = tl === tr && tr === br && br === bl;
 
@@ -484,9 +492,7 @@ export function generateKotlinNanoVG(nodes: UINode[]): string {
 
 		// 3. Border (switch, checkbox and radio draw their own)
 		if (
-			node.type !== 'switch' &&
-			node.type !== 'checkbox' &&
-			node.type !== 'radio' &&
+			!drawsOwnBase &&
 			style.border?.enabled &&
 			style.border.width > 0
 		) {
@@ -904,6 +910,130 @@ export function generateKotlinNanoVG(nodes: UINode[]): string {
 			lines.push(
 				`${p}NanoVGUtils.roundrectStroke(${f(swatchX)}, ${f(swatchY)}, ${f(swatchWidth)}, ${f(swatchHeight)}, 3f, 1f, ${c('#ffffff29')})`
 			);
+		} else if (node.type === 'circle') {
+			const radius = Math.min(width, height) / 2;
+			if (radius > 0) {
+				const cx = x + width / 2;
+				const cy = y + height / 2;
+				if (style.fillType !== 'none' && style.shadow?.enabled) {
+					const { color, blur, offsetX, offsetY } = style.shadow;
+					lines.push(
+						`${p}NanoVGUtils.shadowCircle(${f(cx)}, ${f(cy)}, ${f(radius)}, ${f(Math.max(1, blur))}, ${c(color)}, ${f(offsetX)}, ${f(offsetY)})`
+					);
+				}
+				if (style.fillType === 'gradient' && style.gradient) {
+					const gradient = style.gradient;
+					if (gradient.type === 'radial') {
+						lines.push(`${p}// Radial gradients fall back to the start colour.`);
+						lines.push(
+							`${p}NanoVGUtils.circle(${f(cx)}, ${f(cy)}, ${f(radius)}, ${c(gradient.startColor)})`
+						);
+					} else {
+						const degrees = (((gradient.angle ?? 90) % 360) + 360) % 360;
+						const radians = (degrees * Math.PI) / 180;
+						const horizontal =
+							Math.abs(Math.cos(radians)) >= Math.abs(Math.sin(radians));
+						const reverse = horizontal
+							? degrees > 90 && degrees < 270
+							: degrees > 180;
+						const start = reverse ? gradient.endColor : gradient.startColor;
+						const end = reverse ? gradient.startColor : gradient.endColor;
+						lines.push(
+							`${p}NanoVGUtils.gradientCircle(${f(cx)}, ${f(cy)}, ${f(radius)}, intArrayOf(${c(start)}, ${c(end)}), ${horizontal ? 'false' : 'true'})`
+						);
+					}
+				} else if (style.fillType === 'solid') {
+					lines.push(
+						`${p}NanoVGUtils.circle(${f(cx)}, ${f(cy)}, ${f(radius)}, ${c(style.fillColor)})`
+					);
+				}
+				if (style.border?.enabled && style.border.width > 0) {
+					lines.push(
+						`${p}NanoVGUtils.circle(${f(cx)}, ${f(cy)}, ${f(radius)}, ${f(style.border.width)}, ${c(style.border.color)})`
+					);
+				}
+			}
+		} else if (node.type === 'line' && node.lineProps) {
+			const line = node.lineProps;
+			const x0 = x + (width * line.startX) / 100;
+			const y0 = y + (height * line.startY) / 100;
+			const x1 = x + (width * line.endX) / 100;
+			const y1 = y + (height * line.endY) / 100;
+			lines.push(
+				`${p}NanoVGUtils.line(${f(x0)}, ${f(y0)}, ${f(x1)}, ${f(y1)}, ${f(Math.max(0.1, line.thickness))}, ${c(line.color)})`
+			);
+		} else if (node.type === 'triangle' && node.triangleProps) {
+			const t = node.triangleProps;
+			const ax = x + (width * t.ax) / 100;
+			const ay = y + (height * t.ay) / 100;
+			const bx = x + (width * t.bx) / 100;
+			const by = y + (height * t.by) / 100;
+			const cx = x + (width * t.cx) / 100;
+			const cy = y + (height * t.cy) / 100;
+			if (style.fillType !== 'none') {
+				if (style.fillType === 'gradient') {
+					lines.push(`${p}// Triangles use the gradient start colour.`);
+				}
+				const fill = style.fillType === 'gradient' ? (style.gradient?.startColor ?? style.fillColor) : style.fillColor;
+				lines.push(
+					`${p}NanoVGUtils.triangle(${f(ax)}, ${f(ay)}, ${f(bx)}, ${f(by)}, ${f(cx)}, ${f(cy)}, ${c(fill)})`
+				);
+			}
+			if (style.border?.enabled && style.border.width > 0) {
+				const color = c(style.border.color);
+				const strokeWidth = f(style.border.width);
+				lines.push(
+					`${p}NanoVGUtils.line(${f(ax)}, ${f(ay)}, ${f(bx)}, ${f(by)}, ${strokeWidth}, ${color})`
+				);
+				lines.push(
+					`${p}NanoVGUtils.line(${f(bx)}, ${f(by)}, ${f(cx)}, ${f(cy)}, ${strokeWidth}, ${color})`
+				);
+				lines.push(
+					`${p}NanoVGUtils.line(${f(cx)}, ${f(cy)}, ${f(ax)}, ${f(ay)}, ${strokeWidth}, ${color})`
+				);
+			}
+		} else if (node.type === 'rangeProgress' && node.rangeProgressProps) {
+			const { start, end, barColor } = node.rangeProgressProps;
+			const startExpr = Math.min(100, Math.max(0, start));
+			const endExpr = Math.min(100, Math.max(startExpr, end));
+			const radius = Math.max(0, Math.min(height / 2, style.radius[0] ?? height / 2));
+			const trackColor =
+				style.fillType === 'none' ? c('#00000000') : c(style.fillColor);
+			lines.push(
+				`${p}NanoVGUtils.rangeProgressRoundRect(${f(x)}, ${f(y)}, ${f(width)}, ${f(height)}, ${f(radius)}, ${f((width * startExpr) / 100)}, ${f((width * endExpr) / 100)}, ${trackColor}, ${c(barColor)})`
+			);
+		} else if (node.type === 'glass' && node.glassProps) {
+			const { blurRadius, tintColor, borderColor, strokeWidth } = node.glassProps;
+			const radius = Math.max(0, style.radius[0] ?? 0);
+			lines.push(
+				`${p}NanoVGUtils.glass(${f(x)}, ${f(y)}, ${f(width)}, ${f(height)}, ${f(radius)}, ${f(blurRadius)}, ${c(tintColor)}, ${c(borderColor)}, ${f(strokeWidth)})`
+			);
+		} else if (node.type === 'concaveCorner' && node.concaveCornerProps) {
+			const { corner, color } = node.concaveCornerProps;
+			const radius = Math.min(width, height);
+			if (radius > 0) {
+				let cornerX = x + width;
+				let cornerY = y + height;
+				if (corner === 'topRight') {
+					cornerX = x;
+					cornerY = y + height;
+				} else if (corner === 'bottomLeft') {
+					cornerX = x + width;
+					cornerY = y;
+				} else if (corner === 'bottomRight') {
+					cornerX = x;
+					cornerY = y;
+				}
+				const cornerRef: Record<typeof corner, string> = {
+					topLeft: 'TOP_LEFT',
+					topRight: 'TOP_RIGHT',
+					bottomLeft: 'BOTTOM_LEFT',
+					bottomRight: 'BOTTOM_RIGHT',
+				};
+				lines.push(
+					`${p}NanoVGUtils.concaveFillet(${f(cornerX)}, ${f(cornerY)}, ${f(radius)}, NanoVGUtils.ConcaveCorner.${cornerRef[corner]}, ${c(color)})`
+				);
+			}
 		}
 
 		// 5. Text content (NVGFont parses § formatting itself)

@@ -105,6 +105,11 @@
 		'searchBar',
 		'moduleRow',
 		'colorSwatch',
+		'line',
+		'triangle',
+		'rangeProgress',
+		'glass',
+		'concaveCorner',
 	];
 
 	function update(mutator: (node: UINode) => void) {
@@ -2553,6 +2558,291 @@
 											})}
 									/>
 								</label>
+							</div>
+						{:else if selected.type === 'line' && selected.lineProps}
+							<div class="grid grid-cols-2 gap-2">
+								<label class="space-y-1">
+									<span class="block text-[10px] text-muted-foreground">Start X %</span>
+									<Input
+										type="number"
+										value={selected.lineProps.startX}
+										onchange={(e) => {
+											const value = parseFloat(e.currentTarget.value) || 0;
+											update((node) => {
+												if (node.lineProps) node.lineProps.startX = value;
+											});
+										}}
+										class="h-7 font-mono text-[11px]"
+										aria-label="Line start X"
+									/>
+								</label>
+								<label class="space-y-1">
+									<span class="block text-[10px] text-muted-foreground">Start Y %</span>
+									<Input
+										type="number"
+										value={selected.lineProps.startY}
+										onchange={(e) => {
+											const value = parseFloat(e.currentTarget.value) || 0;
+											update((node) => {
+												if (node.lineProps) node.lineProps.startY = value;
+											});
+										}}
+										class="h-7 font-mono text-[11px]"
+										aria-label="Line start Y"
+									/>
+								</label>
+								<label class="space-y-1">
+									<span class="block text-[10px] text-muted-foreground">End X %</span>
+									<Input
+										type="number"
+										value={selected.lineProps.endX}
+										onchange={(e) => {
+											const value = parseFloat(e.currentTarget.value) || 0;
+											update((node) => {
+												if (node.lineProps) node.lineProps.endX = value;
+											});
+										}}
+										class="h-7 font-mono text-[11px]"
+										aria-label="Line end X"
+									/>
+								</label>
+								<label class="space-y-1">
+									<span class="block text-[10px] text-muted-foreground">End Y %</span>
+									<Input
+										type="number"
+										value={selected.lineProps.endY}
+										onchange={(e) => {
+											const value = parseFloat(e.currentTarget.value) || 0;
+											update((node) => {
+												if (node.lineProps) node.lineProps.endY = value;
+											});
+										}}
+										class="h-7 font-mono text-[11px]"
+										aria-label="Line end Y"
+									/>
+								</label>
+							</div>
+							<div class="grid grid-cols-2 gap-2">
+								<label class="space-y-1">
+									<span class="block text-[10px] text-muted-foreground">Thickness</span>
+									<Input
+										type="number"
+										min="0.5"
+										step="0.5"
+										value={selected.lineProps.thickness}
+										onchange={(e) => {
+											const value = Math.max(0.5, parseFloat(e.currentTarget.value) || 1);
+											update((node) => {
+												if (node.lineProps) node.lineProps.thickness = value;
+											});
+										}}
+										class="h-7 font-mono text-[11px]"
+										aria-label="Line thickness"
+									/>
+								</label>
+								<label class="space-y-1">
+									<span class="block text-[10px] text-muted-foreground">Color</span>
+									<ColorField
+										value={selected.lineProps.color}
+										ariaLabel="Line color"
+										onchange={(value) =>
+											update((node) => {
+												if (node.lineProps) node.lineProps.color = value;
+											})}
+									/>
+								</label>
+							</div>
+						{:else if selected.type === 'triangle' && selected.triangleProps}
+							<div class="grid grid-cols-2 gap-2">
+								{#each [
+									['ax', 'A X %'],
+									['ay', 'A Y %'],
+									['bx', 'B X %'],
+									['by', 'B Y %'],
+									['cx', 'C X %'],
+									['cy', 'C Y %'],
+								] as const as [key, labelText] (key)}
+									<label class="space-y-1">
+										<span class="block text-[10px] text-muted-foreground">{labelText}</span>
+										<Input
+											type="number"
+											value={selected.triangleProps[key]}
+											onchange={(e) => {
+												const value = parseFloat(e.currentTarget.value) || 0;
+												update((node) => {
+													if (node.triangleProps) node.triangleProps[key] = value;
+												});
+											}}
+											class="h-7 font-mono text-[11px]"
+											aria-label={labelText}
+										/>
+									</label>
+								{/each}
+							</div>
+						{:else if selected.type === 'rangeProgress' && selected.rangeProgressProps}
+							<div class="space-y-1.5">
+								<div class="flex items-center justify-between text-[10px] text-muted-foreground">
+									<span class="font-medium">Start</span>
+									<span class="font-mono tabular-nums">
+										{selected.rangeProgressProps.start}%
+									</span>
+								</div>
+								<Slider
+									type="single"
+									min={0}
+									max={100}
+									step={1}
+									value={selected.rangeProgressProps.start}
+									onValueChange={(value) =>
+										update((node) => {
+											if (node.rangeProgressProps) {
+												node.rangeProgressProps.start = Math.min(
+													value,
+													node.rangeProgressProps.end
+												);
+											}
+										})}
+									aria-label="Range progress start"
+								/>
+							</div>
+							<div class="space-y-1.5">
+								<div class="flex items-center justify-between text-[10px] text-muted-foreground">
+									<span class="font-medium">End</span>
+									<span class="font-mono tabular-nums">
+										{selected.rangeProgressProps.end}%
+									</span>
+								</div>
+								<Slider
+									type="single"
+									min={0}
+									max={100}
+									step={1}
+									value={selected.rangeProgressProps.end}
+									onValueChange={(value) =>
+										update((node) => {
+											if (node.rangeProgressProps) {
+												node.rangeProgressProps.end = Math.max(
+													value,
+													node.rangeProgressProps.start
+												);
+											}
+										})}
+									aria-label="Range progress end"
+								/>
+							</div>
+							<div class="space-y-1.5">
+								<span class="block text-[10px] font-medium text-muted-foreground">Fill color</span>
+								<ColorField
+									value={selected.rangeProgressProps.barColor}
+									ariaLabel="Range progress fill color"
+									onchange={(value) =>
+										update((node) => {
+											if (node.rangeProgressProps)
+												node.rangeProgressProps.barColor = value;
+										})}
+								/>
+							</div>
+						{:else if selected.type === 'glass' && selected.glassProps}
+							<div class="space-y-1.5">
+								<div class="flex items-center justify-between text-[10px] text-muted-foreground">
+									<span class="font-medium">Blur radius</span>
+									<span class="font-mono tabular-nums">
+										{selected.glassProps.blurRadius}
+									</span>
+								</div>
+								<Slider
+									type="single"
+									min={0}
+									max={80}
+									step={1}
+									value={selected.glassProps.blurRadius}
+									onValueChange={(value) =>
+										update((node) => {
+											if (node.glassProps) node.glassProps.blurRadius = value;
+										})}
+									aria-label="Glass blur radius"
+								/>
+							</div>
+							<div class="grid grid-cols-2 gap-2">
+								<label class="space-y-1">
+									<span class="block text-[10px] text-muted-foreground">Tint color</span>
+									<ColorField
+										value={selected.glassProps.tintColor}
+										ariaLabel="Glass tint color"
+										onchange={(value) =>
+											update((node) => {
+												if (node.glassProps) node.glassProps.tintColor = value;
+											})}
+									/>
+								</label>
+								<label class="space-y-1">
+									<span class="block text-[10px] text-muted-foreground">Border color</span>
+									<ColorField
+										value={selected.glassProps.borderColor}
+										ariaLabel="Glass border color"
+										onchange={(value) =>
+											update((node) => {
+												if (node.glassProps) node.glassProps.borderColor = value;
+											})}
+									/>
+								</label>
+							</div>
+							<label class="space-y-1">
+								<span class="block text-[10px] text-muted-foreground">Border width</span>
+								<Input
+									type="number"
+									min="0"
+									max="16"
+									step="0.5"
+									value={selected.glassProps.strokeWidth}
+									onchange={(e) => {
+										const value = Math.max(0, parseFloat(e.currentTarget.value) || 0);
+										update((node) => {
+											if (node.glassProps) node.glassProps.strokeWidth = value;
+										});
+									}}
+									class="h-7 font-mono text-[11px]"
+									aria-label="Glass border width"
+								/>
+							</label>
+						{:else if selected.type === 'concaveCorner' && selected.concaveCornerProps}
+							{@const corners = [
+								{ value: 'topLeft', label: 'Top left' },
+								{ value: 'topRight', label: 'Top right' },
+								{ value: 'bottomLeft', label: 'Bottom left' },
+								{ value: 'bottomRight', label: 'Bottom right' },
+							] as const}
+							<div class="space-y-1.5">
+								<span class="block text-[10px] font-medium text-muted-foreground">Corner</span>
+								<div class="grid grid-cols-2 gap-0.5 rounded-md bg-muted p-0.5">
+									{#each corners as corner (corner.value)}
+										<button
+											onclick={() =>
+												update((node) => {
+													if (node.concaveCornerProps)
+														node.concaveCornerProps.corner = corner.value;
+												})}
+											aria-pressed={selected.concaveCornerProps.corner === corner.value}
+											class={segmentedClass(
+												selected.concaveCornerProps.corner === corner.value
+											)}
+										>
+											{corner.label}
+										</button>
+									{/each}
+								</div>
+							</div>
+							<div class="space-y-1.5">
+								<span class="block text-[10px] font-medium text-muted-foreground">Color</span>
+								<ColorField
+									value={selected.concaveCornerProps.color}
+									ariaLabel="Concave corner color"
+									onchange={(value) =>
+										update((node) => {
+											if (node.concaveCornerProps)
+												node.concaveCornerProps.color = value;
+										})}
+								/>
 							</div>
 						{/if}
 					</InspectorSection>

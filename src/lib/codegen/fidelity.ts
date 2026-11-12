@@ -36,7 +36,17 @@ function angleIsApproximated(angle: number | undefined): boolean {
 }
 
 function drawsOwnBase(node: UINode): boolean {
-	return node.type === 'switch' || node.type === 'checkbox' || node.type === 'radio';
+	return (
+		node.type === 'switch' ||
+		node.type === 'checkbox' ||
+		node.type === 'radio' ||
+		node.type === 'circle' ||
+		node.type === 'line' ||
+		node.type === 'triangle' ||
+		node.type === 'rangeProgress' ||
+		node.type === 'glass' ||
+		node.type === 'concaveCorner'
+	);
 }
 
 /** Components whose labels always use Inter in the preview and a mapped font in codegen. */
@@ -162,6 +172,58 @@ function kotlinLosses(node: UINode, alpha: number): string[] {
 		losses.add('slider knob shadow is preview-only');
 	}
 
+	if (node.type === 'circle') {
+		if (node.style.fillType === 'gradient' && node.style.gradient) {
+			if (node.style.gradient.type === 'radial') {
+				losses.add('radial gradient falls back to the start colour');
+			} else if (angleIsApproximated(node.style.gradient.angle)) {
+				losses.add('gradient angle is snapped to horizontal/vertical');
+			}
+		}
+		if (node.style.shadow?.enabled && (node.style.shadow.spread ?? 0) > 0) {
+			losses.add('shadow spread is ignored on circles');
+		}
+	}
+
+	if (node.type === 'triangle' && node.style.fillType === 'gradient') {
+		losses.add('triangle gradient uses the start colour only');
+	}
+
+	if (node.type === 'rangeProgress') {
+		if (node.style.fillType === 'gradient') {
+			losses.add('range track uses the solid fill colour');
+		}
+		if (!hasUniformRadius(node)) {
+			losses.add('range progress uses only the top-left radius');
+		}
+	}
+
+	if (node.type === 'glass' && !hasUniformRadius(node)) {
+		losses.add('glass uses only the top-left radius');
+	}
+
+	if (
+		(node.type === 'line' ||
+			node.type === 'triangle' ||
+			node.type === 'rangeProgress' ||
+			node.type === 'concaveCorner') &&
+		node.style.shadow?.enabled
+	) {
+		losses.add('shadow is not emitted for this primitive');
+	}
+
+	if (node.type === 'glass' && node.style.shadow?.enabled) {
+		losses.add('glass uses the helper shadow instead of the style shadow');
+	}
+
+	if (
+		(node.type === 'line' || node.type === 'rangeProgress' || node.type === 'glass' || node.type === 'concaveCorner') &&
+		node.style.border?.enabled &&
+		node.style.border.width > 0
+	) {
+		losses.add('this primitive ignores the style border');
+	}
+
 	if (node.type === 'text' && node.textProps) {
 		const mapped = node.textProps.fontFamily === 'JetBrains Mono' ? 'Consolas' : 'Nunito';
 		losses.add(`font "${node.textProps.fontFamily}" is substituted with ${mapped}`);
@@ -223,6 +285,23 @@ function vanillaLosses(node: UINode): string[] {
 		losses.add('expand arrow is drawn as a font glyph');
 	}
 	if (node.type === 'colorSwatch') losses.add('color swatch corners are square');
+	if (node.type === 'circle') {
+		losses.add('circle is rasterised with a 48-segment fan');
+		if (node.style.shadow?.enabled) losses.add('circle shadow is not emitted');
+		if (node.style.fillType === 'gradient') {
+			losses.add('circle gradient is flattened to its start colour');
+		}
+	}
+	if (node.type === 'line') losses.add('line width support depends on the GL driver');
+	if (node.type === 'triangle' && node.style.fillType === 'gradient') {
+		losses.add('triangle gradient is flattened to its start colour');
+	}
+	if (node.type === 'rangeProgress') losses.add('range progress corners are square');
+	if (node.type === 'glass') {
+		losses.add('backdrop blur is not emitted');
+		losses.add('glass corners are square');
+	}
+	if (node.type === 'concaveCorner') losses.add('concave corner renders as a square');
 
 	return [...losses];
 }

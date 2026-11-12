@@ -310,7 +310,15 @@ export class CanvasRenderer {
 		if (alpha <= 0.001) return;
 
 		const drawsOwnBase =
-			node.type === 'switch' || node.type === 'checkbox' || node.type === 'radio';
+			node.type === 'switch' ||
+			node.type === 'checkbox' ||
+			node.type === 'radio' ||
+			node.type === 'circle' ||
+			node.type === 'line' ||
+			node.type === 'triangle' ||
+			node.type === 'rangeProgress' ||
+			node.type === 'glass' ||
+			node.type === 'concaveCorner';
 
 		ctx.save();
 		ctx.globalAlpha = alpha;
@@ -349,9 +357,7 @@ export class CanvasRenderer {
 		}
 
 		const drawsBorder =
-			node.type !== 'switch' &&
-			node.type !== 'checkbox' &&
-			node.type !== 'radio' &&
+			!drawsOwnBase &&
 			Boolean(style.border?.enabled) &&
 			(style.border?.width ?? 0) > 0;
 		if (drawsBorder && node.type !== 'image' && node.type !== 'svg' && style.border) {
@@ -1140,6 +1146,230 @@ export class CanvasRenderer {
 			ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
 			ctx.lineWidth = 1;
 			ctx.stroke();
+			return;
+		}
+
+		if (node.type === 'circle') {
+			const radius = Math.min(width, height) / 2;
+			if (radius <= 0) return;
+			const cx = x + width / 2;
+			const cy = y + height / 2;
+
+			if (style.fillType !== 'none' && style.shadow?.enabled) {
+				ctx.save();
+				ctx.shadowColor = safeColor(style.shadow.color, 'rgba(0, 0, 0, 0.4)');
+				ctx.shadowBlur = Math.max(0, style.shadow.blur);
+				ctx.shadowOffsetX = style.shadow.offsetX;
+				ctx.shadowOffsetY = style.shadow.offsetY;
+				this.fillCircle(cx, cy, radius, safeColor(style.shadow.color, '#00000055'));
+				ctx.restore();
+			}
+
+			if (style.fillType !== 'none') {
+				ctx.save();
+				ctx.beginPath();
+				ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+				if (style.fillType === 'gradient' && style.gradient) {
+					const gradient = style.gradient;
+					const startColor = safeColor(gradient.startColor, '#a855f7');
+					const endColor = safeColor(gradient.endColor, '#22d3ee');
+					let grad: CanvasGradient;
+					if (gradient.type === 'radial') {
+						grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, radius);
+					} else {
+						const radians = ((((gradient.angle ?? 90) % 360) + 360) % 360) * (Math.PI / 180);
+						const dx = Math.cos(radians) * radius;
+						const dy = Math.sin(radians) * radius;
+						grad = ctx.createLinearGradient(cx - dx, cy - dy, cx + dx, cy + dy);
+					}
+					grad.addColorStop(0, startColor);
+					grad.addColorStop(1, endColor);
+					ctx.fillStyle = grad;
+				} else {
+					ctx.fillStyle = safeColor(style.fillColor, '#a855f7');
+				}
+				ctx.fill();
+				ctx.restore();
+			}
+
+			if (style.border?.enabled && style.border.width > 0) {
+				ctx.save();
+				ctx.beginPath();
+				ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+				ctx.lineWidth = style.border.width;
+				ctx.strokeStyle = safeColor(style.border.color, '#ffffff');
+				ctx.stroke();
+				ctx.restore();
+			}
+			return;
+		}
+
+		if (node.type === 'line' && node.lineProps) {
+			const p = node.lineProps;
+			const x0 = x + (width * p.startX) / 100;
+			const y0 = y + (height * p.startY) / 100;
+			const x1 = x + (width * p.endX) / 100;
+			const y1 = y + (height * p.endY) / 100;
+
+			ctx.save();
+			ctx.beginPath();
+			ctx.moveTo(x0, y0);
+			ctx.lineTo(x1, y1);
+			ctx.lineWidth = Math.max(0.1, p.thickness);
+			ctx.lineCap = 'round';
+			ctx.strokeStyle = safeColor(p.color, '#f4f4f5');
+			ctx.stroke();
+			ctx.restore();
+			return;
+		}
+
+		if (node.type === 'triangle' && node.triangleProps) {
+			const p = node.triangleProps;
+			const ax = x + (width * p.ax) / 100;
+			const ay = y + (height * p.ay) / 100;
+			const bx = x + (width * p.bx) / 100;
+			const by = y + (height * p.by) / 100;
+			const cx = x + (width * p.cx) / 100;
+			const cy = y + (height * p.cy) / 100;
+
+			if (style.fillType !== 'none') {
+				ctx.save();
+				ctx.beginPath();
+				ctx.moveTo(ax, ay);
+				ctx.lineTo(bx, by);
+				ctx.lineTo(cx, cy);
+				ctx.closePath();
+				ctx.fillStyle = safeColor(
+					style.fillType === 'gradient'
+						? (style.gradient?.startColor ?? style.fillColor)
+						: style.fillColor,
+					'#22d3ee'
+				);
+				ctx.fill();
+				ctx.restore();
+			}
+
+			if (style.border?.enabled && style.border.width > 0) {
+				ctx.save();
+				ctx.beginPath();
+				ctx.moveTo(ax, ay);
+				ctx.lineTo(bx, by);
+				ctx.lineTo(cx, cy);
+				ctx.closePath();
+				ctx.lineWidth = style.border.width;
+				ctx.lineJoin = 'round';
+				ctx.strokeStyle = safeColor(style.border.color, '#ffffff');
+				ctx.stroke();
+				ctx.restore();
+			}
+			return;
+		}
+
+		if (node.type === 'rangeProgress' && node.rangeProgressProps) {
+			const { start, end, barColor } = node.rangeProgressProps;
+			const startX = x + (width * Math.min(100, Math.max(0, start))) / 100;
+			const endX = x + (width * Math.min(100, Math.max(start, end))) / 100;
+			const radius = Math.max(0, Math.min(height / 2, style.radius[0] ?? height / 2));
+
+			if (style.fillType !== 'none') {
+				this.drawRoundedPath(x, y, width, height, [radius, radius, radius, radius]);
+				ctx.fillStyle = safeColor(style.fillColor, '#27272a');
+				ctx.fill();
+			}
+
+			if (endX > startX) {
+				ctx.save();
+				this.drawRoundedPath(x, y, width, height, [radius, radius, radius, radius]);
+				ctx.clip();
+				this.drawRoundedPath(startX, y, endX - startX, height, [
+					radius,
+					radius,
+					radius,
+					radius,
+				]);
+				ctx.fillStyle = safeColor(barColor, '#a855f7');
+				ctx.fill();
+				ctx.restore();
+			}
+			return;
+		}
+
+		if (node.type === 'glass' && node.glassProps) {
+			const { tintColor, borderColor, strokeWidth } = node.glassProps;
+			const radius = Math.max(0, style.radius[0] ?? 0);
+
+			// NanoVGUtils.glass always draws its own soft shadow before the tint.
+			ctx.save();
+			ctx.shadowColor = 'rgba(0, 0, 0, 0.25)';
+			ctx.shadowBlur = 8;
+			this.drawRoundedPath(x, y, width, height, [radius, radius, radius, radius]);
+			ctx.fillStyle = 'rgba(0, 0, 0, 0.25)';
+			ctx.fill();
+			ctx.restore();
+
+			this.drawRoundedPath(x, y, width, height, [radius, radius, radius, radius]);
+			ctx.fillStyle = safeColor(tintColor, '#ffffff20');
+			ctx.fill();
+
+			if (strokeWidth > 0) {
+				this.strokeRoundedRect(
+					x,
+					y,
+					width,
+					height,
+					[radius, radius, radius, radius],
+					safeColor(borderColor, '#ffffff30'),
+					strokeWidth
+				);
+			}
+			return;
+		}
+
+		if (node.type === 'concaveCorner' && node.concaveCornerProps) {
+			const { corner, color } = node.concaveCornerProps;
+			const radius = Math.min(width, height);
+			if (radius <= 0) return;
+
+			let cornerX = x + width;
+			let cornerY = y + height;
+			if (corner === 'topRight') {
+				cornerX = x;
+				cornerY = y + height;
+			} else if (corner === 'bottomLeft') {
+				cornerX = x + width;
+				cornerY = y;
+			} else if (corner === 'bottomRight') {
+				cornerX = x;
+				cornerY = y;
+			}
+
+			ctx.save();
+			ctx.beginPath();
+			if (corner === 'topLeft') {
+				ctx.moveTo(cornerX - radius, cornerY);
+				ctx.lineTo(cornerX, cornerY);
+				ctx.lineTo(cornerX, cornerY - radius);
+				ctx.arc(cornerX - radius, cornerY - radius, radius, 0, Math.PI / 2, false);
+			} else if (corner === 'bottomLeft') {
+				ctx.moveTo(cornerX - radius, cornerY);
+				ctx.lineTo(cornerX, cornerY);
+				ctx.lineTo(cornerX, cornerY + radius);
+				ctx.arc(cornerX - radius, cornerY + radius, radius, 0, -Math.PI / 2, true);
+			} else if (corner === 'bottomRight') {
+				ctx.moveTo(cornerX + radius, cornerY);
+				ctx.lineTo(cornerX, cornerY);
+				ctx.lineTo(cornerX, cornerY + radius);
+				ctx.arc(cornerX + radius, cornerY + radius, radius, Math.PI, 1.5 * Math.PI, false);
+			} else {
+				ctx.moveTo(cornerX + radius, cornerY);
+				ctx.lineTo(cornerX, cornerY);
+				ctx.lineTo(cornerX, cornerY - radius);
+				ctx.arc(cornerX + radius, cornerY - radius, radius, Math.PI, 0.5 * Math.PI, true);
+			}
+			ctx.closePath();
+			ctx.fillStyle = safeColor(color, '#a855f7');
+			ctx.fill();
+			ctx.restore();
 			return;
 		}
 	}

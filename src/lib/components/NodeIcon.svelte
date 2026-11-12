@@ -2,8 +2,11 @@
 	import type { Component } from 'svelte';
 	import {
 		Badge as BadgeIcon,
+		Blend,
 		Box,
+		Circle,
 		CircleDot,
+		CornerDownRight,
 		Gauge,
 		GalleryHorizontalEnd,
 		GalleryVerticalEnd,
@@ -11,9 +14,11 @@
 		Keyboard,
 		ListTree,
 		Minus,
+		MoveHorizontal,
 		Palette,
 		PanelTop,
 		Search,
+		Slash,
 		SlidersHorizontal,
 		Spline,
 		Square,
@@ -21,6 +26,7 @@
 		SquareChevronDown,
 		TextCursorInput,
 		ToggleRight,
+		Triangle,
 		Type,
 	} from '@lucide/svelte';
 	import type { NodeType } from '$lib/types/schema';
@@ -55,6 +61,12 @@
 		searchBar: Search,
 		moduleRow: ListTree,
 		colorSwatch: Palette,
+		circle: Circle,
+		line: Slash,
+		triangle: Triangle,
+		rangeProgress: MoveHorizontal,
+		glass: Blend,
+		concaveCorner: CornerDownRight,
 	};
 
 	const Icon = $derived(ICONS[type] ?? Square);

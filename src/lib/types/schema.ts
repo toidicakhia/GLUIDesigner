@@ -20,7 +20,13 @@ export type NodeType =
 	| 'tabs'
 	| 'searchBar'
 	| 'moduleRow'
-	| 'colorSwatch';
+	| 'colorSwatch'
+	| 'circle'
+	| 'line'
+	| 'triangle'
+	| 'rangeProgress'
+	| 'glass'
+	| 'concaveCorner';
 
 export const NODE_TYPES: NodeType[] = [
 	'frame',
@@ -45,6 +51,12 @@ export const NODE_TYPES: NodeType[] = [
 	'searchBar',
 	'moduleRow',
 	'colorSwatch',
+	'circle',
+	'line',
+	'triangle',
+	'rangeProgress',
+	'glass',
+	'concaveCorner',
 ];
 
 export type EditorTool = 'select' | 'hand' | 'frame' | 'rect' | 'text';
@@ -207,6 +219,44 @@ export interface ColorSwatchProps {
 	showValue: boolean;
 }
 
+export interface LineProps {
+	startX: number; // 0 to 100, relative to the node bounds
+	startY: number;
+	endX: number;
+	endY: number;
+	thickness: number;
+	color: string;
+}
+
+export interface TriangleProps {
+	ax: number; // 0 to 100, relative to the node bounds
+	ay: number;
+	bx: number;
+	by: number;
+	cx: number;
+	cy: number;
+}
+
+export interface RangeProgressProps {
+	start: number; // 0 to 100
+	end: number; // 0 to 100
+	barColor: string;
+}
+
+export interface GlassProps {
+	blurRadius: number;
+	tintColor: string;
+	borderColor: string;
+	strokeWidth: number;
+}
+
+export type ConcaveCorner = 'topLeft' | 'topRight' | 'bottomLeft' | 'bottomRight';
+
+export interface ConcaveCornerProps {
+	corner: ConcaveCorner;
+	color: string;
+}
+
 export type AnimationPreset =
 	| 'fade'
 	| 'slide'
@@ -297,6 +347,11 @@ export interface UINode {
 	searchBarProps?: SearchBarProps;
 	moduleRowProps?: ModuleRowProps;
 	colorSwatchProps?: ColorSwatchProps;
+	lineProps?: LineProps;
+	triangleProps?: TriangleProps;
+	rangeProgressProps?: RangeProgressProps;
+	glassProps?: GlassProps;
+	concaveCornerProps?: ConcaveCornerProps;
 	children: UINode[];
 }
 

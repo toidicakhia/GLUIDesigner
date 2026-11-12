@@ -1,6 +1,6 @@
 import type { NodeType } from './schema';
 
-export type NodeGroup = 'Layout' | 'Content' | 'Controls';
+export type NodeGroup = 'Layout' | 'Content' | 'Controls' | 'Primitives';
 
 export interface NodeCatalogEntry {
 	label: string;
@@ -43,10 +43,40 @@ export const NODE_CATALOG: Record<NodeType, NodeCatalogEntry> = {
 		description: 'Label, hex value and color swatch row',
 		group: 'Controls',
 	},
+	circle: {
+		label: 'Circle',
+		description: 'Filled, ring or gradient circle with optional glow',
+		group: 'Primitives',
+	},
+	line: {
+		label: 'Line',
+		description: 'Rounded line between two normalized points',
+		group: 'Primitives',
+	},
+	triangle: {
+		label: 'Triangle',
+		description: 'Three-point filled shape with optional border',
+		group: 'Primitives',
+	},
+	rangeProgress: {
+		label: 'Range progress',
+		description: 'Track with a start/end fill segment',
+		group: 'Controls',
+	},
+	glass: {
+		label: 'Glass panel',
+		description: 'Blurred tinted panel with a light border',
+		group: 'Layout',
+	},
+	concaveCorner: {
+		label: 'Concave corner',
+		description: 'Inner fillet for notched panels and tabs',
+		group: 'Primitives',
+	},
 };
 
 export const PALETTE_GROUPS: { title: NodeGroup; types: NodeType[] }[] = [
-	{ title: 'Layout', types: ['frame', 'panel', 'rect', 'divider'] },
+	{ title: 'Layout', types: ['frame', 'panel', 'rect', 'divider', 'glass'] },
 	{ title: 'Content', types: ['text', 'image', 'svg', 'button', 'badge', 'keybind'] },
 	{
 		title: 'Controls',
@@ -63,8 +93,10 @@ export const PALETTE_GROUPS: { title: NodeGroup; types: NodeType[] }[] = [
 			'searchBar',
 			'moduleRow',
 			'colorSwatch',
+			'rangeProgress',
 		],
 	},
+	{ title: 'Primitives', types: ['circle', 'line', 'triangle', 'concaveCorner'] },
 ];
 
 export function nodeTypeLabel(type: NodeType): string {

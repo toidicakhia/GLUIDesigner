@@ -375,6 +375,56 @@ function sanitizeProps(node: UINode): UINode {
 			p.showValue = booleanOr(p.showValue, true);
 			break;
 		}
+		case 'line': {
+			const p = node.lineProps;
+			if (!p) return node;
+			p.startX = clampNumber(p.startX, 0, -1000, 1000);
+			p.startY = clampNumber(p.startY, 0, -1000, 1000);
+			p.endX = clampNumber(p.endX, 100, -1000, 1000);
+			p.endY = clampNumber(p.endY, 100, -1000, 1000);
+			p.thickness = clampNumber(p.thickness, 2, 0.5, 64);
+			p.color = normalizeColor(p.color, '#f4f4f5');
+			break;
+		}
+		case 'triangle': {
+			const p = node.triangleProps;
+			if (!p) return node;
+			p.ax = clampNumber(p.ax, 50, -1000, 1000);
+			p.ay = clampNumber(p.ay, 0, -1000, 1000);
+			p.bx = clampNumber(p.bx, 100, -1000, 1000);
+			p.by = clampNumber(p.by, 100, -1000, 1000);
+			p.cx = clampNumber(p.cx, 0, -1000, 1000);
+			p.cy = clampNumber(p.cy, 100, -1000, 1000);
+			break;
+		}
+		case 'rangeProgress': {
+			const p = node.rangeProgressProps;
+			if (!p) return node;
+			p.start = clampNumber(p.start, 0, 0, 100);
+			p.end = clampNumber(p.end, 100, p.start, 100);
+			p.barColor = normalizeColor(p.barColor, '#a855f7');
+			break;
+		}
+		case 'glass': {
+			const p = node.glassProps;
+			if (!p) return node;
+			p.blurRadius = clampNumber(p.blurRadius, 15, 0, 80);
+			p.tintColor = normalizeColor(p.tintColor, '#ffffff20');
+			p.borderColor = normalizeColor(p.borderColor, '#ffffff30');
+			p.strokeWidth = clampNumber(p.strokeWidth, 1, 0, 16);
+			break;
+		}
+		case 'concaveCorner': {
+			const p = node.concaveCornerProps;
+			if (!p) return node;
+			p.corner = (['topLeft', 'topRight', 'bottomLeft', 'bottomRight'] as const).includes(
+				p.corner
+			)
+				? p.corner
+				: 'topLeft';
+			p.color = normalizeColor(p.color, '#a855f7');
+			break;
+		}
 		default:
 			break;
 	}
@@ -481,6 +531,13 @@ export function normalizeNode(
 		node.moduleRowProps = mergeProps(base.moduleRowProps, raw.moduleRowProps);
 	if (base.colorSwatchProps)
 		node.colorSwatchProps = mergeProps(base.colorSwatchProps, raw.colorSwatchProps);
+	if (base.lineProps) node.lineProps = mergeProps(base.lineProps, raw.lineProps);
+	if (base.triangleProps) node.triangleProps = mergeProps(base.triangleProps, raw.triangleProps);
+	if (base.rangeProgressProps)
+		node.rangeProgressProps = mergeProps(base.rangeProgressProps, raw.rangeProgressProps);
+	if (base.glassProps) node.glassProps = mergeProps(base.glassProps, raw.glassProps);
+	if (base.concaveCornerProps)
+		node.concaveCornerProps = mergeProps(base.concaveCornerProps, raw.concaveCornerProps);
 
 	sanitizeProps(node);
 

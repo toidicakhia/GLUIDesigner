@@ -1075,4 +1075,92 @@ export const PRESET_TEMPLATES: PresetTemplate[] = [
 			),
 		],
 	},
+	{
+		id: 'render-primitives',
+		name: 'Render Primitives',
+		category: 'Component',
+		description:
+			'Circle, ring, triangle, diagonal line, range progress, glass and a concave corner.',
+		nodes: [
+			makeNode(
+				'prim-glass',
+				'glass',
+				'Glass Showcase',
+				{ x: 207, y: 95, width: 440, height: 300 },
+				{
+					fillType: 'none',
+					fillColor: '#00000000',
+					radius: [16, 16, 16, 16],
+				},
+				{
+					glassProps: {
+						blurRadius: 18,
+						tintColor: '#ffffff1a',
+						borderColor: '#ffffff33',
+						strokeWidth: 1,
+					},
+				},
+				[
+					label('prim-title', 'Showcase Title', { x: 227, y: 107, width: 260, height: 12 }, 'RENDER PRIMITIVES', {
+						fontSize: 9, fontWeight: 'bold', textColor: '#a1a1aa',
+					}),
+					makeNode('prim-circle', 'circle', 'Gradient Circle', { x: 240, y: 125, width: 96, height: 96 }, {
+						fillType: 'gradient',
+						fillColor: '#a855f7',
+						gradient: { type: 'linear', startColor: '#a855f7', endColor: '#22d3ee', angle: 90 },
+						radius: [0, 0, 0, 0],
+						shadow: { enabled: true, color: '#a855f766', blur: 16, spread: 0, offsetX: 0, offsetY: 0 },
+					}),
+					makeNode('prim-ring', 'circle', 'Ring', { x: 360, y: 141, width: 64, height: 64 }, {
+						fillType: 'none',
+						fillColor: '#00000000',
+						radius: [0, 0, 0, 0],
+						border: { enabled: true, width: 3, color: '#a855f7' },
+					}),
+					makeNode('prim-triangle', 'triangle', 'Triangle', { x: 455, y: 125, width: 64, height: 64 }, {
+						fillType: 'solid',
+						fillColor: '#22d3ee',
+						border: { enabled: true, width: 2, color: '#a5f3fc' },
+					}, {
+						triangleProps: { ax: 50, ay: 0, bx: 100, by: 100, cx: 0, cy: 100 },
+					}),
+					makeNode('prim-concave', 'concaveCorner', 'Concave Corner', { x: 580, y: 129, width: 22, height: 22 }, {}, {
+						concaveCornerProps: { corner: 'topLeft', color: '#a855f7' },
+					}),
+					label('prim-circle-label', 'Circle Label', { x: 240, y: 227, width: 96, height: 10 }, 'CIRCLE', {
+						fontSize: 8, fontWeight: 'bold', textColor: '#71717a',
+					}),
+					label('prim-ring-label', 'Ring Label', { x: 360, y: 211, width: 64, height: 10 }, 'RING', {
+						fontSize: 8, fontWeight: 'bold', textColor: '#71717a',
+					}),
+					label('prim-triangle-label', 'Triangle Label', { x: 455, y: 195, width: 64, height: 10 }, 'TRIANGLE', {
+						fontSize: 8, fontWeight: 'bold', textColor: '#71717a',
+					}),
+					makeNode('prim-line', 'line', 'Diagonal Line', { x: 240, y: 250, width: 320, height: 60 }, {}, {
+						lineProps: {
+							startX: 0,
+							startY: 100,
+							endX: 100,
+							endY: 0,
+							thickness: 3,
+							color: '#f472b6',
+						},
+					}),
+					label('prim-line-label', 'Line Label', { x: 240, y: 316, width: 100, height: 10 }, 'LINE', {
+						fontSize: 8, fontWeight: 'bold', textColor: '#71717a',
+					}),
+					label('prim-range-label', 'Range Label', { x: 240, y: 332, width: 180, height: 10 }, 'RANGE PROGRESS', {
+						fontSize: 8, fontWeight: 'bold', textColor: '#71717a',
+					}),
+					makeNode('prim-range', 'rangeProgress', 'Range Progress', { x: 240, y: 346, width: 320, height: 10 }, {
+						fillType: 'solid',
+						fillColor: '#27272a',
+						radius: [5, 5, 5, 5],
+					}, {
+						rangeProgressProps: { start: 20, end: 75, barColor: '#a855f7' },
+					}),
+				]
+			),
+		],
+	},
 ];
