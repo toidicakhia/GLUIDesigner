@@ -47,7 +47,7 @@
 				{ label: 'Command palette', keys: ['Ctrl K'] },
 				{ label: 'Import document', keys: ['Ctrl O'] },
 				{ label: 'This shortcut sheet', keys: ['?'] },
-				{ label: 'Exit preview / deselect', keys: ['Esc'] },
+				{ label: 'Deselect / cancel tool', keys: ['Esc'] },
 			],
 		},
 	];

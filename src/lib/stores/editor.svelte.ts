@@ -1530,6 +1530,40 @@ class EditorState {
 		return null;
 	}
 
+	/** Rotates selected nodes by a delta angle (degrees), e.g. 90 or -90. */
+	rotateSelectedBy(delta: number) {
+		const nodes = this.topLevelSelectedNodes().filter((node) => !node.locked);
+		if (nodes.length === 0) return;
+		this.recordHistory(true);
+		for (const node of nodes) {
+			const current = node.transform.rotation ?? 0;
+			node.transform.rotation = (current + delta) % 360;
+		}
+		this.touch();
+	}
+
+	/** Adjusts opacity for all selected nodes. */
+	setSelectedOpacity(opacity: number) {
+		const nodes = this.topLevelSelectedNodes().filter((node) => !node.locked);
+		if (nodes.length === 0) return;
+		this.recordHistory(false, 'opacity');
+		const clamped = Math.max(0, Math.min(1, opacity));
+		for (const node of nodes) {
+			node.style.opacity = clamped;
+		}
+		this.touch();
+	}
+
+	/** Toggles visibility for all selected nodes. */
+	toggleSelectionVisibility() {
+		const nodes = this.topLevelSelectedNodes();
+		if (nodes.length === 0) return;
+		const hide = nodes.some((node) => node.visible);
+		this.recordHistory(true);
+		for (const node of nodes) node.visible = !hide;
+		this.touch();
+	}
+
 	importDocument(text: string): string | null {
 		let parsed: unknown;
 		try {

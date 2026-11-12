@@ -77,7 +77,6 @@
 			const mod = event.ctrlKey || event.metaKey;
 			if (!mod || event.key.toLowerCase() !== 'k') return;
 			if (
-				editor.previewMode ||
 				document.querySelector('[role="dialog"]') ||
 				isTypingTarget(event.target)
 			) {
@@ -119,13 +118,6 @@
 	});
 </script>
 
-{#if editor.previewMode}
-	<div class="flex h-screen w-screen flex-col overflow-hidden bg-background font-sans text-foreground">
-		<main class="relative flex flex-1 overflow-hidden">
-			<CanvasArea />
-		</main>
-	</div>
-{:else}
 	<div class="flex h-screen w-screen flex-col overflow-hidden bg-background font-sans text-foreground">
 		<Topbar
 			onExportClick={() => (isExportOpen = true)}
@@ -144,7 +136,6 @@
 			{/if}
 		</main>
 	</div>
-{/if}
 
 <ExportModal open={isExportOpen} onClose={() => (isExportOpen = false)} />
 <ImportDialog bind:open={isImportOpen} />

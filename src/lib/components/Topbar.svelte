@@ -13,7 +13,6 @@
 		ChevronDown,
 		Code2,
 		Eraser,
-		Eye,
 		Keyboard,
 		LayoutTemplate,
 		Monitor,
@@ -238,16 +237,6 @@
 			aria-label="Import document"
 		>
 			<Upload class="size-3.5" />
-		</Button>
-
-		<Button
-			variant="ghost"
-			size="icon-sm"
-			onclick={() => (editor.previewMode = true)}
-			title="Preview without editor chrome"
-			aria-label="Enter preview mode"
-		>
-			<Eye class="size-3.5" />
 		</Button>
 
 		<Button

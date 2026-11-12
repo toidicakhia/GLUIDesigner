@@ -9,7 +9,7 @@
 	import CanvasContextMenu from '$lib/components/CanvasContextMenu.svelte';
 	import type { ContextMenuItem } from '$lib/types/contextMenu';
 	import { downloadDataUrl, rasterizeSvg } from '$lib/utils/svg';
-	import { ZoomIn, ZoomOut, Maximize2, MousePointer, Pause, Play, X } from '@lucide/svelte';
+	import { ZoomIn, ZoomOut, Maximize2, MousePointer, Pause, Play } from '@lucide/svelte';
 
 	type DrawingTool = 'frame' | 'rect' | 'text';
 
@@ -115,15 +115,15 @@
 			screenWidth: editor.resolution.width,
 			screenHeight: editor.resolution.height,
 			guiScale: editor.guiScale,
-			showGrid: editor.showGrid && !editor.previewMode,
+			showGrid: editor.showGrid,
 			gridSize: editor.gridSize,
 			theme: theme.current,
-			showSelection: !editor.previewMode && !editor.animationPreview,
+			showSelection: !editor.animationPreview,
 			selectedIds: editor.selectedIds,
 			marquee,
 			guides,
 			animationTime,
-			animationActive: editor.previewMode || editor.animationPreview,
+			animationActive: editor.animationPreview,
 		});
 	}
 
@@ -151,8 +151,6 @@
 		void editor.guiScale;
 		void editor.showGrid;
 		void editor.gridSize;
-		void editor.previewMode;
-		void guides;
 		void theme.current;
 		requestDraw();
 	});
@@ -164,17 +162,37 @@
 	$effect(() => {
 		// Animation playback drives its own frame loop so static editing keeps
 		// using the cheaper on-demand render path.
-		const active = editor.previewMode || editor.animationPreview;
+		const active = editor.animationPreview;
 		if (!active) {
 			animationTime = 0;
 			requestDraw();
 			return;
 		}
 
+		// Calculate total duration across all animated nodes
+		let maxDuration = 1000;
+		const checkMaxDuration = (list: UINode[]) => {
+			for (const node of list) {
+				if (node.animation?.enabled) {
+					const nodeTotal = (node.animation.delay ?? 0) + (node.animation.duration ?? 300);
+					if (nodeTotal > maxDuration) maxDuration = nodeTotal;
+				}
+				if (node.children) checkMaxDuration(node.children);
+			}
+		};
+		checkMaxDuration(editor.nodes);
+
 		const startedAt = performance.now();
 		animationTime = 0;
 		const tick = (now: number) => {
-			animationTime = now - startedAt;
+			const elapsed = now - startedAt;
+			if (elapsed >= maxDuration) {
+				editor.animationPreview = false;
+				animationTime = 0;
+				requestDraw();
+				return;
+			}
+			animationTime = elapsed;
 			drawNow();
 			animationFrame = requestAnimationFrame(tick);
 		};
@@ -201,8 +219,7 @@
 	$effect(() => {
 		const tool = editor.activeTool;
 		if (isPanning || isDraggingNode || activeHandle) return;
-		if (editor.previewMode) cursor = 'grab';
-		else if (tool === 'hand' || spaceDown) cursor = 'grab';
+		if (tool === 'hand' || spaceDown) cursor = 'grab';
 		else if (tool !== 'select') cursor = 'crosshair';
 		else cursor = 'default';
 	});
@@ -213,7 +230,6 @@
 		void editor.panX;
 		void editor.panY;
 		void theme.current;
-		void editor.previewMode;
 		drawRulers();
 	});
 
@@ -461,19 +477,11 @@
 		if (
 			e.button === 1 ||
 			(e.button === 0 && (e.altKey || spaceDown)) ||
-			(e.button === 0 && editor.activeTool === 'hand' && !editor.previewMode)
+			(e.button === 0 && editor.activeTool === 'hand')
 		) {
 			e.preventDefault();
 			isPanning = true;
 			cursor = 'grabbing';
-			return;
-		}
-
-		if (editor.previewMode) {
-			if (e.button === 0) {
-				isPanning = true;
-				cursor = 'grabbing';
-			}
 			return;
 		}
 
@@ -715,7 +723,7 @@
 	}
 
 	function handleDblClick(e: MouseEvent) {
-		if (e.button !== 0 || !renderer || editor.previewMode) return;
+		if (e.button !== 0 || !renderer) return;
 		const { worldX, worldY } = getCanvasCoords(e);
 		const hit = renderer.hitTest(editor.nodes, editor.selectedNode, worldX, worldY, editor.zoom);
 		if (hit.node) {
@@ -782,7 +790,7 @@
 	}
 
 	function drawRulers() {
-		if (!editor.showRulers || editor.previewMode || !containerEl) return;
+		if (!editor.showRulers || !containerEl) return;
 		if (!rulerTopEl || !rulerLeftEl) return;
 
 		const dpr = window.devicePixelRatio || 1;
@@ -917,21 +925,6 @@
 
 		const mod = e.ctrlKey || e.metaKey;
 
-		// Preview is a read-only view: keep zoom and exit shortcuts, block
-		// everything that could mutate the document.
-		if (editor.previewMode) {
-			if (e.key === 'Escape') {
-				editor.previewMode = false;
-				return;
-			}
-			if (mod && (e.key === '0' || e.key === '=' || e.key === '+' || e.key === '-')) {
-				e.preventDefault();
-				if (e.key === '0') zoomTo(1);
-				else zoomTo(editor.zoom * (e.key === '-' ? 1 / 1.2 : 1.2));
-			}
-			return;
-		}
-
 		const lowerKey = e.key.toLowerCase();
 
 		if (!mod && !e.altKey) {
@@ -969,8 +962,6 @@
 				intendedParentId = null;
 				editor.activeTool = 'select';
 				clearGuides();
-			} else if (editor.previewMode) {
-				editor.previewMode = false;
 			} else if (editor.activeTool !== 'select') {
 				editor.activeTool = 'select';
 			} else {
@@ -1125,7 +1116,7 @@
 		aria-label="UI design canvas. Drag elements to move them, use the handles to resize, scroll to zoom."
 	></canvas>
 
-	{#if editor.showRulers && !editor.previewMode}
+	{#if editor.showRulers}
 		<canvas
 			bind:this={rulerTopEl}
 			class="pointer-events-none absolute left-0 top-0 z-[5] h-5 w-full"
@@ -1161,30 +1152,9 @@
 		</div>
 	{/if}
 
-	{#if editor.previewMode}
-		<div
-			class="pointer-events-none absolute left-3 top-3 z-10 flex h-7 items-center gap-1.5 rounded-md border border-border bg-background/90 px-2.5 text-[11px] text-muted-foreground shadow-sm backdrop-blur"
-		>
-			<span class="size-1.5 rounded-full bg-emerald-500"></span>
-			Live preview
-			<span class="font-mono tabular-nums text-foreground">
-				{editor.scaledResolution.width}×{editor.scaledResolution.height}
-			</span>
-		</div>
-		<Button
-			variant="outline"
-			size="sm"
-			onclick={() => (editor.previewMode = false)}
-			class="absolute right-3 top-3 z-10 h-7 gap-1.5 bg-background/90 text-xs shadow-sm backdrop-blur"
-		>
-			<X class="size-3.5" />
-			Exit preview
-			<span class="font-mono text-[10px] text-muted-foreground">Esc</span>
-		</Button>
-	{:else}
-		<div
-			class="absolute bottom-3 left-1/2 z-10 flex h-8 -translate-x-1/2 items-center rounded-md border border-border bg-background/90 px-1 shadow-sm backdrop-blur"
-		>
+	<div
+		class="absolute bottom-3 left-1/2 z-10 flex h-8 -translate-x-1/2 items-center rounded-md border border-border bg-background/90 px-1 shadow-sm backdrop-blur"
+	>
 			<div class="flex items-center gap-1.5 px-2 text-muted-foreground">
 				<MousePointer class="size-3" />
 				<span class="font-mono text-[11px] tabular-nums text-foreground">
@@ -1270,7 +1240,6 @@
 				</Button>
 			</div>
 		</div>
-	{/if}
 
 	{#if contextMenu}
 		<CanvasContextMenu

@@ -21,7 +21,6 @@
 		BringToFront,
 		Copy,
 		Download,
-		Eye,
 		Frame,
 		Grid,
 		Group,
@@ -239,13 +238,6 @@
 				icon: ZoomIn,
 				hint: 'Ctrl 0',
 				run: () => window.dispatchEvent(new CustomEvent('gl-ui:zoom-reset')),
-			}),
-			view({
-				id: 'view:preview',
-				label: 'Enter preview mode',
-				icon: Eye,
-				hint: 'Esc',
-				run: () => (editor.previewMode = true),
 			}),
 			view({
 				id: 'view:theme',
