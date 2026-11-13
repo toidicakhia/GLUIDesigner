@@ -8,6 +8,7 @@
 	import { countNodesDeep } from '$lib/utils/nodes';
 	import Badge from '$lib/components/ui/badge/badge.svelte';
 	import Button from '$lib/components/ui/button/button.svelte';
+	import { Tabs, TabsContent, TabsList, TabsTrigger } from '$lib/components/ui/tabs';
 	import LayerTree from '$lib/components/layers/LayerTree.svelte';
 	import NodeIcon from '$lib/components/NodeIcon.svelte';
 	import {
@@ -76,32 +77,34 @@
 </script>
 
 <aside class="flex min-h-0 flex-1 select-none flex-col bg-ps-panel text-ps-text">
-	<div class="flex h-[30px] shrink-0 items-stretch border-b border-ps-border bg-ps-panel-header">
-		{#each tabs as tab (tab.id)}
-			<button
-				type="button"
-				class="ps-panel-tab"
-				data-active={activeTab === tab.id}
-				onclick={() => (activeTab = tab.id)}
-				aria-pressed={activeTab === tab.id}
+	<Tabs bind:value={activeTab} class="flex h-full min-h-0 flex-col gap-0">
+		<div class="flex h-[30px] shrink-0 items-stretch border-b border-ps-border bg-ps-panel-header">
+			<TabsList
+				variant="line"
+				class="h-[30px] w-auto shrink-0 justify-start gap-0 rounded-none bg-transparent p-0 group-data-[orientation=horizontal]/tabs:h-[30px]"
 			>
-				<tab.icon class="size-3" />
-				<span>{tab.label}</span>
-			</button>
-		{/each}
+				{#each tabs as tab (tab.id)}
+					<TabsTrigger
+						value={tab.id}
+						class="h-full flex-none gap-1 rounded-none border-0 border-r border-ps-border px-2.5 text-[11px] font-medium text-ps-muted after:hidden hover:bg-ps-hover hover:text-ps-text focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ps-accent data-[state=active]:bg-ps-panel-tab data-[state=active]:text-ps-text data-[state=active]:shadow-none dark:text-ps-muted dark:hover:text-ps-text dark:data-[state=active]:bg-ps-panel-tab dark:data-[state=active]:text-ps-text"
+					>
+						<tab.icon class="size-3" />
+						<span>{tab.label}</span>
+					</TabsTrigger>
+				{/each}
+			</TabsList>
 
-		<div class="ml-auto flex items-center pr-2 text-[10px] tabular-nums text-ps-muted">
-			{#if activeTab === 'layers'}
-				{totalNodes}
-			{:else if activeTab === 'presets'}
-				{PRESET_TEMPLATES.length}
-			{/if}
+			<div class="ml-auto flex items-center pr-2 text-[10px] tabular-nums text-ps-muted">
+				{#if activeTab === 'layers'}
+					{totalNodes}
+				{:else if activeTab === 'presets'}
+					{PRESET_TEMPLATES.length}
+				{/if}
+			</div>
 		</div>
-	</div>
 
-	<div class="min-h-0 flex-1 overflow-y-auto">
 		<!-- Layers -->
-		{#if activeTab === 'layers'}
+		<TabsContent value="layers" class="m-0 min-h-0 flex-1 overflow-y-auto">
 			<div class="space-y-2 p-2.5">
 				<div class="flex items-center justify-between px-0.5">
 					<h2 class="text-[11px] font-medium text-ps-text">Layers</h2>
@@ -109,24 +112,26 @@
 						<span class="mr-1 text-[10px] tabular-nums text-ps-muted">
 							{totalNodes} {totalNodes === 1 ? 'node' : 'nodes'}
 						</span>
-						<button
-							type="button"
+						<Button
+							variant="ghost"
+							size="icon-xs"
 							onclick={expandAll}
-							class="ps-icon-button size-5"
+							class="size-5 rounded-[2px] text-ps-muted hover:bg-ps-hover hover:text-ps-text"
 							title="Expand all layers"
 							aria-label="Expand all layers"
 						>
 							<ChevronsUpDown class="size-3" />
-						</button>
-						<button
-							type="button"
+						</Button>
+						<Button
+							variant="ghost"
+							size="icon-xs"
 							onclick={collapseAll}
-							class="ps-icon-button size-5"
+							class="size-5 rounded-[2px] text-ps-muted hover:bg-ps-hover hover:text-ps-text"
 							title="Collapse all layers"
 							aria-label="Collapse all layers"
 						>
 							<ChevronsDownUp class="size-3" />
-						</button>
+						</Button>
 					</div>
 				</div>
 
@@ -146,10 +151,10 @@
 					<LayerTree nodes={editor.nodes} {expanded} onToggleExpanded={toggleExpanded} />
 				{/if}
 			</div>
-		{/if}
+		</TabsContent>
 
 		<!-- Elements -->
-		{#if activeTab === 'elements'}
+		<TabsContent value="elements" class="m-0 min-h-0 flex-1 overflow-y-auto">
 			<div class="space-y-4 p-2.5">
 				<div class="flex items-center justify-between px-0.5">
 					<h2 class="text-[11px] font-medium text-ps-text">Components</h2>
@@ -210,10 +215,10 @@
 					</div>
 				</div>
 			</div>
-		{/if}
+		</TabsContent>
 
 		<!-- Presets -->
-		{#if activeTab === 'presets'}
+		<TabsContent value="presets" class="m-0 min-h-0 flex-1 overflow-y-auto">
 			<div class="space-y-2 p-2.5">
 				<div class="flex items-center justify-between px-0.5">
 					<h2 class="text-[11px] font-medium text-ps-text">Templates</h2>
@@ -251,6 +256,6 @@
 					{/each}
 				</div>
 			</div>
-		{/if}
-	</div>
+		</TabsContent>
+	</Tabs>
 </aside>

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { editor } from '$lib/stores/editor.svelte';
+	import Button from '$lib/components/ui/button/button.svelte';
 	import { FileCode2, Maximize2 } from '@lucide/svelte';
 
 	function fitView() {
@@ -27,14 +28,15 @@
 				? 'Auto'
 				: `${editor.guiScale}x`}
 		</span>
-		<button
-			type="button"
-			class="ps-icon-button"
+		<Button
+			variant="ghost"
+			size="icon-xs"
+			class="size-5 rounded-[2px] text-ps-muted hover:bg-ps-hover hover:text-ps-text"
 			onclick={fitView}
 			title="Fit on screen"
 			aria-label="Fit on screen"
 		>
 			<Maximize2 class="size-3.5" />
-		</button>
+		</Button>
 	</div>
 </div>

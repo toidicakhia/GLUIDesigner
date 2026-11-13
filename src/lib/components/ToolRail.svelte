@@ -3,6 +3,7 @@
 	import { editor } from '$lib/stores/editor.svelte';
 	import { theme } from '$lib/stores/theme.svelte';
 	import type { EditorTool } from '$lib/types/schema';
+	import Button from '$lib/components/ui/button/button.svelte';
 	import {
 		Frame,
 		Hand,
@@ -32,6 +33,13 @@
 			{ id: 'text', label: 'Type', key: 'T', icon: Type },
 		];
 
+	const railClass =
+		'size-7 rounded-[2px] text-ps-muted hover:bg-ps-hover hover:text-ps-text';
+
+	function railButton(active = false) {
+		return `${railClass} ${active ? 'bg-ps-active text-ps-text' : ''}`;
+	}
+
 	function fitView() {
 		window.dispatchEvent(new CustomEvent('gl-ui:fit-view'));
 	}
@@ -42,45 +50,48 @@
 	aria-label="Tools"
 >
 	{#each tools as tool (tool.id)}
-		<button
-			type="button"
-			class="ps-rail-button"
-			data-active={editor.activeTool === tool.id}
+		<Button
+			variant="ghost"
+			size="icon-sm"
+			class={railButton(editor.activeTool === tool.id)}
 			onclick={() => (editor.activeTool = tool.id)}
 			title={`${tool.label} (${tool.key})`}
 			aria-label={`${tool.label} tool`}
 			aria-pressed={editor.activeTool === tool.id}
 		>
 			<tool.icon class="size-4" />
-		</button>
+		</Button>
 	{/each}
 
 	<div class="my-1 h-px w-6 shrink-0 bg-ps-border"></div>
 
-	<button
-		type="button"
-		class="ps-rail-button"
+	<Button
+		variant="ghost"
+		size="icon-sm"
+		class={railClass}
 		onclick={onCommandPalette}
 		title="Insert component (Ctrl+K)"
 		aria-label="Insert component"
 	>
 		<Plus class="size-4" />
-	</button>
-	<button
-		type="button"
-		class="ps-rail-button"
+	</Button>
+	<Button
+		variant="ghost"
+		size="icon-sm"
+		class={railClass}
 		onclick={fitView}
 		title="Fit on screen"
 		aria-label="Fit on screen"
 	>
 		<Maximize2 class="size-4" />
-	</button>
+	</Button>
 
 	<div class="flex-1"></div>
 
-	<button
-		type="button"
-		class="ps-rail-button"
+	<Button
+		variant="ghost"
+		size="icon-sm"
+		class={railClass}
 		onclick={() => theme.toggle()}
 		title={theme.current === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
 		aria-label="Toggle color theme"
@@ -90,14 +101,15 @@
 		{:else}
 			<Moon class="size-4" />
 		{/if}
-	</button>
-	<button
-		type="button"
-		class="ps-rail-button"
+	</Button>
+	<Button
+		variant="ghost"
+		size="icon-sm"
+		class={railClass}
 		onclick={onShortcuts}
 		title="Keyboard shortcuts (?)"
 		aria-label="Keyboard shortcuts"
 	>
 		<Keyboard class="size-4" />
-	</button>
+	</Button>
 </nav>

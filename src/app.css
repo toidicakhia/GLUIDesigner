@@ -219,40 +219,8 @@
   }
 
   /* Compact Photoshop-style chrome controls */
-  .ps-icon-button {
-    @apply inline-flex size-6 shrink-0 items-center justify-center rounded-[2px] text-ps-muted transition-colors hover:bg-ps-hover hover:text-ps-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ps-accent disabled:pointer-events-none disabled:opacity-35;
-  }
-
-  .ps-icon-button[data-active='true'] {
-    @apply bg-ps-active text-ps-text;
-  }
-
-  .ps-icon-button[aria-pressed='true'] {
-    @apply bg-ps-active text-ps-text;
-  }
-
-  .ps-rail-button {
-    @apply flex size-7 shrink-0 items-center justify-center rounded-[2px] text-ps-muted transition-colors hover:bg-ps-hover hover:text-ps-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ps-accent;
-  }
-
-  .ps-rail-button[data-active='true'] {
-    @apply bg-ps-active text-ps-text shadow-[inset_0_0_0_1px_rgb(255_255_255/0.08)];
-  }
-
   .ps-divider {
     @apply mx-1 h-5 w-px shrink-0 bg-ps-border;
-  }
-
-  .ps-field {
-    @apply h-6 shrink-0 rounded-[2px] border border-ps-border bg-ps-field px-1.5 font-mono text-[11px] tabular-nums text-ps-text outline-none transition-colors focus-visible:border-ps-accent focus-visible:ring-1 focus-visible:ring-ps-accent/50;
-  }
-
-  .ps-panel-tab {
-    @apply flex h-full shrink-0 items-center gap-1.5 border-r border-ps-border px-2.5 text-[11px] font-medium text-ps-muted transition-colors hover:bg-ps-hover hover:text-ps-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ps-accent;
-  }
-
-  .ps-panel-tab[data-active='true'] {
-    @apply bg-ps-panel-tab text-ps-text;
   }
 
   .ps-menu-surface {
@@ -260,30 +228,12 @@
   }
 
   .ps-menu-item {
-    @apply flex h-6 w-full items-center gap-2 rounded-[2px] px-2 text-left text-[11px] text-ps-text transition-colors hover:bg-ps-accent hover:text-ps-accent-foreground focus-visible:bg-ps-accent focus-visible:text-ps-accent-foreground focus-visible:outline-none disabled:pointer-events-none disabled:opacity-40;
-  }
-
-  .ps-menu-item[data-danger='true'] {
-    @apply text-red-400;
-  }
-
-  .ps-menu-item[data-danger='true']:hover {
-    @apply bg-red-500 text-white;
+    @apply flex h-6 w-full items-center gap-2 rounded-[2px] px-2 text-left text-[11px] text-ps-text;
   }
 
   .ps-menu-shortcut {
-    @apply ml-auto pl-6 font-mono text-[10px] text-ps-muted;
+    @apply ml-auto pl-6 font-mono text-[10px];
   }
-
-  .ps-menu-item:hover .ps-menu-shortcut,
-  .ps-menu-item:focus-visible .ps-menu-shortcut {
-    @apply text-ps-accent-foreground/80;
-  }
-}
-
-/* Shared controls use Adobe-like compact corners across the app. */
-[data-slot='button'] {
-  border-radius: 3px;
 }
 
 /* Quiet, panel-style scrollbars */

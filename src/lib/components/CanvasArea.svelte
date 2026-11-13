@@ -900,6 +900,13 @@
 	function handleKeyDown(e: KeyboardEvent) {
 		if (document.querySelector('[role="dialog"]')) return;
 		if (document.querySelector('[data-canvas-context-menu]')) return;
+		if (
+			document.querySelector(
+				'[role="menu"], [role="listbox"], [data-slot="dropdown-menu-content"], [data-slot="select-content"]'
+			)
+		) {
+			return;
+		}
 
 		if (
 			e.code === 'Space' &&

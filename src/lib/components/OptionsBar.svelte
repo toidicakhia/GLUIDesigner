@@ -2,6 +2,9 @@
 	import type { Component } from 'svelte';
 	import { editor } from '$lib/stores/editor.svelte';
 	import { RESOLUTION_PRESETS, type EditorTool, type GuiScale } from '$lib/types/schema';
+	import Button from '$lib/components/ui/button/button.svelte';
+	import Input from '$lib/components/ui/input/input.svelte';
+	import * as Select from '$lib/components/ui/select';
 	import {
 		AlignCenterHorizontal,
 		AlignCenterVertical,
@@ -15,7 +18,6 @@
 		ArrowUp,
 		BringToFront,
 		Check,
-		ChevronDown,
 		Code2,
 		Eye,
 		EyeOff,
@@ -87,6 +89,13 @@
 			: 'Click a layer or drag a marquee · Space to pan · scroll to zoom';
 	});
 
+	const iconClass =
+		'size-6 shrink-0 rounded-[2px] text-ps-muted hover:bg-ps-hover hover:text-ps-text disabled:opacity-35';
+
+	function iconButton(active = false, extra = '') {
+		return `${iconClass} ${active ? 'bg-ps-active text-ps-text' : ''} ${extra}`;
+	}
+
 	function updateX(value: string) {
 		const num = parseFloat(value);
 		if (!Number.isFinite(num) || !selected) return;
@@ -115,9 +124,9 @@
 		});
 	}
 
-	function setResolution(event: Event) {
-		const target = event.currentTarget as HTMLSelectElement;
-		const found = RESOLUTION_PRESETS.find((preset) => preset.name === target.value);
+	function setResolution(name: string | null) {
+		if (!name) return;
+		const found = RESOLUTION_PRESETS.find((preset) => preset.name === name);
 		if (found) editor.setResolution(found);
 	}
 
@@ -155,35 +164,24 @@
 
 		{#if editor.activeTool === 'hand'}
 			<div class="flex shrink-0 items-center gap-0.5">
-				<button
-					type="button"
-					class="ps-icon-button"
-					onclick={zoomOut}
-					title="Zoom out (Ctrl+-)"
-					aria-label="Zoom out"
-				>
+				<Button variant="ghost" size="icon-xs" class={iconClass} onclick={zoomOut} title="Zoom out (Ctrl+-)" aria-label="Zoom out">
 					<ZoomOut class="size-3.5" />
-				</button>
-				<button
-					type="button"
-					class="ps-field w-12 text-center"
+				</Button>
+				<Button
+					variant="ghost"
+					size="xs"
+					class="h-6 w-12 rounded-[2px] font-mono text-[11px] tabular-nums text-ps-text hover:bg-ps-hover"
 					onclick={() => window.dispatchEvent(new CustomEvent('gl-ui:zoom-reset'))}
 					title="Reset zoom to 100%"
 				>
 					{Math.round(editor.zoom * 100)}%
-				</button>
-				<button
-					type="button"
-					class="ps-icon-button"
-					onclick={zoomIn}
-					title="Zoom in (Ctrl+=)"
-					aria-label="Zoom in"
-				>
+				</Button>
+				<Button variant="ghost" size="icon-xs" class={iconClass} onclick={zoomIn} title="Zoom in (Ctrl+=)" aria-label="Zoom in">
 					<ZoomIn class="size-3.5" />
-				</button>
-				<button type="button" class="ps-icon-button" onclick={fitView} title="Fit on screen">
+				</Button>
+				<Button variant="ghost" size="icon-xs" class={iconClass} onclick={fitView} title="Fit on screen">
 					<Maximize2 class="size-3.5" />
-				</button>
+				</Button>
 			</div>
 			<div class="ps-divider"></div>
 		{:else if selected}
@@ -196,41 +194,41 @@
 				<div class="flex shrink-0 items-center gap-1 text-[10px] text-ps-muted">
 					<label class="flex items-center gap-1">
 						<span>X</span>
-						<input
+						<Input
 							type="number"
 							value={Math.round(selected.transform.x)}
 							onchange={(event) => updateX(event.currentTarget.value)}
-							class="ps-field w-14 text-right"
+							class="h-6 w-14 rounded-[2px] border-ps-border bg-ps-field px-1.5 text-right font-mono text-[11px] text-ps-text focus-visible:border-ps-accent focus-visible:ring-1 focus-visible:ring-ps-accent/50"
 							aria-label="X position"
 						/>
 					</label>
 					<label class="flex items-center gap-1">
 						<span>Y</span>
-						<input
+						<Input
 							type="number"
 							value={Math.round(selected.transform.y)}
 							onchange={(event) => updateY(event.currentTarget.value)}
-							class="ps-field w-14 text-right"
+							class="h-6 w-14 rounded-[2px] border-ps-border bg-ps-field px-1.5 text-right font-mono text-[11px] text-ps-text focus-visible:border-ps-accent focus-visible:ring-1 focus-visible:ring-ps-accent/50"
 							aria-label="Y position"
 						/>
 					</label>
 					<label class="flex items-center gap-1">
 						<span>W</span>
-						<input
+						<Input
 							type="number"
 							value={Math.round(selected.transform.width)}
 							onchange={(event) => updateW(event.currentTarget.value)}
-							class="ps-field w-14 text-right"
+							class="h-6 w-14 rounded-[2px] border-ps-border bg-ps-field px-1.5 text-right font-mono text-[11px] text-ps-text focus-visible:border-ps-accent focus-visible:ring-1 focus-visible:ring-ps-accent/50"
 							aria-label="Width"
 						/>
 					</label>
 					<label class="flex items-center gap-1">
 						<span>H</span>
-						<input
+						<Input
 							type="number"
 							value={Math.round(selected.transform.height)}
 							onchange={(event) => updateH(event.currentTarget.value)}
-							class="ps-field w-14 text-right"
+							class="h-6 w-14 rounded-[2px] border-ps-border bg-ps-field px-1.5 text-right font-mono text-[11px] text-ps-text focus-visible:border-ps-accent focus-visible:ring-1 focus-visible:ring-ps-accent/50"
 							aria-label="Height"
 						/>
 					</label>
@@ -240,88 +238,32 @@
 			<div class="ps-divider hidden 2xl:block"></div>
 
 			<div class="hidden shrink-0 items-center gap-0.5 2xl:flex">
-				<button
-					type="button"
-					class="ps-icon-button"
-					disabled={!hasSelection}
-					onclick={() => editor.alignSelection('left')}
-					title="Align left"
-					aria-label="Align left"
-				>
+				<Button variant="ghost" size="icon-xs" class={iconClass} disabled={!hasSelection} onclick={() => editor.alignSelection('left')} title="Align left" aria-label="Align left">
 					<AlignStartVertical class="size-3.5" />
-				</button>
-				<button
-					type="button"
-					class="ps-icon-button"
-					disabled={!hasSelection}
-					onclick={() => editor.alignSelection('center')}
-					title="Align horizontal center"
-					aria-label="Align horizontal center"
-				>
+				</Button>
+				<Button variant="ghost" size="icon-xs" class={iconClass} disabled={!hasSelection} onclick={() => editor.alignSelection('center')} title="Align horizontal center" aria-label="Align horizontal center">
 					<AlignCenterVertical class="size-3.5" />
-				</button>
-				<button
-					type="button"
-					class="ps-icon-button"
-					disabled={!hasSelection}
-					onclick={() => editor.alignSelection('right')}
-					title="Align right"
-					aria-label="Align right"
-				>
+				</Button>
+				<Button variant="ghost" size="icon-xs" class={iconClass} disabled={!hasSelection} onclick={() => editor.alignSelection('right')} title="Align right" aria-label="Align right">
 					<AlignEndVertical class="size-3.5" />
-				</button>
+				</Button>
 				<span class="mx-0.5 h-3.5 w-px bg-ps-border"></span>
-				<button
-					type="button"
-					class="ps-icon-button"
-					disabled={!hasSelection}
-					onclick={() => editor.alignSelection(undefined, 'top')}
-					title="Align top"
-					aria-label="Align top"
-				>
+				<Button variant="ghost" size="icon-xs" class={iconClass} disabled={!hasSelection} onclick={() => editor.alignSelection(undefined, 'top')} title="Align top" aria-label="Align top">
 					<AlignStartHorizontal class="size-3.5" />
-				</button>
-				<button
-					type="button"
-					class="ps-icon-button"
-					disabled={!hasSelection}
-					onclick={() => editor.alignSelection(undefined, 'middle')}
-					title="Align vertical center"
-					aria-label="Align vertical center"
-				>
+				</Button>
+				<Button variant="ghost" size="icon-xs" class={iconClass} disabled={!hasSelection} onclick={() => editor.alignSelection(undefined, 'middle')} title="Align vertical center" aria-label="Align vertical center">
 					<AlignCenterHorizontal class="size-3.5" />
-				</button>
-				<button
-					type="button"
-					class="ps-icon-button"
-					disabled={!hasSelection}
-					onclick={() => editor.alignSelection(undefined, 'bottom')}
-					title="Align bottom"
-					aria-label="Align bottom"
-				>
+				</Button>
+				<Button variant="ghost" size="icon-xs" class={iconClass} disabled={!hasSelection} onclick={() => editor.alignSelection(undefined, 'bottom')} title="Align bottom" aria-label="Align bottom">
 					<AlignEndHorizontal class="size-3.5" />
-				</button>
+				</Button>
 				<span class="mx-0.5 hidden h-3.5 w-px bg-ps-border xl:block"></span>
-				<button
-					type="button"
-					class="ps-icon-button hidden xl:inline-flex"
-					disabled={selectedCount < 3}
-					onclick={() => editor.distributeSelection('horizontal')}
-					title="Distribute horizontally"
-					aria-label="Distribute horizontally"
-				>
+				<Button variant="ghost" size="icon-xs" class={iconButton(false, 'hidden xl:inline-flex')} disabled={selectedCount < 3} onclick={() => editor.distributeSelection('horizontal')} title="Distribute horizontally" aria-label="Distribute horizontally">
 					<AlignHorizontalDistributeCenter class="size-3.5" />
-				</button>
-				<button
-					type="button"
-					class="ps-icon-button hidden xl:inline-flex"
-					disabled={selectedCount < 3}
-					onclick={() => editor.distributeSelection('vertical')}
-					title="Distribute vertically"
-					aria-label="Distribute vertically"
-				>
+				</Button>
+				<Button variant="ghost" size="icon-xs" class={iconButton(false, 'hidden xl:inline-flex')} disabled={selectedCount < 3} onclick={() => editor.distributeSelection('vertical')} title="Distribute vertically" aria-label="Distribute vertically">
 					<AlignVerticalDistributeCenter class="size-3.5" />
-				</button>
+				</Button>
 			</div>
 		{:else}
 			<span class="shrink-0 whitespace-nowrap px-1.5 text-[11px] italic text-ps-muted">
@@ -332,267 +274,165 @@
 		<div class="ps-divider hidden 2xl:block"></div>
 
 		<div class="hidden shrink-0 items-center gap-0.5 2xl:flex">
-			<button
-				type="button"
-				class="ps-icon-button"
-				disabled={!hasSelection}
-				onclick={() => editor.groupSelected()}
-				title="Group (Ctrl+G)"
-				aria-label="Group layers"
-			>
+			<Button variant="ghost" size="icon-xs" class={iconClass} disabled={!hasSelection} onclick={() => editor.groupSelected()} title="Group (Ctrl+G)" aria-label="Group layers">
 				<Group class="size-3.5" />
-			</button>
-			<button
-				type="button"
-				class="ps-icon-button"
-				disabled={!canUngroup}
-				onclick={() => editor.ungroupSelected()}
-				title="Ungroup (Ctrl+Shift+G)"
-				aria-label="Ungroup layers"
-			>
+			</Button>
+			<Button variant="ghost" size="icon-xs" class={iconClass} disabled={!canUngroup} onclick={() => editor.ungroupSelected()} title="Ungroup (Ctrl+Shift+G)" aria-label="Ungroup layers">
 				<Ungroup class="size-3.5" />
-			</button>
-			<button
-				type="button"
-				class="ps-icon-button"
-				disabled={!hasSelection}
-				onclick={() => editor.toggleSelectionLock()}
-				title={isAllLocked ? 'Unlock (Ctrl+L)' : 'Lock (Ctrl+L)'}
-				aria-label={isAllLocked ? 'Unlock layers' : 'Lock layers'}
-			>
+			</Button>
+			<Button variant="ghost" size="icon-xs" class={iconClass} disabled={!hasSelection} onclick={() => editor.toggleSelectionLock()} title={isAllLocked ? 'Unlock (Ctrl+L)' : 'Lock (Ctrl+L)'} aria-label={isAllLocked ? 'Unlock layers' : 'Lock layers'}>
 				{#if isAllLocked}
 					<Lock class="size-3.5 text-ps-accent" />
 				{:else}
 					<Unlock class="size-3.5" />
 				{/if}
-			</button>
-			<button
-				type="button"
-				class="ps-icon-button"
-				disabled={!hasSelection}
-				onclick={() => editor.toggleSelectionVisibility()}
-				title={isAllVisible ? 'Hide layers' : 'Show layers'}
-				aria-label={isAllVisible ? 'Hide layers' : 'Show layers'}
-			>
+			</Button>
+			<Button variant="ghost" size="icon-xs" class={iconClass} disabled={!hasSelection} onclick={() => editor.toggleSelectionVisibility()} title={isAllVisible ? 'Hide layers' : 'Show layers'} aria-label={isAllVisible ? 'Hide layers' : 'Show layers'}>
 				{#if isAllVisible}
 					<Eye class="size-3.5" />
 				{:else}
 					<EyeOff class="size-3.5" />
 				{/if}
-			</button>
+			</Button>
 			<span class="mx-0.5 hidden h-3.5 w-px bg-ps-border xl:block"></span>
-			<button
-				type="button"
-				class="ps-icon-button hidden xl:inline-flex"
-				disabled={!hasSelection}
-				onclick={() => editor.orderSelection('front')}
-				title="Bring to front (Ctrl+Shift+])"
-				aria-label="Bring to front"
-			>
+			<Button variant="ghost" size="icon-xs" class={iconButton(false, 'hidden xl:inline-flex')} disabled={!hasSelection} onclick={() => editor.orderSelection('front')} title="Bring to front (Ctrl+Shift+])" aria-label="Bring to front">
 				<BringToFront class="size-3.5" />
-			</button>
-			<button
-				type="button"
-				class="ps-icon-button hidden xl:inline-flex"
-				disabled={!hasSelection}
-				onclick={() => editor.orderSelection('forward')}
-				title="Bring forward (Ctrl+])"
-				aria-label="Bring forward"
-			>
+			</Button>
+			<Button variant="ghost" size="icon-xs" class={iconButton(false, 'hidden xl:inline-flex')} disabled={!hasSelection} onclick={() => editor.orderSelection('forward')} title="Bring forward (Ctrl+])" aria-label="Bring forward">
 				<ArrowUp class="size-3.5" />
-			</button>
-			<button
-				type="button"
-				class="ps-icon-button hidden xl:inline-flex"
-				disabled={!hasSelection}
-				onclick={() => editor.orderSelection('backward')}
-				title="Send backward (Ctrl+[)"
-				aria-label="Send backward"
-			>
+			</Button>
+			<Button variant="ghost" size="icon-xs" class={iconButton(false, 'hidden xl:inline-flex')} disabled={!hasSelection} onclick={() => editor.orderSelection('backward')} title="Send backward (Ctrl+[)" aria-label="Send backward">
 				<ArrowDown class="size-3.5" />
-			</button>
-			<button
-				type="button"
-				class="ps-icon-button hidden xl:inline-flex"
-				disabled={!hasSelection}
-				onclick={() => editor.orderSelection('back')}
-				title="Send to back (Ctrl+Shift+[)"
-				aria-label="Send to back"
-			>
+			</Button>
+			<Button variant="ghost" size="icon-xs" class={iconButton(false, 'hidden xl:inline-flex')} disabled={!hasSelection} onclick={() => editor.orderSelection('back')} title="Send to back (Ctrl+Shift+[)" aria-label="Send to back">
 				<SendToBack class="size-3.5" />
-			</button>
+			</Button>
 		</div>
 
 		<div class="ps-divider hidden xl:block"></div>
 
 		<div class="hidden shrink-0 items-center gap-0.5 xl:flex">
-			<button
-				type="button"
-				class="ps-icon-button"
-				data-active={editor.showGrid}
-				onclick={() => (editor.showGrid = !editor.showGrid)}
-				title="Toggle grid"
-				aria-label="Toggle grid"
-				aria-pressed={editor.showGrid}
-			>
+			<Button variant="ghost" size="icon-xs" class={iconButton(editor.showGrid)} onclick={() => (editor.showGrid = !editor.showGrid)} title="Toggle grid" aria-label="Toggle grid" aria-pressed={editor.showGrid}>
 				<Grid class="size-3.5" />
-			</button>
-			<button
-				type="button"
-				class="ps-icon-button"
-				data-active={editor.showRulers}
-				onclick={() => (editor.showRulers = !editor.showRulers)}
-				title="Toggle rulers (Shift+R)"
-				aria-label="Toggle rulers"
-				aria-pressed={editor.showRulers}
-			>
+			</Button>
+			<Button variant="ghost" size="icon-xs" class={iconButton(editor.showRulers)} onclick={() => (editor.showRulers = !editor.showRulers)} title="Toggle rulers (Shift+R)" aria-label="Toggle rulers" aria-pressed={editor.showRulers}>
 				<Ruler class="size-3.5" />
-			</button>
-			<button
-				type="button"
-				class="ps-icon-button"
-				data-active={editor.snapToGrid}
-				onclick={() => (editor.snapToGrid = !editor.snapToGrid)}
-				title="Snap to grid"
-				aria-label="Snap to grid"
-				aria-pressed={editor.snapToGrid}
-			>
+			</Button>
+			<Button variant="ghost" size="icon-xs" class={iconButton(editor.snapToGrid)} onclick={() => (editor.snapToGrid = !editor.snapToGrid)} title="Snap to grid" aria-label="Snap to grid" aria-pressed={editor.snapToGrid}>
 				<Magnet class="size-3.5" />
-			</button>
-			<button
-				type="button"
-				class="ps-icon-button"
-				data-active={editor.smartGuides}
-				onclick={() => (editor.smartGuides = !editor.smartGuides)}
-				title="Smart guides"
-				aria-label="Smart guides"
-				aria-pressed={editor.smartGuides}
-			>
+			</Button>
+			<Button variant="ghost" size="icon-xs" class={iconButton(editor.smartGuides)} onclick={() => (editor.smartGuides = !editor.smartGuides)} title="Smart guides" aria-label="Smart guides" aria-pressed={editor.smartGuides}>
 				<Scan class="size-3.5" />
-			</button>
+			</Button>
 		</div>
 
 		<div class="ps-divider hidden xl:block"></div>
 
 		<div class="hidden shrink-0 items-center gap-0.5 xl:flex">
-			<button
-				type="button"
-				class="ps-icon-button"
-				data-active={editor.showLeftSidebar}
-				onclick={() => (editor.showLeftSidebar = !editor.showLeftSidebar)}
-				title="Toggle Layers panel"
-				aria-label="Toggle Layers panel"
-				aria-pressed={editor.showLeftSidebar}
-			>
+			<Button variant="ghost" size="icon-xs" class={iconButton(editor.showLeftSidebar)} onclick={() => (editor.showLeftSidebar = !editor.showLeftSidebar)} title="Toggle Layers panel" aria-label="Toggle Layers panel" aria-pressed={editor.showLeftSidebar}>
 				<Layers class="size-3.5" />
-			</button>
-			<button
-				type="button"
-				class="ps-icon-button"
-				data-active={editor.showRightSidebar}
-				onclick={() => (editor.showRightSidebar = !editor.showRightSidebar)}
-				title="Toggle Properties panel"
-				aria-label="Toggle Properties panel"
-				aria-pressed={editor.showRightSidebar}
-			>
+			</Button>
+			<Button variant="ghost" size="icon-xs" class={iconButton(editor.showRightSidebar)} onclick={() => (editor.showRightSidebar = !editor.showRightSidebar)} title="Toggle Properties panel" aria-label="Toggle Properties panel" aria-pressed={editor.showRightSidebar}>
 				<Sliders class="size-3.5" />
-			</button>
+			</Button>
 		</div>
 	</div>
 
 	<!-- Document setup and primary actions -->
 	<div class="flex shrink-0 items-center gap-1 border-l border-ps-border px-1.5">
-		<label class="relative hidden items-center lg:flex" title="Screen resolution">
-			<Monitor class="pointer-events-none absolute left-1.5 size-3 text-ps-muted" />
-			<select
+		<div class="hidden items-center lg:flex" title="Screen resolution">
+			<Select.Root
+				type="single"
 				value={editor.resolution.name}
-				onchange={setResolution}
-				class="h-6 max-w-[190px] appearance-none rounded-[2px] border border-ps-border bg-ps-field pl-6 pr-5 text-[10px] text-ps-text outline-none transition-colors hover:bg-ps-hover focus-visible:border-ps-accent focus-visible:ring-1 focus-visible:ring-ps-accent/50"
-				aria-label="Screen resolution"
+				onValueChange={setResolution}
 			>
-				{#if !RESOLUTION_PRESETS.some((preset) => preset.name === editor.resolution.name)}
-					<option value={editor.resolution.name}>{editor.resolution.name}</option>
-				{/if}
-				{#each RESOLUTION_PRESETS as preset (preset.name)}
-					<option value={preset.name}>{preset.name}</option>
-				{/each}
-			</select>
-			<ChevronDown class="pointer-events-none absolute right-1.5 size-3 text-ps-muted" />
-		</label>
+				<Select.Trigger
+					size="sm"
+					class="h-6 w-[190px] justify-start gap-1.5 rounded-[2px] border-ps-border bg-ps-field px-1.5 py-0 text-[10px] text-ps-text hover:bg-ps-hover focus-visible:border-ps-accent focus-visible:ring-1 focus-visible:ring-ps-accent/50 data-[size=sm]:h-6 [&_svg]:size-3"
+					aria-label="Screen resolution"
+				>
+					<Monitor class="text-ps-muted" />
+					<Select.Value />
+				</Select.Trigger>
+				<Select.Content
+					class="min-w-[190px] rounded-[3px] border border-black/30 bg-ps-options text-ps-text shadow-[var(--ps-shadow)]"
+				>
+					{#if !RESOLUTION_PRESETS.some((preset) => preset.name === editor.resolution.name)}
+						<Select.Item
+							value={editor.resolution.name}
+							label={editor.resolution.name}
+							class="rounded-[2px] text-[11px] focus:bg-ps-accent focus:text-ps-accent-foreground data-highlighted:bg-ps-accent data-highlighted:text-ps-accent-foreground"
+						>
+							{editor.resolution.name}
+						</Select.Item>
+					{/if}
+					{#each RESOLUTION_PRESETS as preset (preset.name)}
+						<Select.Item
+							value={preset.name}
+							label={preset.name}
+							class="rounded-[2px] text-[11px] focus:bg-ps-accent focus:text-ps-accent-foreground data-highlighted:bg-ps-accent data-highlighted:text-ps-accent-foreground"
+						>
+							{preset.name}
+						</Select.Item>
+					{/each}
+				</Select.Content>
+			</Select.Root>
+		</div>
 
 		<div
 			class="flex h-6 items-center gap-px rounded-[2px] border border-ps-border bg-ps-field p-px"
 			title="Minecraft GUI scale"
 		>
 			{#each [1, 2, 3, 4] as scale (scale)}
-				<button
-					type="button"
+				<Button
+					variant="ghost"
+					size="xs"
 					onclick={() => setGuiScale(scale as GuiScale)}
 					aria-pressed={editor.guiScale === scale}
 					title={`GUI scale ${scale}x`}
-					class="flex h-[18px] min-w-[20px] items-center justify-center rounded-[1px] px-1 text-[10px] font-medium transition-colors {editor.guiScale ===
+					class="h-[18px] min-w-[20px] rounded-[1px] px-1 text-[10px] font-medium {editor.guiScale ===
 					scale
 						? 'bg-ps-active text-ps-text'
 						: 'text-ps-muted hover:bg-ps-hover hover:text-ps-text'}"
 				>
 					{scale}x
-				</button>
+				</Button>
 			{/each}
-			<button
-				type="button"
+			<Button
+				variant="ghost"
+				size="xs"
 				onclick={() => setGuiScale('auto')}
 				aria-pressed={editor.guiScale === 'auto'}
 				title="Automatic GUI scale"
-				class="flex h-[18px] min-w-[24px] items-center justify-center rounded-[1px] px-1 text-[10px] font-medium transition-colors {editor.guiScale ===
+				class="h-[18px] min-w-[24px] rounded-[1px] px-1 text-[10px] font-medium {editor.guiScale ===
 				'auto'
 					? 'bg-ps-active text-ps-text'
 					: 'text-ps-muted hover:bg-ps-hover hover:text-ps-text'}"
 			>
 				Auto
-			</button>
+			</Button>
 		</div>
 
 		<div class="ps-divider"></div>
 
-		<button
-			type="button"
-			class="ps-icon-button"
-			onclick={() => editor.undo()}
-			disabled={!editor.canUndo}
-			title="Undo (Ctrl+Z)"
-			aria-label="Undo"
-		>
+		<Button variant="ghost" size="icon-xs" class={iconClass} onclick={() => editor.undo()} disabled={!editor.canUndo} title="Undo (Ctrl+Z)" aria-label="Undo">
 			<Undo2 class="size-3.5" />
-		</button>
-		<button
-			type="button"
-			class="ps-icon-button"
-			onclick={() => editor.redo()}
-			disabled={!editor.canRedo}
-			title="Redo (Ctrl+Shift+Z)"
-			aria-label="Redo"
-		>
+		</Button>
+		<Button variant="ghost" size="icon-xs" class={iconClass} onclick={() => editor.redo()} disabled={!editor.canRedo} title="Redo (Ctrl+Shift+Z)" aria-label="Redo">
 			<Redo2 class="size-3.5" />
-		</button>
+		</Button>
 
-		<button
-			type="button"
-			class="ps-icon-button hidden sm:inline-flex"
-			onclick={onCommandPalette}
-			title="Search commands & components (Ctrl+K)"
-			aria-label="Search commands and components"
-		>
+		<Button variant="ghost" size="icon-xs" class={iconButton(false, 'hidden sm:inline-flex')} onclick={onCommandPalette} title="Search commands & components (Ctrl+K)" aria-label="Search commands and components">
 			<Search class="size-3.5" />
-		</button>
+		</Button>
 
-		<button
-			type="button"
+		<Button
+			variant="ghost"
+			size="sm"
 			onclick={onSave}
-			class="flex h-6 items-center gap-1 rounded-[2px] px-1.5 text-[11px] transition-colors hover:bg-ps-hover {saveFailed
-				? 'text-red-400'
-				: saveFeedback
-					? 'text-ps-text'
-					: 'text-ps-text'}"
+			class="h-6 gap-1 rounded-[2px] px-1.5 text-[11px] hover:bg-ps-hover {saveFailed
+				? 'text-destructive'
+				: 'text-ps-text'}"
 			title={saveFailed ? 'Session could not be saved' : 'Save session (Ctrl+S)'}
 		>
 			{#if saveFailed}
@@ -605,16 +445,16 @@
 				<Save class="size-3.5" />
 				<span class="hidden xl:inline">Save</span>
 			{/if}
-		</button>
+		</Button>
 
-		<button
-			type="button"
+		<Button
+			size="sm"
 			onclick={onExport}
-			class="flex h-6 items-center gap-1 rounded-[2px] bg-ps-accent px-2 text-[11px] font-medium text-ps-accent-foreground transition-colors hover:bg-ps-accent/90 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ps-accent-foreground/60"
+			class="h-6 gap-1 rounded-[2px] px-2 text-[11px] font-medium"
 			title="Export code, JSON or PNG (Ctrl+E)"
 		>
 			<Code2 class="size-3.5" />
 			<span class="hidden lg:inline">Export</span>
-		</button>
+		</Button>
 	</div>
 </div>

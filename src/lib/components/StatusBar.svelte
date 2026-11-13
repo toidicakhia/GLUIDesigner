@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { editor } from '$lib/stores/editor.svelte';
 	import { countNodesDeep } from '$lib/utils/nodes';
+	import Button from '$lib/components/ui/button/button.svelte';
+	import * as Select from '$lib/components/ui/select';
 	import {
 		Maximize2,
 		MousePointer2,
@@ -12,6 +14,8 @@
 
 	const totalNodes = $derived(countNodesDeep(editor.nodes));
 	const selectedCount = $derived(editor.selectedIds.length);
+	const iconClass =
+		'size-5 rounded-[2px] text-ps-muted hover:bg-ps-hover hover:text-ps-text';
 
 	const toolLabel = $derived.by(() => {
 		if (editor.activeTool === 'hand') return 'Hand';
@@ -50,9 +54,9 @@
 		window.dispatchEvent(new CustomEvent('gl-ui:fit-view'));
 	}
 
-	function handleGridSizeChange(event: Event) {
-		const value = Number((event.currentTarget as HTMLSelectElement).value);
-		if (Number.isFinite(value)) editor.gridSize = Math.min(100, Math.max(1, value));
+	function setGridSize(value: string) {
+		const size = Number(value);
+		if (Number.isFinite(size)) editor.gridSize = Math.min(100, Math.max(1, size));
 	}
 </script>
 
@@ -60,41 +64,45 @@
 	class="flex h-6 shrink-0 select-none items-center gap-2 border-t border-ps-border bg-ps-status px-2 text-[10px] text-ps-muted"
 >
 	<div class="flex shrink-0 items-center gap-0.5">
-		<button
-			type="button"
-			class="ps-icon-button size-5"
+		<Button
+			variant="ghost"
+			size="icon-xs"
+			class={iconClass}
 			onclick={zoomOut}
 			title="Zoom out (Ctrl+-)"
 			aria-label="Zoom out"
 		>
 			<ZoomOut class="size-3" />
-		</button>
-		<button
-			type="button"
+		</Button>
+		<Button
+			variant="ghost"
+			size="xs"
 			onclick={resetZoom}
-			class="h-5 min-w-11 rounded-[2px] px-1 text-center font-mono text-[10px] tabular-nums text-ps-text transition-colors hover:bg-ps-hover"
+			class="h-5 min-w-11 rounded-[2px] px-1 font-mono text-[10px] tabular-nums text-ps-text hover:bg-ps-hover"
 			title="Reset zoom to 100% (Ctrl+0)"
 		>
 			{Math.round(editor.zoom * 100)}%
-		</button>
-		<button
-			type="button"
-			class="ps-icon-button size-5"
+		</Button>
+		<Button
+			variant="ghost"
+			size="icon-xs"
+			class={iconClass}
 			onclick={zoomIn}
 			title="Zoom in (Ctrl+=)"
 			aria-label="Zoom in"
 		>
 			<ZoomIn class="size-3" />
-		</button>
-		<button
-			type="button"
-			class="ps-icon-button size-5"
+		</Button>
+		<Button
+			variant="ghost"
+			size="icon-xs"
+			class={iconClass}
 			onclick={fitView}
 			title="Fit on screen"
 			aria-label="Fit on screen"
 		>
 			<Maximize2 class="size-3" />
-		</button>
+		</Button>
 	</div>
 
 	<div class="h-3 w-px shrink-0 bg-ps-border"></div>
@@ -127,22 +135,38 @@
 
 		<label class="hidden items-center gap-1 lg:flex" title="Grid size">
 			<span>Grid</span>
-			<select
-				value={editor.gridSize}
-				onchange={handleGridSizeChange}
-				class="h-4 rounded-[2px] border border-ps-border bg-ps-field px-1 font-mono text-[10px] text-ps-text outline-none hover:bg-ps-hover focus-visible:border-ps-accent"
-				aria-label="Grid size"
+			<Select.Root
+				type="single"
+				value={String(editor.gridSize)}
+				onValueChange={setGridSize}
 			>
-				{#each [5, 10, 20, 40] as size}
-					<option value={size}>{size}</option>
-				{/each}
-			</select>
+				<Select.Trigger
+					size="sm"
+					class="h-4 gap-0.5 rounded-[2px] border-ps-border bg-ps-field px-1 py-0 text-[10px] text-ps-text hover:bg-ps-hover focus-visible:border-ps-accent focus-visible:ring-1 focus-visible:ring-ps-accent/50 data-[size=sm]:h-4 [&_svg]:size-2.5"
+					aria-label="Grid size"
+				>
+					<Select.Value />
+				</Select.Trigger>
+				<Select.Content class="min-w-[60px] rounded-[3px] bg-ps-options text-ps-text">
+					{#each [5, 10, 20, 40] as size}
+						<Select.Item
+							value={String(size)}
+							label={String(size)}
+							class="rounded-[2px] text-[11px] focus:bg-ps-accent focus:text-ps-accent-foreground data-highlighted:bg-ps-accent data-highlighted:text-ps-accent-foreground"
+						>
+							{size}
+						</Select.Item>
+					{/each}
+				</Select.Content>
+			</Select.Root>
 		</label>
 
-		<button
-			type="button"
-			class="ps-icon-button size-5"
-			data-active={editor.animationPreview}
+		<Button
+			variant="ghost"
+			size="icon-xs"
+			class="size-5 rounded-[2px] {editor.animationPreview
+				? 'bg-ps-active text-ps-text'
+				: 'text-ps-muted hover:bg-ps-hover hover:text-ps-text'}"
 			onclick={() => (editor.animationPreview = !editor.animationPreview)}
 			title={editor.animationPreview ? 'Pause animations' : 'Play animations'}
 			aria-label={editor.animationPreview ? 'Pause animations' : 'Play animations'}
@@ -153,7 +177,7 @@
 			{:else}
 				<Play class="size-3" />
 			{/if}
-		</button>
+		</Button>
 
 		<div class="h-3 w-px shrink-0 bg-ps-border"></div>
 

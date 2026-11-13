@@ -1,8 +1,8 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
 	import { editor } from '$lib/stores/editor.svelte';
 	import { theme } from '$lib/stores/theme.svelte';
-	import { Check } from '@lucide/svelte';
+	import Button from '$lib/components/ui/button/button.svelte';
+	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
 
 	interface Props {
 		onImport: () => void;
@@ -42,9 +42,6 @@
 		label: string;
 		items: MenuEntry[];
 	}
-
-	let openMenu = $state<string | null>(null);
-	let rootEl: HTMLElement | null = null;
 
 	const hasSelection = $derived(editor.selectedIds.length > 0);
 	const selectedCount = $derived(editor.selectedIds.length);
@@ -386,43 +383,9 @@
 			],
 		},
 	]);
-
-	function toggleMenu(id: string) {
-		openMenu = openMenu === id ? null : id;
-	}
-
-	function openOnHover(id: string) {
-		if (openMenu) openMenu = id;
-	}
-
-	function runEntry(entry: MenuEntry) {
-		if (entry.kind !== 'action' || entry.disabled) return;
-		openMenu = null;
-		entry.run();
-	}
-
-	function handlePointerDown(event: PointerEvent) {
-		if (rootEl && !rootEl.contains(event.target as Node)) openMenu = null;
-	}
-
-	onMount(() => {
-		// Capture Escape before the canvas shortcut handler can treat it as a
-		// deselect/cancel action.
-		const handleKeyDownCapture = (event: KeyboardEvent) => {
-			if (event.key !== 'Escape' || !openMenu) return;
-			event.preventDefault();
-			event.stopImmediatePropagation();
-			openMenu = null;
-		};
-		window.addEventListener('keydown', handleKeyDownCapture, true);
-		return () => window.removeEventListener('keydown', handleKeyDownCapture, true);
-	});
 </script>
 
-<svelte:window onpointerdown={handlePointerDown} />
-
 <header
-	bind:this={rootEl}
 	class="relative z-50 flex h-7 shrink-0 select-none items-center border-b border-ps-border bg-ps-menubar px-1.5 text-ps-text"
 >
 	<div class="flex min-w-0 items-center gap-1">
@@ -437,56 +400,62 @@
 		</span>
 
 		{#each menus as menu (menu.id)}
-			<div class="relative">
-				<button
-					type="button"
-					aria-haspopup="menu"
-					aria-expanded={openMenu === menu.id}
-					class="flex h-5 items-center rounded-[2px] px-1.5 text-[11px] text-ps-text/90 transition-colors hover:bg-ps-hover hover:text-ps-text {openMenu ===
-					menu.id
-						? 'bg-ps-active text-ps-text'
-						: ''}"
-					onclick={() => toggleMenu(menu.id)}
-					onmouseenter={() => openOnHover(menu.id)}
-				>
-					{menu.label}
-				</button>
+			<DropdownMenu.Root>
+				<DropdownMenu.Trigger>
+					{#snippet child({ props })}
+						<Button
+							{...props}
+							variant="ghost"
+							size="sm"
+							class="h-5 rounded-[2px] px-1.5 text-[11px] font-normal text-ps-text/90 hover:bg-ps-hover hover:text-ps-text data-[state=open]:bg-ps-active data-[state=open]:text-ps-text"
+						>
+							{menu.label}
+						</Button>
+					{/snippet}
+				</DropdownMenu.Trigger>
 
-				{#if openMenu === menu.id}
-					<div class="ps-menu-surface absolute left-0 top-full z-50" role="menu">
-						{#each menu.items as entry}
-							{#if entry.kind === 'separator'}
-								<div class="my-1 h-px bg-ps-border"></div>
-							{:else if entry.kind === 'heading'}
-								<div
-									class="px-2 pb-0.5 pt-1 text-[9px] font-medium uppercase tracking-wider text-ps-muted"
-								>
-									{entry.label}
-								</div>
-							{:else}
-								<button
-									type="button"
-									role="menuitem"
-									disabled={entry.disabled}
-									data-danger={entry.danger ? 'true' : undefined}
-									class="ps-menu-item"
-									onclick={() => runEntry(entry)}
-								>
-									<span class="flex size-3 shrink-0 items-center justify-center">
-										{#if entry.checked}
-											<Check class="size-3" />
-										{/if}
-									</span>
-									<span class="truncate">{entry.label}</span>
-									{#if entry.shortcut}
-										<span class="ps-menu-shortcut">{entry.shortcut}</span>
-									{/if}
-								</button>
-							{/if}
-						{/each}
-					</div>
-				{/if}
-			</div>
+				<DropdownMenu.Content align="start" sideOffset={0} class="ps-menu-surface !w-auto">
+					{#each menu.items as entry}
+						{#if entry.kind === 'separator'}
+							<DropdownMenu.Separator class="bg-ps-border" />
+						{:else if entry.kind === 'heading'}
+							<DropdownMenu.Label
+								class="px-2 pb-0.5 pt-1 text-[9px] font-medium uppercase tracking-wider text-ps-muted"
+							>
+								{entry.label}
+							</DropdownMenu.Label>
+						{:else if entry.checked !== undefined}
+							<DropdownMenu.CheckboxItem
+								checked={entry.checked}
+								closeOnSelect
+								onCheckedChange={() => entry.run()}
+								class="ps-menu-item pr-8"
+							>
+								<span class="truncate">{entry.label}</span>
+								{#if entry.shortcut}
+									<DropdownMenu.Shortcut class="ps-menu-shortcut">
+										{entry.shortcut}
+									</DropdownMenu.Shortcut>
+								{/if}
+							</DropdownMenu.CheckboxItem>
+						{:else}
+							<DropdownMenu.Item
+								disabled={entry.disabled}
+								variant={entry.danger ? 'destructive' : 'default'}
+								class="ps-menu-item"
+								onSelect={() => entry.run()}
+							>
+								<span class="truncate">{entry.label}</span>
+								{#if entry.shortcut}
+									<DropdownMenu.Shortcut class="ps-menu-shortcut">
+										{entry.shortcut}
+									</DropdownMenu.Shortcut>
+								{/if}
+							</DropdownMenu.Item>
+						{/if}
+					{/each}
+				</DropdownMenu.Content>
+			</DropdownMenu.Root>
 		{/each}
 	</div>
 
