@@ -8,6 +8,7 @@
 	import CanvasArea from '$lib/components/CanvasArea.svelte';
 	import RightSidebar from '$lib/components/RightSidebar.svelte';
 	import StatusBar from '$lib/components/StatusBar.svelte';
+	import TimelinePanel from '$lib/components/TimelinePanel.svelte';
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
 	import ExportModal from '$lib/components/ExportModal.svelte';
 	import ImportDialog from '$lib/components/ImportDialog.svelte';
@@ -209,6 +210,9 @@
 			<div class="min-h-0 flex-1">
 				<CanvasArea />
 			</div>
+			{#if editor.timelineOpen && !editor.previewMode}
+				<TimelinePanel />
+			{/if}
 		</main>
 
 		{#if hasDock && !editor.previewMode}

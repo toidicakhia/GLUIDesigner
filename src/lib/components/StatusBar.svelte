@@ -4,6 +4,7 @@
 	import Button from '$lib/components/ui/button/button.svelte';
 	import * as Select from '$lib/components/ui/select';
 	import {
+		Clock,
 		Maximize2,
 		MousePointer2,
 		Pause,
@@ -164,10 +165,30 @@
 		<Button
 			variant="ghost"
 			size="icon-xs"
+			class="size-5 rounded-[2px] {editor.timelineOpen
+				? 'bg-ps-active text-ps-text'
+				: 'text-ps-muted hover:bg-ps-hover hover:text-ps-text'}"
+			onclick={() => editor.toggleTimeline()}
+			title={editor.timelineOpen ? 'Hide animation timeline' : 'Show animation timeline'}
+			aria-label="Toggle animation timeline"
+			aria-pressed={editor.timelineOpen}
+		>
+			<Clock class="size-3" />
+		</Button>
+
+		{#if editor.timelineOpen}
+			<span class="hidden font-mono text-[10px] tabular-nums text-ps-muted md:inline">
+				{(Math.min(editor.playhead, editor.animationDuration) / 1000).toFixed(2)}s
+			</span>
+		{/if}
+
+		<Button
+			variant="ghost"
+			size="icon-xs"
 			class="size-5 rounded-[2px] {editor.animationPreview
 				? 'bg-ps-active text-ps-text'
 				: 'text-ps-muted hover:bg-ps-hover hover:text-ps-text'}"
-			onclick={() => (editor.animationPreview = !editor.animationPreview)}
+			onclick={() => editor.toggleAnimations()}
 			title={editor.animationPreview ? 'Pause animations' : 'Play animations'}
 			aria-label={editor.animationPreview ? 'Pause animations' : 'Play animations'}
 			aria-pressed={editor.animationPreview}

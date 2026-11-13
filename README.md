@@ -33,6 +33,8 @@
 - **Node Animations**:
   - Per-node entrance and looping animations: **fade**, **slide**, **scale**, **pulse**, **spin**, **float** and **breathe**.
   - Inspector controls for trigger (enter/loop), duration, delay, easing, direction, distance and scale.
+  - Timeline dock with playhead scrubbing, draggable/resizable clips, loop and 0.5×/1×/2× playback.
+  - Stagger and align tools for sequencing several layers; clip timing feeds directly into Kotlin export.
   - Playback toggle on the canvas and automatic playback in preview mode; children follow an animated container.
   - Kotlin/NanoVG export uses BlossomClient's `Easing` helpers and emits `restartAnimations()` for replaying entrance effects. The Java/OpenGL target lists animation as an approximation.
 - **8-Point Transform Gizmo**:

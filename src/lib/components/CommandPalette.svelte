@@ -19,6 +19,7 @@
 		ArrowDown,
 		ArrowUp,
 		BringToFront,
+		Clock,
 		Copy,
 		Download,
 		Eye,
@@ -32,6 +33,7 @@
 		Maximize2,
 		Moon,
 		MousePointer2,
+		Play,
 		Ruler,
 		Save,
 		Scan,
@@ -233,6 +235,20 @@
 				icon: Eye,
 				hint: 'Ctrl Shift P',
 				run: () => editor.togglePreview(),
+			}),
+			view({
+				id: 'view:timeline',
+				label: editor.timelineOpen
+					? 'Hide animation timeline'
+					: 'Show animation timeline',
+				icon: Clock,
+				run: () => editor.toggleTimeline(),
+			}),
+			view({
+				id: 'view:animations',
+				label: editor.animationPreview ? 'Pause animations' : 'Play animations',
+				icon: Play,
+				run: () => editor.toggleAnimations(),
 			}),
 			view({
 				id: 'view:fit',

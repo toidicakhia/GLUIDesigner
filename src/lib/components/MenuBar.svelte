@@ -320,9 +320,15 @@
 				{ kind: 'separator' },
 				{
 					kind: 'action',
+					label: 'Animation timeline',
+					checked: editor.timelineOpen,
+					run: () => editor.toggleTimeline(),
+				},
+				{
+					kind: 'action',
 					label: 'Play animations',
 					checked: editor.animationPreview,
-					run: () => (editor.animationPreview = !editor.animationPreview),
+					run: () => editor.toggleAnimations(),
 				},
 			],
 		},

@@ -41,6 +41,7 @@
 		ArrowUp,
 		BringToFront,
 		ChevronDown,
+		Clock,
 		Component as ComponentIcon,
 		Copy,
 		Download,
@@ -1166,9 +1167,21 @@
 						</div>
 						<div class="flex shrink-0 items-center gap-1">
 							<Button
+								variant={editor.timelineOpen ? 'secondary' : 'ghost'}
+								size="icon-xs"
+								onclick={() => editor.toggleTimeline()}
+								title={editor.timelineOpen
+									? 'Hide animation timeline'
+									: 'Show animation timeline'}
+								aria-label="Toggle animation timeline"
+								aria-pressed={editor.timelineOpen}
+							>
+								<Clock class="size-3.5" />
+							</Button>
+							<Button
 								variant={editor.animationPreview ? 'secondary' : 'ghost'}
 								size="icon-xs"
-								onclick={() => (editor.animationPreview = !editor.animationPreview)}
+								onclick={() => editor.toggleAnimations()}
 								title={editor.animationPreview
 									? 'Pause animation preview'
 									: 'Play animation preview'}

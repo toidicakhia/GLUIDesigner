@@ -86,6 +86,51 @@ class EditorState {
 	cursorOnCanvas = $state(false);
 	/** Plays node animations on the canvas without entering preview mode. */
 	animationPreview = $state(false);
+	/** Timeline dock under the canvas. */
+	timelineOpen = $state(false);
+	/** Current animation playhead, in milliseconds. */
+	playhead = $state(0);
+	/** Repeat editor playback instead of stopping at the last animation. */
+	loopPlayback = $state(false);
+	/** Timeline playback speed multiplier. */
+	animationSpeed = $state(1);
+
+	/** End of the longest enabled animation, including its delay. */
+	animationDuration = $derived.by(() => {
+		let end = 0;
+		const visit = (list: UINode[]) => {
+			for (const node of list) {
+				if (!node.visible) continue;
+				if (node.animation?.enabled) {
+					end = Math.max(
+						end,
+						(node.animation.delay ?? 0) + (node.animation.duration ?? 0)
+					);
+				}
+				if (node.children.length > 0) visit(node.children);
+			}
+		};
+		visit(this.nodes);
+		return Math.max(1000, Math.round(end));
+	});
+
+	/** True when any visible layer has a looping animation. */
+	hasLoopingAnimation = $derived.by(() => {
+		let loop = false;
+		const visit = (list: UINode[]) => {
+			for (const node of list) {
+				if (!node.visible) continue;
+				if (node.animation?.enabled && node.animation.trigger === 'loop') loop = true;
+				if (node.children.length > 0) visit(node.children);
+			}
+		};
+		visit(this.nodes);
+		return loop;
+	});
+
+	get animationActive(): boolean {
+		return this.animationPreview || this.timelineOpen || this.previewMode;
+	}
 
 	// Active design tool
 	activeTool = $state<EditorTool>('select');
@@ -108,6 +153,10 @@ class EditorState {
 	private clipboard = '';
 	private lastHistoryAt = 0;
 	private lastHistoryKey = '';
+	private playbackFrame = 0;
+	private playbackLast = 0;
+	private timelineBeforePreview = false;
+	private animationGestureActive = false;
 
 	constructor() {
 		this.detectBackup();
@@ -593,21 +642,168 @@ class EditorState {
 	}
 
 	enterPreview() {
-		if (!this.previewMode) {
-			this.animationPreviewBeforePreview = this.animationPreview;
-		}
+		this.animationPreviewBeforePreview = this.animationPreview;
+		this.timelineBeforePreview = this.timelineOpen;
 		this.previewMode = true;
-		this.animationPreview = true;
+		this.timelineOpen = false;
+		this.playAnimations(true);
 	}
 
 	exitPreview() {
 		this.previewMode = false;
-		this.animationPreview = this.animationPreviewBeforePreview;
+		this.timelineOpen = this.timelineBeforePreview;
+		this.playhead = 0;
+		if (this.animationPreviewBeforePreview) this.playAnimations(true);
+		else this.pauseAnimations();
 	}
 
 	togglePreview() {
 		if (this.previewMode) this.exitPreview();
 		else this.enterPreview();
+	}
+
+	toggleTimeline() {
+		this.timelineOpen = !this.timelineOpen;
+		if (!this.timelineOpen) this.pauseAnimations();
+	}
+
+	playAnimations(restart = false) {
+		if (restart || this.playhead >= this.animationDuration - 1) this.playhead = 0;
+		if (typeof window === 'undefined') {
+			this.animationPreview = true;
+			return;
+		}
+		this.animationPreview = true;
+		this.runPlaybackClock();
+	}
+
+	pauseAnimations() {
+		this.animationPreview = false;
+		this.stopPlaybackClock();
+	}
+
+	toggleAnimations() {
+		if (this.animationPreview) this.pauseAnimations();
+		else this.playAnimations();
+	}
+
+	restartAnimations() {
+		this.playhead = 0;
+		this.playAnimations(true);
+	}
+
+	seekAnimation(ms: number) {
+		const limit = Math.max(this.animationDuration, 0);
+		this.playhead = Math.min(limit, Math.max(0, Math.round(ms)));
+		if (this.animationPreview) this.playbackLast = performance.now();
+	}
+
+	private stopPlaybackClock() {
+		if (this.playbackFrame) cancelAnimationFrame(this.playbackFrame);
+		this.playbackFrame = 0;
+	}
+
+	private runPlaybackClock() {
+		this.stopPlaybackClock();
+		this.playbackLast = performance.now();
+		const tick = (now: number) => {
+			if (!this.animationPreview) {
+				this.playbackFrame = 0;
+				return;
+			}
+			const delta = Math.min(100, Math.max(0, now - this.playbackLast));
+			this.playbackLast = now;
+			const next = this.playhead + delta * this.animationSpeed;
+			const limit = this.animationDuration;
+			if (
+				!this.previewMode &&
+				!this.loopPlayback &&
+				!this.hasLoopingAnimation &&
+				next >= limit
+			) {
+				this.playhead = limit;
+				this.animationPreview = false;
+				this.playbackFrame = 0;
+				return;
+			}
+			this.playhead = next;
+			this.playbackFrame = requestAnimationFrame(tick);
+		};
+		this.playbackFrame = requestAnimationFrame(tick);
+	}
+
+	/** Updates a clip's delay/duration, coalescing a drag into one undo step. */
+	setAnimationTiming(nodeId: string, delay: number, duration: number) {
+		const node = this.findNode(nodeId);
+		if (!node?.animation) return;
+		const nextDelay = Math.round(Math.min(60_000, Math.max(0, delay)));
+		const nextDuration = Math.round(Math.min(60_000, Math.max(50, duration)));
+		if (node.animation.delay === nextDelay && node.animation.duration === nextDuration) {
+			return;
+		}
+		if (!this.animationGestureActive) {
+			this.recordHistory(false, `animation:${nodeId}`);
+		}
+		node.animation.delay = nextDelay;
+		node.animation.duration = nextDuration;
+		this.touch();
+	}
+
+	/** Marks the start of a timeline drag so the whole gesture is one undo step. */
+	beginAnimationGesture() {
+		if (this.animationGestureActive) return;
+		this.recordHistory(true);
+		this.animationGestureActive = true;
+	}
+
+	endAnimationGesture() {
+		this.animationGestureActive = false;
+		this.endHistoryGesture();
+	}
+
+	private animatedNodesInOrder(): UINode[] {
+		const animated: UINode[] = [];
+		const visit = (list: UINode[]) => {
+			for (const node of list) {
+				if (!node.visible) continue;
+				if (node.animation?.enabled) animated.push(node);
+				if (node.children.length > 0) visit(node.children);
+			}
+		};
+		visit(this.nodes);
+		return animated;
+	}
+
+	private animationTargets(): UINode[] {
+		const animated = this.animatedNodesInOrder();
+		// A single selection is the common case while editing one clip, so the
+		// sequence tools fall back to every animated layer unless several are
+		// explicitly selected.
+		if (this.selectedIds.length < 2) return animated;
+		return animated.filter((node) => this.selectedIds.includes(node.id));
+	}
+
+	/** Sequences selected (or all) animated layers by delaying each one. */
+	staggerAnimations(step = 100) {
+		const targets = this.animationTargets();
+		if (targets.length < 2) return;
+		this.recordHistory(true);
+		const gap = Math.max(0, Math.round(step));
+		targets.forEach((node, index) => {
+			if (node.animation) node.animation.delay = index * gap;
+		});
+		this.touch();
+	}
+
+	/** Sets every selected (or all) animated layer to start at time zero. */
+	alignAnimationStarts() {
+		const targets = this.animationTargets();
+		if (targets.length === 0) return;
+		this.recordHistory(true);
+		for (const node of targets) {
+			if (node.animation) node.animation.delay = 0;
+		}
+		this.touch();
 	}
 
 	selectNode(id: string | null, additive = false) {

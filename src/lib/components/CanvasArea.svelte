@@ -65,8 +65,6 @@
 	let startNodeW = 0;
 	let startNodeH = 0;
 
-	let animationTime = 0;
-	let animationFrame = 0;
 	let viewportBeforePreview: { zoom: number; panX: number; panY: number } | null = null;
 	let wasPreview = false;
 	let altDrag: { sourceId: string; startClientX: number; startClientY: number } | null = null;
@@ -123,8 +121,8 @@
 			selectedIds: editor.selectedIds,
 			marquee,
 			guides,
-			animationTime,
-			animationActive: editor.animationPreview,
+			animationTime: editor.playhead,
+			animationActive: editor.animationActive,
 		});
 	}
 
@@ -153,59 +151,14 @@
 		void editor.showGrid;
 		void editor.gridSize;
 		void editor.previewMode;
+		void editor.playhead;
+		void editor.animationActive;
 		void theme.current;
 		requestDraw();
 	});
 
 	$effect(() => {
 		if (!editor.smartGuides || editor.activeTool !== 'select') clearGuides();
-	});
-
-	$effect(() => {
-		// Animation playback drives its own frame loop so static editing keeps
-		// using the cheaper on-demand render path.
-		const active = editor.animationPreview;
-		if (!active) {
-			animationTime = 0;
-			requestDraw();
-			return;
-		}
-
-		// Calculate total duration across all animated nodes
-		let maxDuration = 1000;
-		let hasLoop = false;
-		const checkMaxDuration = (list: UINode[]) => {
-			for (const node of list) {
-				if (node.visible && node.animation?.enabled) {
-					if (node.animation.trigger === 'loop') hasLoop = true;
-					const nodeTotal = (node.animation.delay ?? 0) + (node.animation.duration ?? 300);
-					if (nodeTotal > maxDuration) maxDuration = nodeTotal;
-				}
-				if (node.children.length > 0) checkMaxDuration(node.children);
-			}
-		};
-		checkMaxDuration(editor.nodes);
-
-		const startedAt = performance.now();
-		animationTime = 0;
-		const tick = (now: number) => {
-			const elapsed = now - startedAt;
-			if (!editor.previewMode && !hasLoop && elapsed >= maxDuration) {
-				editor.animationPreview = false;
-				animationTime = 0;
-				requestDraw();
-				return;
-			}
-			animationTime = elapsed;
-			drawNow();
-			animationFrame = requestAnimationFrame(tick);
-		};
-		animationFrame = requestAnimationFrame(tick);
-
-		return () => {
-			if (animationFrame) cancelAnimationFrame(animationFrame);
-			animationFrame = 0;
-		};
 	});
 
 	$effect(() => {
