@@ -9,7 +9,13 @@
 		ANIMATION_EASINGS,
 		ANIMATION_PRESETS,
 		ANIMATION_TRIGGERS,
+		applyAnimationPreset,
+		clampKeyframeTimes,
 		createAnimation,
+		hasAnimationTracks,
+		isCustomAnimation,
+		keyframeCount,
+		presetTracks,
 	} from '$lib/utils/animation';
 	import { MAX_EMBEDDED_IMAGE_BYTES } from '$lib/utils/limits';
 	import { parseTabLabels } from '$lib/utils/tabs';
@@ -124,6 +130,7 @@
 		editor.updateNode(node.id, (target) => {
 			target.animation ??= createAnimation();
 			mutator(target.animation);
+			if (target.animation.tracks) clampKeyframeTimes(target.animation);
 		});
 	}
 
@@ -1214,30 +1221,73 @@
 
 					{#if selected.animation?.enabled}
 						{@const animation = selected.animation}
-						<div class="space-y-2.5 rounded-md border border-border bg-card p-2.5">
-							<label class="space-y-1">
-								<span class="block text-[10px] text-muted-foreground">Preset</span>
-								<div class="relative">
-									<select
-										value={animation.preset}
-										onchange={(e) =>
-											updateAnimation(
-												(anim) =>
-													(anim.preset = e.currentTarget
-														.value as NodeAnimation['preset'])
-											)}
-										class="select-field h-7 text-[11px]"
-										aria-label="Animation preset"
-									>
-										{#each ANIMATION_PRESETS as option (option.value)}
-											<option value={option.value}>{option.label}</option>
-										{/each}
-									</select>
-									<ChevronDown
-										class="pointer-events-none absolute right-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
-									/>
+						{@const custom = isCustomAnimation(animation)}
+						{#if custom}
+							<div class="rounded-md border border-border bg-card p-2.5">
+								<div class="flex items-center justify-between">
+									<span class="text-[10px] font-medium text-foreground">
+										Custom keyframes
+									</span>
+									<span class="font-mono text-[9px] text-muted-foreground">
+										{keyframeCount(animation)} keys
+									</span>
 								</div>
-							</label>
+								<p class="mt-1 text-[10px] leading-relaxed text-muted-foreground/70">
+									Property tracks override the preset. Drag diamonds and edit
+									values in the timeline.
+								</p>
+								<div class="mt-2 flex gap-1">
+									<Button
+										variant="secondary"
+										size="xs"
+										class="h-6 text-[10px]"
+										onclick={() => editor.openTimeline(selected.id)}
+									>
+										Open timeline
+									</Button>
+									<Button
+										variant="ghost"
+										size="xs"
+										class="h-6 text-[10px]"
+										onclick={() =>
+											updateAnimation((anim) => {
+												anim.tracks = presetTracks(anim);
+											})}
+									>
+										Reset to preset
+									</Button>
+								</div>
+							</div>
+						{/if}
+
+						<div class="space-y-2.5 rounded-md border border-border bg-card p-2.5">
+							{#if !custom}
+								<label class="space-y-1">
+									<span class="block text-[10px] text-muted-foreground">Preset</span>
+									<div class="relative">
+										<select
+											value={animation.preset}
+											onchange={(e) =>
+												updateAnimation((anim) =>
+													applyAnimationPreset(
+														anim,
+														e.currentTarget
+															.value as NodeAnimation['preset']
+													)
+												)}
+											class="select-field h-7 text-[11px]"
+											aria-label="Animation preset"
+										>
+											{#each ANIMATION_PRESETS as option (option.value)}
+												<option value={option.value}>{option.label}</option>
+											{/each}
+										</select>
+										<ChevronDown
+											class="pointer-events-none absolute right-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
+										/>
+									</div>
+								</label>
+							{/if}
 
 							<div class="space-y-1">
 								<span class="block text-[10px] text-muted-foreground">Trigger</span>
@@ -1269,18 +1319,21 @@
 										step="10"
 										value={animation.duration}
 										onchange={(e) =>
-											updateAnimation(
-												(anim) =>
-													(anim.duration = Math.min(
-														60000,
-														Math.max(
-															50,
-															Math.round(
-																parseFloat(e.currentTarget.value) || 300
-															)
+											updateAnimation((anim) => {
+												const wasPreset = !isCustomAnimation(anim);
+												anim.duration = Math.min(
+													60000,
+													Math.max(
+														50,
+														Math.round(
+															parseFloat(e.currentTarget.value) || 300
 														)
-													))
-											)}
+													)
+												);
+												if (anim.tracks && wasPreset) {
+													anim.tracks = presetTracks(anim);
+												}
+											})}
 										class="h-7 font-mono text-[11px]"
 										aria-label="Animation duration"
 									/>
@@ -1315,113 +1368,159 @@
 								</label>
 							</div>
 
-							<label class="space-y-1">
-								<span class="block text-[10px] text-muted-foreground">Easing</span>
-								<div class="relative">
-									<select
-										value={animation.easing}
-										onchange={(e) =>
-											updateAnimation(
-												(anim) =>
-													(anim.easing = e.currentTarget
-														.value as NodeAnimation['easing'])
-											)}
-										class="select-field h-7 text-[11px]"
-										aria-label="Animation easing"
-									>
-										{#each ANIMATION_EASINGS as option (option.value)}
-											<option value={option.value}>{option.label}</option>
-										{/each}
-									</select>
-									<ChevronDown
-										class="pointer-events-none absolute right-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
-									/>
-								</div>
-							</label>
-
-							{#if animation.preset === 'slide' || animation.preset === 'float'}
-								<div class="grid grid-cols-2 gap-2">
-									<label class="space-y-1">
-										<span class="block text-[10px] text-muted-foreground">
-											Direction
-										</span>
-										<div class="relative">
-											<select
-												value={animation.direction}
-												onchange={(e) =>
-													updateAnimation(
-														(anim) =>
-															(anim.direction = e.currentTarget
-																.value as NodeAnimation['direction'])
-													)}
-												class="select-field h-7 text-[11px]"
-												aria-label="Animation direction"
-											>
-												{#each ANIMATION_DIRECTIONS as option (option.value)}
-													<option value={option.value}>
-														{option.label}
-													</option>
-												{/each}
-											</select>
-											<ChevronDown
-												class="pointer-events-none absolute right-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
-											/>
-										</div>
-									</label>
-
-									<label class="space-y-1">
-										<span class="block text-[10px] text-muted-foreground">
-											Distance (px)
-										</span>
-										<Input
-											type="number"
-											min="0"
-											max="2000"
-											value={animation.distance}
+							{#if !custom}
+								<label class="space-y-1">
+									<span class="block text-[10px] text-muted-foreground">Easing</span>
+									<div class="relative">
+										<select
+											value={animation.easing}
 											onchange={(e) =>
-												updateAnimation(
-													(anim) =>
-														(anim.distance = Math.min(
+												updateAnimation((anim) => {
+													anim.easing = e.currentTarget
+														.value as NodeAnimation['easing'];
+													if (anim.tracks) {
+														anim.tracks = presetTracks(anim);
+													}
+												})}
+											class="select-field h-7 text-[11px]"
+											aria-label="Animation easing"
+										>
+											{#each ANIMATION_EASINGS as option (option.value)}
+												<option value={option.value}>{option.label}</option>
+											{/each}
+										</select>
+										<ChevronDown
+											class="pointer-events-none absolute right-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
+										/>
+									</div>
+								</label>
+
+								{#if animation.preset === 'slide' || animation.preset === 'float'}
+									<div class="grid grid-cols-2 gap-2">
+										<label class="space-y-1">
+											<span class="block text-[10px] text-muted-foreground">
+												Direction
+											</span>
+											<div class="relative">
+												<select
+													value={animation.direction}
+													onchange={(e) =>
+														updateAnimation((anim) => {
+															anim.direction = e.currentTarget
+																.value as NodeAnimation['direction'];
+															if (anim.tracks) {
+																anim.tracks = presetTracks(anim);
+															}
+														})}
+													class="select-field h-7 text-[11px]"
+													aria-label="Animation direction"
+												>
+													{#each ANIMATION_DIRECTIONS as option (option.value)}
+														<option value={option.value}>
+															{option.label}
+														</option>
+													{/each}
+												</select>
+												<ChevronDown
+													class="pointer-events-none absolute right-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
+												/>
+											</div>
+										</label>
+
+										<label class="space-y-1">
+											<span class="block text-[10px] text-muted-foreground">
+												Distance (px)
+											</span>
+											<Input
+												type="number"
+												min="0"
+												max="2000"
+												value={animation.distance}
+												onchange={(e) =>
+													updateAnimation((anim) => {
+														anim.distance = Math.min(
 															2000,
 															Math.max(
 																0,
 																parseFloat(e.currentTarget.value) || 0
 															)
-														))
-												)}
-											class="h-7 font-mono text-[11px]"
-											aria-label="Animation distance"
-										/>
-									</label>
-								</div>
-							{/if}
-
-							{#if animation.preset === 'scale' || animation.preset === 'pulse'}
-								<div class="space-y-1">
-									<div
-										class="flex items-center justify-between text-[10px] text-muted-foreground"
-									>
-										<span class="font-medium">Scale</span>
-										<span class="font-mono tabular-nums">
-											{Math.round(animation.scale * 100)}%
-										</span>
+														);
+														if (anim.tracks) {
+															anim.tracks = presetTracks(anim);
+														}
+													})}
+												class="h-7 font-mono text-[11px]"
+												aria-label="Animation distance"
+											/>
+										</label>
 									</div>
-									<Slider
-										type="single"
-										min={10}
-										max={200}
-										step={1}
-										value={Math.round(animation.scale * 100)}
-										onValueChange={(value) =>
-											updateAnimation((anim) => (anim.scale = value / 100))}
-										aria-label="Animation scale"
-									/>
-								</div>
+								{/if}
+
+								{#if animation.preset === 'scale' || animation.preset === 'pulse'}
+									<div class="space-y-1">
+										<div
+											class="flex items-center justify-between text-[10px] text-muted-foreground"
+										>
+											<span class="font-medium">Scale</span>
+											<span class="font-mono tabular-nums">
+												{Math.round(animation.scale * 100)}%
+											</span>
+										</div>
+										<Slider
+											type="single"
+											min={10}
+											max={200}
+											step={1}
+											value={Math.round(animation.scale * 100)}
+											onValueChange={(value) =>
+												updateAnimation((anim) => {
+													anim.scale = value / 100;
+													if (anim.tracks) {
+														anim.tracks = presetTracks(anim);
+													}
+												})}
+											aria-label="Animation scale"
+										/>
+									</div>
+								{/if}
+
+								{#if hasAnimationTracks(animation)}
+									<div
+										class="flex items-center justify-between gap-2 rounded-[2px] bg-muted px-1.5 py-1"
+									>
+										<span class="text-[10px] text-muted-foreground">
+											Keyframed preset · {keyframeCount(animation)} keys
+										</span>
+										<Button
+											variant="ghost"
+											size="xs"
+											class="h-5 px-1.5 text-[10px]"
+											onclick={() => editor.openTimeline(selected.id)}
+										>
+											Edit
+										</Button>
+									</div>
+								{:else}
+									<Button
+										variant="secondary"
+										size="xs"
+										class="h-6 w-full text-[10px]"
+										onclick={() => {
+											updateAnimation((anim) => {
+												anim.tracks = presetTracks(anim);
+											});
+											editor.openTimeline(selected.id);
+										}}
+									>
+										Convert to keyframes
+									</Button>
+								{/if}
 							{/if}
 
 							<p class="text-[10px] leading-relaxed text-muted-foreground/70">
-								Kotlin export uses Blossom's Easing helpers. Call restartAnimations()
-								when the screen opens.
+								{custom
+									? 'Keyframes export as sampled property tracks in the Kotlin target.'
+									: "Kotlin export uses Blossom's Easing helpers. Call restartAnimations() when the screen opens."}
 							</p>
 						</div>
 					{/if}

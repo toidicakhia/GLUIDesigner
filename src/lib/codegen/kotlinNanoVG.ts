@@ -18,6 +18,7 @@ import {
 	type StateSuffix,
 } from './runtime';
 import { layoutTabs, parseTabLabels } from '../utils/tabs';
+import { hasAnimationTracks } from '../utils/animation';
 
 function kotlinFieldType(state: ControlState): string {
 	if (state.suffix === 'Checked') return 'Boolean';
@@ -127,9 +128,97 @@ function hasAnimations(nodes: UINode[]): boolean {
 	return false;
 }
 
+function hasKeyframedAnimations(nodes: UINode[]): boolean {
+	for (const node of nodes) {
+		if (node.animation?.enabled && hasAnimationTracks(node.animation)) return true;
+		if (hasKeyframedAnimations(node.children)) return true;
+	}
+	return false;
+}
+
+function hasPresetAnimations(nodes: UINode[]): boolean {
+	for (const node of nodes) {
+		if (
+			node.animation?.enabled &&
+			!hasAnimationTracks(node.animation)
+		) {
+			return true;
+		}
+		if (hasPresetAnimations(node.children)) return true;
+	}
+	return false;
+}
+
 interface AnimationLines {
 	lines: string[];
 	alphaExpr: string | null;
+}
+
+function keyframeAnimationLines(
+	animation: NodeAnimation,
+	variable: string,
+	p: string,
+	x: number,
+	y: number,
+	width: number,
+	height: number,
+	fields: string[]
+): AnimationLines {
+	const loop = animation.trigger === 'loop';
+	const duration = Math.max(1, Math.round(animation.duration));
+	const delay = Math.max(0, Math.round(animation.delay));
+	const timeVar = `${variable}Time`;
+	const lines: string[] = [];
+	let alphaExpr: string | null = null;
+	const cx = f(x + width / 2);
+	const cy = f(y + height / 2);
+	const negCx = f(-(x + width / 2));
+	const negCy = f(-(y + height / 2));
+
+	const emitTrack = (property: keyof NonNullable<NodeAnimation['tracks']>, suffix: string) => {
+		const track = animation.tracks?.[property];
+		if (!track || track.length === 0) return null;
+		const times = track.map((keyframe) => f(keyframe.time)).join(', ');
+		const values = track.map((keyframe) => f(keyframe.value)).join(', ');
+		const easings = track
+			.map((keyframe) => `Easing.${EASING_ENUM[keyframe.easing]}`)
+			.join(', ');
+		const name = `${variable}${suffix}`;
+		fields.push(
+			`    private val ${name}Times = floatArrayOf(${times})`,
+			`    private val ${name}Values = floatArrayOf(${values})`,
+			`    private val ${name}Easings = arrayOf(${easings})`
+		);
+		lines.push(
+			`${p}val ${name} = this.keyframe(${timeVar}, ${name}Times, ${name}Values, ${name}Easings)`
+		);
+		return name;
+	};
+
+	lines.push(
+		`${p}val ${timeVar} = this.animationElapsed(${delay}, ${duration}, ${loop})`
+	);
+	const opacity = emitTrack('opacity', 'Opacity');
+	if (opacity) alphaExpr = opacity;
+	const dx = emitTrack('x', 'X') ?? '0f';
+	const dy = emitTrack('y', 'Y') ?? '0f';
+	if (dx !== '0f' || dy !== '0f') {
+		lines.push(`${p}NanoVGUtils.translate(${dx}, ${dy})`);
+	}
+	const scale = emitTrack('scale', 'Scale');
+	if (scale) {
+		lines.push(
+			`${p}NanoVGUtils.translate(${cx}, ${cy})`,
+			`${p}NanoVGUtils.scale(${scale})`,
+			`${p}NanoVGUtils.translate(${negCx}, ${negCy})`
+		);
+	}
+	const rotation = emitTrack('rotation', 'Rotation');
+	if (rotation) {
+		lines.push(`${p}NanoVGUtils.rotate(${rotation}, ${cx}, ${cy})`);
+	}
+
+	return { lines, alphaExpr };
 }
 
 function animationLines(
@@ -236,7 +325,10 @@ export function generateKotlinNanoVG(nodes: UINode[]): string {
 		return state && state.suffix === suffix ? state.field : null;
 	};
 	const animated = hasAnimations(nodes);
+	const keyframed = hasKeyframedAnimations(nodes);
+	const presetAnimated = hasPresetAnimations(nodes);
 	const animVariables = new Map<string, string>();
+	const keyframeFields: string[] = [];
 	let animCounter = 0;
 	const animVarFor = (node: UINode): string => {
 		let variable = animVariables.get(node.id);
@@ -301,6 +393,10 @@ export function generateKotlinNanoVG(nodes: UINode[]): string {
 					'        this.animationStart = System.currentTimeMillis()',
 					'    }',
 					'',
+				]
+			: []),
+		...(presetAnimated
+			? [
 					'    private fun animationProgress(delayMs: Int, durationMs: Int, loop: Boolean): Float {',
 					'        val elapsed = System.currentTimeMillis() - this.animationStart - delayMs',
 					'        if (elapsed <= 0L) return 0f',
@@ -311,6 +407,30 @@ export function generateKotlinNanoVG(nodes: UINode[]): string {
 					'    private fun pingPong(value: Float): Float {',
 					'        val wrapped = value % 1f',
 					'        return 1f - kotlin.math.abs(wrapped * 2f - 1f)',
+					'    }',
+					'',
+				]
+			: []),
+		...(keyframed
+			? [
+					'    private fun animationElapsed(delayMs: Int, durationMs: Int, loop: Boolean): Float {',
+					'        val elapsed = (System.currentTimeMillis() - this.animationStart - delayMs).toFloat()',
+					'        if (elapsed <= 0f) return 0f',
+					'        return if (loop) elapsed % durationMs.coerceAtLeast(1).toFloat() else elapsed.coerceAtMost(durationMs.toFloat())',
+					'    }',
+					'',
+					'    private fun keyframe(time: Float, times: FloatArray, values: FloatArray, easings: Array<Easing>): Float {',
+					'        if (times.isEmpty()) return 0f',
+					'        if (time <= times[0]) return values[0]',
+					'        for (i in 1 until times.size) {',
+					'            if (time <= times[i]) {',
+					'                val span = (times[i] - times[i - 1]).coerceAtLeast(0.001f)',
+					'                val progress = ((time - times[i - 1]) / span).coerceIn(0f, 1f)',
+					'                val eased = easings[i].easing(progress)',
+					'                return values[i - 1] + (values[i] - values[i - 1]) * eased',
+					'            }',
+					'        }',
+					'        return values.last()',
 					'    }',
 					'',
 				]
@@ -340,29 +460,43 @@ export function generateKotlinNanoVG(nodes: UINode[]): string {
 			const loop = animation.trigger === 'loop';
 			const duration = Math.max(1, Math.round(animation.duration));
 			const delay = Math.max(0, Math.round(animation.delay));
+			const keyframed = hasAnimationTracks(animation);
 			lines.push(
-				`${wrapperIndent}// Animation: ${animation.preset}, ${animation.trigger}, ${duration}ms`
+				`${wrapperIndent}// Animation: ${keyframed ? 'keyframes' : animation.preset}, ${animation.trigger}, ${duration}ms`
 			);
 			lines.push(`${wrapperIndent}NanoVGUtils.save {`);
 			bodyLevel = level + 1;
 			const bp = indent(bodyLevel);
-			lines.push(
-				`${bp}val ${variable} = this.animationProgress(${delay}, ${duration}, ${loop})`
-			);
-			lines.push(
-				`${bp}val ${variable}Ease = Easing.${EASING_ENUM[animation.easing]}.easing(${
-					loop ? `this.pingPong(${variable})` : variable
-				})`
-			);
-			const applied = animationLines(
-				animation,
-				variable,
-				bp,
-				node.transform.x,
-				node.transform.y,
-				node.transform.width,
-				node.transform.height
-			);
+			const applied = keyframed
+				? keyframeAnimationLines(
+						animation,
+						variable,
+						bp,
+						node.transform.x,
+						node.transform.y,
+						node.transform.width,
+						node.transform.height,
+						keyframeFields
+					)
+				: (() => {
+						lines.push(
+							`${bp}val ${variable} = this.animationProgress(${delay}, ${duration}, ${loop})`
+						);
+						lines.push(
+							`${bp}val ${variable}Ease = Easing.${EASING_ENUM[animation.easing]}.easing(${
+								loop ? `this.pingPong(${variable})` : variable
+							})`
+						);
+						return animationLines(
+							animation,
+							variable,
+							bp,
+							node.transform.x,
+							node.transform.y,
+							node.transform.width,
+							node.transform.height
+						);
+					})();
 			lines.push(...applied.lines);
 			if (applied.alphaExpr) {
 				const combined = parentAnimAlpha
@@ -1088,6 +1222,12 @@ export function generateKotlinNanoVG(nodes: UINode[]): string {
 	}
 
 	lines.push('    }');
+	if (keyframeFields.length > 0) {
+		const renderLine =
+			'    fun render(mouseX: Int, mouseY: Int, partialTicks: Float) {';
+		const index = lines.indexOf(renderLine);
+		if (index >= 0) lines.splice(index, 0, ...keyframeFields, '');
+	}
 
 	const draggables = controls.filter(
 		(control) => control.node.type === 'slider' || control.node.type === 'scrollbar'

@@ -4,6 +4,8 @@ import {
 	type EditorTool,
 	type GLUIDocument,
 	type GuiScale,
+	type AnimationKeyframe,
+	type AnimationProperty,
 	type NodeType,
 	type ResolutionPreset,
 	type ScaledResolution,
@@ -12,6 +14,14 @@ import {
 import { PRESET_TEMPLATES } from '../templates/presets';
 import { clearImageCache } from '../canvas/imageCache';
 import { createNode } from '../utils/nodeFactory';
+import {
+	clampKeyframeTimes,
+	clampAnimationValue,
+	createKeyframeId,
+	hasAnimationTracks,
+	presetTracks,
+	sampleAnimationProperty,
+} from '../utils/animation';
 import {
 	collectNodeIds,
 	normalizeDocument,
@@ -88,6 +98,8 @@ class EditorState {
 	animationPreview = $state(false);
 	/** Timeline dock under the canvas. */
 	timelineOpen = $state(false);
+	/** Node whose keyframes should be revealed the next time the timeline opens. */
+	timelineFocusId = $state<string | null>(null);
 	/** Current animation playhead, in milliseconds. */
 	playhead = $state(0);
 	/** Repeat editor playback instead of stopping at the last animation. */
@@ -746,6 +758,125 @@ class EditorState {
 		}
 		node.animation.delay = nextDelay;
 		node.animation.duration = nextDuration;
+		if (node.animation.tracks) clampKeyframeTimes(node.animation);
+		this.touch();
+	}
+
+	openTimeline(nodeId?: string) {
+		this.timelineOpen = true;
+		if (nodeId) this.timelineFocusId = nodeId;
+	}
+
+	/** Converts a preset animation into editable property tracks. */
+	convertToKeyframes(nodeId: string) {
+		const animation = this.findNode(nodeId)?.animation;
+		if (!animation || hasAnimationTracks(animation)) return;
+		this.recordHistory(true);
+		animation.tracks = presetTracks(animation);
+		this.touch();
+	}
+
+	/** Adds a keyframe and returns its id. Converts the preset on first use. */
+	addKeyframe(
+		nodeId: string,
+		property: AnimationProperty,
+		time: number,
+		value?: number
+	): string | null {
+		const animation = this.findNode(nodeId)?.animation;
+		if (!animation) return null;
+		this.recordHistory(true);
+		if (!hasAnimationTracks(animation)) {
+			animation.tracks = presetTracks(animation);
+		}
+		const tracks = animation.tracks ?? {};
+		animation.tracks = tracks;
+		const track = (tracks[property] ??= []);
+		const nextTime = Math.round(
+			Math.min(animation.duration, Math.max(0, time))
+		);
+		const existing = track.find(
+			(keyframe) => Math.abs(keyframe.time - nextTime) <= 1
+		);
+		if (existing) {
+			if (value !== undefined) {
+				existing.value = clampAnimationValue(property, value);
+			}
+			this.touch();
+			return existing.id;
+		}
+		const keyframe: AnimationKeyframe = {
+			id: createKeyframeId(),
+			time: nextTime,
+			value: clampAnimationValue(
+				property,
+				value ?? sampleAnimationProperty(animation, property, nextTime)
+			),
+			easing: animation.easing,
+		};
+		track.push(keyframe);
+		track.sort((a, b) => a.time - b.time);
+		this.touch();
+		return keyframe.id;
+	}
+
+	updateKeyframe(
+		nodeId: string,
+		property: AnimationProperty,
+		keyframeId: string,
+		patch: Partial<Pick<AnimationKeyframe, 'time' | 'value' | 'easing'>>
+	) {
+		const animation = this.findNode(nodeId)?.animation;
+		const track = animation?.tracks?.[property];
+		const keyframe = track?.find((item) => item.id === keyframeId);
+		if (!animation || !track || !keyframe) return;
+		const nextTime =
+			patch.time === undefined
+				? keyframe.time
+				: Math.round(
+						Math.min(animation.duration, Math.max(0, patch.time))
+					);
+		const nextValue =
+			patch.value === undefined
+				? keyframe.value
+				: clampAnimationValue(property, patch.value);
+		const nextEasing = patch.easing ?? keyframe.easing;
+		if (
+			nextTime === keyframe.time &&
+			nextValue === keyframe.value &&
+			nextEasing === keyframe.easing
+		) {
+			return;
+		}
+		if (!this.animationGestureActive) {
+			this.recordHistory(false, `keyframe:${keyframeId}`);
+		}
+		keyframe.time = nextTime;
+		keyframe.value = nextValue;
+		keyframe.easing = nextEasing;
+		track.sort((a, b) => a.time - b.time);
+		for (let index = track.length - 1; index > 0; index--) {
+			if (track[index].time === track[index - 1].time) {
+				track.splice(
+					track[index].id === keyframeId ? index - 1 : index,
+					1
+				);
+			}
+		}
+		this.touch();
+	}
+
+	removeKeyframe(nodeId: string, property: AnimationProperty, keyframeId: string) {
+		const animation = this.findNode(nodeId)?.animation;
+		const track = animation?.tracks?.[property];
+		if (!animation || !track || track.length <= 1) return;
+		const index = track.findIndex((item) => item.id === keyframeId);
+		if (index < 0) return;
+		this.recordHistory(true);
+		track.splice(index, 1);
+		if (track.length === 0 && animation.tracks) {
+			delete animation.tracks[property];
+		}
 		this.touch();
 	}
 

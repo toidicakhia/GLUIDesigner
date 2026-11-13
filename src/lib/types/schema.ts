@@ -278,6 +278,20 @@ export type AnimationEasing =
 
 export type AnimationDirection = 'up' | 'down' | 'left' | 'right';
 
+export type AnimationProperty = 'opacity' | 'x' | 'y' | 'scale' | 'rotation';
+
+export interface AnimationKeyframe {
+	id: string;
+	/** Time from the start of the animation, in milliseconds. */
+	time: number;
+	/** Absolute property value at this keyframe. */
+	value: number;
+	/** Easing used on the segment that ends at this keyframe. */
+	easing: AnimationEasing;
+}
+
+export type AnimationTracks = Partial<Record<AnimationProperty, AnimationKeyframe[]>>;
+
 export interface NodeAnimation {
 	enabled: boolean;
 	preset: AnimationPreset;
@@ -293,6 +307,11 @@ export interface NodeAnimation {
 	distance: number;
 	/** Starting or peak scale for scale/pulse. */
 	scale: number;
+	/**
+	 * Per-property keyframes. When present, they take precedence over the
+	 * preset fields above. Missing properties fall back to their identity value.
+	 */
+	tracks?: AnimationTracks;
 }
 
 export interface ImageProps {
