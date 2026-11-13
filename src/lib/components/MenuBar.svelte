@@ -52,6 +52,16 @@
 	const isAllVisible = $derived(
 		hasSelection && editor.topLevelSelectedNodes().every((node) => node.visible)
 	);
+	let openMenu = $state<string | null>(null);
+
+	function handleMenuOpenChange(id: string, open: boolean) {
+		if (open) openMenu = id;
+		else if (openMenu === id) openMenu = null;
+	}
+
+	function handleMenuHover(id: string) {
+		if (openMenu && openMenu !== id) openMenu = id;
+	}
 
 	const menus = $derived.by<Menu[]>(() => [
 		{
@@ -127,6 +137,13 @@
 					disabled: !hasSelection,
 					run: () => editor.removeSelected(),
 				},
+				{ kind: 'separator' },
+				{
+					kind: 'action',
+					label: 'Select all',
+					shortcut: 'Ctrl+A',
+					run: () => editor.selectAll(),
+				},
 			],
 		},
 		{
@@ -145,7 +162,7 @@
 				{
 					kind: 'action',
 					label: isAllLocked ? 'Unlock layers' : 'Lock layers',
-					shortcut: 'Ctrl+L',
+					shortcut: 'Ctrl+Shift+L',
 					disabled: !hasSelection,
 					run: () => editor.toggleSelectionLock(),
 				},
@@ -412,11 +429,15 @@
 		</span>
 
 		{#each menus as menu (menu.id)}
-			<DropdownMenu.Root>
+			<DropdownMenu.Root
+				open={openMenu === menu.id}
+				onOpenChange={(open) => handleMenuOpenChange(menu.id, open)}
+			>
 				<DropdownMenu.Trigger>
 					{#snippet child({ props })}
 						<Button
 							{...props}
+							onpointerenter={() => handleMenuHover(menu.id)}
 							variant="ghost"
 							size="sm"
 							class="h-5 rounded-[2px] px-1.5 text-[11px] font-normal text-ps-text/90 hover:bg-ps-hover hover:text-ps-text data-[state=open]:bg-ps-active data-[state=open]:text-ps-text"
