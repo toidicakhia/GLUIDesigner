@@ -421,14 +421,12 @@
 </script>
 
 <aside
-	transition:slide={{ axis: 'x', duration: 200 }}
-	class="z-10 flex w-80 shrink-0 select-none flex-col border-l border-border bg-muted/30"
+	transition:slide={{ axis: 'x', duration: 160 }}
+	class="z-10 flex w-[19rem] shrink-0 select-none flex-col border-l border-black/50 bg-ps-panel text-[11px]"
 >
-	<div class="border-b border-border p-2">
-		<div class="flex h-8 items-center gap-1.5 px-2 text-xs font-medium text-foreground">
-			<Sliders class="size-3.5 text-muted-foreground" />
-			<span>Inspector</span>
-		</div>
+	<div class="flex h-7 shrink-0 items-center gap-1.5 border-b border-black/40 bg-ps-panel-header px-2.5 text-[11px] font-medium text-foreground/90">
+		<Sliders class="size-3 text-muted-foreground" />
+		<span>Properties</span>
 	</div>
 
 	<!-- Inspector -->

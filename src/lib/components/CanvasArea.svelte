@@ -1103,7 +1103,7 @@
 	});
 </script>
 
-<div bind:this={containerEl} class="relative h-full flex-1 select-none overflow-hidden bg-muted/20">
+<div bind:this={containerEl} class="relative h-full flex-1 select-none overflow-hidden bg-ps-canvas">
 	<canvas
 		bind:this={canvasEl}
 		onmousedown={handleMouseDown}
@@ -1153,7 +1153,7 @@
 	{/if}
 
 	<div
-		class="absolute bottom-3 left-1/2 z-10 flex h-8 -translate-x-1/2 items-center rounded-md border border-border bg-background/90 px-1 shadow-sm backdrop-blur"
+		class="absolute bottom-2 left-1/2 z-10 flex h-6 -translate-x-1/2 items-center rounded-[2px] border border-black/60 bg-[#3a3a3a]/95 px-1 shadow-lg backdrop-blur-sm text-[10px]"
 	>
 			<div class="flex items-center gap-1.5 px-2 text-muted-foreground">
 				<MousePointer class="size-3" />
@@ -1162,7 +1162,7 @@
 				</span>
 			</div>
 
-			<Separator orientation="vertical" class="mx-0.5 h-4 self-center" />
+			<div class="mx-0.5 h-3 w-px bg-white/10"></div>
 
 			<div class="px-2 text-[11px] text-muted-foreground">
 				Scaled
@@ -1174,7 +1174,7 @@
 				{/if}
 			</div>
 
-			<Separator orientation="vertical" class="mx-0.5 h-4 self-center" />
+			<div class="mx-0.5 h-3 w-px bg-white/10"></div>
 
 			<label class="flex items-center gap-1 px-2 text-[11px] text-muted-foreground">
 				Grid
@@ -1190,7 +1190,7 @@
 				</select>
 			</label>
 
-			<Separator orientation="vertical" class="mx-0.5 h-4 self-center" />
+			<div class="mx-0.5 h-3 w-px bg-white/10"></div>
 
 			<Button
 				variant={editor.animationPreview ? 'secondary' : 'ghost'}
@@ -1206,7 +1206,7 @@
 				{/if}
 			</Button>
 
-			<Separator orientation="vertical" class="mx-0.5 h-4 self-center" />
+			<div class="mx-0.5 h-3 w-px bg-white/10"></div>
 
 			<div class="flex items-center gap-0.5 pl-0.5">
 				<Button
