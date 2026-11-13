@@ -462,11 +462,11 @@
 								checked={entry.checked}
 								closeOnSelect
 								onCheckedChange={() => entry.run()}
-								class="ps-menu-item pr-8"
+								class="ps-menu-item pr-8 text-[11px]"
 							>
 								<span class="truncate">{entry.label}</span>
 								{#if entry.shortcut}
-									<DropdownMenu.Shortcut class="ps-menu-shortcut">
+									<DropdownMenu.Shortcut class="ps-menu-shortcut text-[10px]">
 										{entry.shortcut}
 									</DropdownMenu.Shortcut>
 								{/if}
@@ -475,12 +475,12 @@
 							<DropdownMenu.Item
 								disabled={entry.disabled}
 								variant={entry.danger ? 'destructive' : 'default'}
-								class="ps-menu-item {entry.danger ? 'font-medium' : ''}"
+								class="ps-menu-item text-[11px] {entry.danger ? 'font-medium' : ''}"
 								onSelect={() => entry.run()}
 							>
 								<span class="truncate">{entry.label}</span>
 								{#if entry.shortcut}
-									<DropdownMenu.Shortcut class="ps-menu-shortcut">
+									<DropdownMenu.Shortcut class="ps-menu-shortcut text-[10px]">
 										{entry.shortcut}
 									</DropdownMenu.Shortcut>
 								{/if}
