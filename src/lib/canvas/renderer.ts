@@ -59,9 +59,9 @@ interface AnimationContext {
 
 const PALETTES: Record<CanvasTheme, CanvasPalette> = {
 	dark: {
-		workspace: '#0a0a0a',
-		screen: '#141414',
-		screenBorder: '#2a2a2a',
+		workspace: '#242424',
+		screen: '#101010',
+		screenBorder: '#343434',
 		screenShadow: 'rgba(0, 0, 0, 0.6)',
 		grid: 'rgba(255, 255, 255, 0.05)',
 		selection: '#fafafa',
@@ -70,9 +70,9 @@ const PALETTES: Record<CanvasTheme, CanvasPalette> = {
 		handleFill: '#171717',
 	},
 	light: {
-		workspace: '#f4f4f5',
+		workspace: '#d6d6d6',
 		screen: '#ffffff',
-		screenBorder: '#e4e4e7',
+		screenBorder: '#bdbdbd',
 		screenShadow: 'rgba(0, 0, 0, 0.08)',
 		grid: 'rgba(0, 0, 0, 0.06)',
 		selection: '#18181b',

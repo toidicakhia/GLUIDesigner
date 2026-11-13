@@ -9,9 +9,10 @@
 
 ## 🌟 Features
 
-- **Figma-style Ribbon**:
-  - Tool strip for **Move (V)**, **Hand (H)**, **Frame (F)**, **Rectangle (R)** and **Text (T)**.
-  - Grouped **Insert**, **Arrange** and **View** sections, plus a command palette (`Ctrl+K`). The View section can hide or restore either sidebar.
+- **Photoshop-style Workspace**:
+  - Application menu bar, contextual options bar and a vertical tool rail for **Move (V)**, **Hand (H)**, **Frame (F)**, **Rectangle (R)** and **Text (T)**.
+  - Docked **Layers / Assets / Presets** and **Properties** panels, a document tab and a persistent status bar with zoom, scaled resolution, cursor position and save state.
+  - Grouped **Insert**, **Arrange** and **View** actions remain available through the menus, options bar and command palette (`Ctrl+K`).
   - Draw frames, rectangles and text directly on the canvas — drag for custom bounds, click for sensible defaults. Hold `Shift` while drawing to constrain to a square.
   - **Smart guides**: edges and centers snap to nearby elements and to the screen, with Figma-style pink alignment lines. Snap-to-grid remains independent.
   - **Rulers** (`Shift+R`) with minor ticks and world-space labels that follow pan and zoom.

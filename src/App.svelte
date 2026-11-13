@@ -1,28 +1,50 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import Topbar from '$lib/components/Topbar.svelte';
-	import Ribbon from '$lib/components/Ribbon.svelte';
+	import MenuBar from '$lib/components/MenuBar.svelte';
+	import OptionsBar from '$lib/components/OptionsBar.svelte';
+	import ToolRail from '$lib/components/ToolRail.svelte';
+	import DocumentTabs from '$lib/components/DocumentTabs.svelte';
 	import LeftSidebar from '$lib/components/LeftSidebar.svelte';
 	import CanvasArea from '$lib/components/CanvasArea.svelte';
 	import RightSidebar from '$lib/components/RightSidebar.svelte';
+	import StatusBar from '$lib/components/StatusBar.svelte';
+	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
 	import ExportModal from '$lib/components/ExportModal.svelte';
 	import ImportDialog from '$lib/components/ImportDialog.svelte';
 	import ShortcutsDialog from '$lib/components/ShortcutsDialog.svelte';
 	import CommandPalette from '$lib/components/CommandPalette.svelte';
 	import { editor } from '$lib/stores/editor.svelte';
 	import { theme } from '$lib/stores/theme.svelte';
-	import { TriangleAlert, X } from '@lucide/svelte';
+	import { MousePointer2, Sliders, TriangleAlert, X } from '@lucide/svelte';
 
 	let isExportOpen = $state(false);
 	let isImportOpen = $state(false);
 	let isShortcutsOpen = $state(false);
 	let isCommandOpen = $state(false);
+	let isClearOpen = $state(false);
 	let sessionReady = $state(false);
+	let saveFeedback = $state(false);
+	let saveFailed = $state(false);
 	let saveTimer: ReturnType<typeof setTimeout> | undefined;
+	let feedbackTimer: ReturnType<typeof setTimeout> | undefined;
 
 	function isTypingTarget(target: EventTarget | null): boolean {
 		const element = target as HTMLElement | null;
 		return Boolean(element?.closest('input, textarea, select, [contenteditable="true"]'));
+	}
+
+	function saveSession() {
+		if (feedbackTimer) clearTimeout(feedbackTimer);
+		if (!editor.saveSession()) {
+			saveFailed = true;
+			saveFeedback = false;
+			feedbackTimer = setTimeout(() => (saveFailed = false), 3200);
+			return;
+		}
+
+		saveFailed = false;
+		saveFeedback = true;
+		feedbackTimer = setTimeout(() => (saveFeedback = false), 1600);
 	}
 
 	function downloadDocument() {
@@ -73,28 +95,44 @@
 				editor.saveSession();
 			}
 		};
-		const handleCommandPalette = (event: KeyboardEvent) => {
+		const handleKeyboard = (event: KeyboardEvent) => {
 			const mod = event.ctrlKey || event.metaKey;
-			if (!mod || event.key.toLowerCase() !== 'k') return;
-			if (
-				document.querySelector('[role="dialog"]') ||
-				isTypingTarget(event.target)
-			) {
+
+			if (mod && event.key.toLowerCase() === 's') {
+				event.preventDefault();
+				saveSession();
 				return;
 			}
-			event.preventDefault();
-			isCommandOpen = true;
+
+			if (document.querySelector('[role="dialog"]') || isTypingTarget(event.target)) {
+				return;
+			}
+
+			if (mod && event.key.toLowerCase() === 'k') {
+				event.preventDefault();
+				isCommandOpen = true;
+			} else if (mod && event.key.toLowerCase() === 'o') {
+				event.preventDefault();
+				isImportOpen = true;
+			} else if (mod && event.key.toLowerCase() === 'e') {
+				event.preventDefault();
+				isExportOpen = true;
+			} else if ((mod && event.key === '/') || event.key === '?') {
+				event.preventDefault();
+				isShortcutsOpen = true;
+			}
 		};
 
 		window.addEventListener('beforeunload', flushSession);
 		document.addEventListener('visibilitychange', flushWhenHidden);
-		window.addEventListener('keydown', handleCommandPalette);
+		window.addEventListener('keydown', handleKeyboard);
 
 		return () => {
 			window.removeEventListener('beforeunload', flushSession);
 			document.removeEventListener('visibilitychange', flushWhenHidden);
-			window.removeEventListener('keydown', handleCommandPalette);
+			window.removeEventListener('keydown', handleKeyboard);
 			if (saveTimer) clearTimeout(saveTimer);
+			if (feedbackTimer) clearTimeout(feedbackTimer);
 		};
 	});
 
@@ -116,33 +154,94 @@
 	$effect(() => {
 		document.title = `${editor.documentName} — GL UI Designer`;
 	});
+
+	const hasDock = $derived(editor.showLeftSidebar || editor.showRightSidebar);
 </script>
 
-<div class="flex h-screen w-screen flex-col overflow-hidden bg-background font-sans text-foreground">
-	<!-- Top Navigation Header -->
-	<Topbar
-		onExportClick={() => (isExportOpen = true)}
-		onImportClick={() => (isImportOpen = true)}
-		onShortcutsClick={() => (isShortcutsOpen = true)}
+<div class="flex h-screen w-screen flex-col overflow-hidden bg-ps-panel font-sans text-ps-text">
+	<MenuBar
+		onImport={() => (isImportOpen = true)}
+		onExport={() => (isExportOpen = true)}
+		onShortcuts={() => (isShortcutsOpen = true)}
+		onClear={() => (isClearOpen = true)}
+		onSave={saveSession}
+		onDownload={downloadDocument}
+		onCommand={() => (isCommandOpen = true)}
 	/>
 
-	<!-- Ribbon Toolbar (shadcn style tabs & quick actions) -->
-	<Ribbon onCommandPalette={() => (isCommandOpen = true)} />
+	<OptionsBar
+		onCommandPalette={() => (isCommandOpen = true)}
+		onExport={() => (isExportOpen = true)}
+		onSave={saveSession}
+		{saveFeedback}
+		{saveFailed}
+	/>
 
-	<!-- Main Workspace Area -->
-	<main class="relative flex flex-1 overflow-hidden">
-		{#if editor.showLeftSidebar}
-			<LeftSidebar />
+	<div class="flex min-h-0 flex-1">
+		<ToolRail
+			onCommandPalette={() => (isCommandOpen = true)}
+			onShortcuts={() => (isShortcutsOpen = true)}
+		/>
+
+		<main class="flex min-w-0 flex-1 flex-col">
+			<DocumentTabs />
+			<div class="min-h-0 flex-1">
+				<CanvasArea />
+			</div>
+		</main>
+
+		{#if hasDock}
+			<aside
+				class="flex w-80 shrink-0 flex-col border-l border-ps-border bg-ps-panel"
+				aria-label="Panels"
+			>
+				{#if editor.showLeftSidebar}
+					<div
+						class="flex min-h-0 flex-col {editor.showRightSidebar
+							? 'h-[42%] shrink-0 border-b border-ps-border'
+							: 'flex-1'}"
+					>
+						<LeftSidebar />
+					</div>
+				{/if}
+
+				{#if editor.showRightSidebar}
+					<div class="flex min-h-0 flex-1 flex-col">
+						{#if editor.selectedIds.length > 0}
+							<RightSidebar />
+						{:else}
+							<div
+								class="flex h-[30px] shrink-0 items-center gap-1.5 border-b border-ps-border bg-ps-panel-header px-2.5"
+							>
+								<Sliders class="size-3 shrink-0 text-ps-muted" />
+								<span class="text-[11px] font-medium text-ps-text">Properties</span>
+							</div>
+							<div class="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center">
+								<MousePointer2 class="size-5 text-ps-muted" />
+								<p class="text-[11px] font-medium text-ps-text">No layer selected</p>
+								<p class="max-w-[220px] text-[10px] leading-relaxed text-ps-muted">
+									Select a layer on the canvas or in the Layers panel to edit its position,
+									appearance and component options.
+								</p>
+							</div>
+						{/if}
+					</div>
+				{/if}
+			</aside>
 		{/if}
+	</div>
 
-		<CanvasArea />
-
-		{#if editor.showRightSidebar && editor.selectedIds.length > 0}
-			<RightSidebar />
-		{/if}
-	</main>
+	<StatusBar />
 </div>
 
+<ConfirmDialog
+	bind:open={isClearOpen}
+	title="Clear canvas?"
+	description="This removes every element from the current session. You can undo it, but the empty canvas will be autosaved."
+	confirmLabel="Clear canvas"
+	destructive
+	onconfirm={() => editor.resetCanvas()}
+/>
 <ExportModal open={isExportOpen} onClose={() => (isExportOpen = false)} />
 <ImportDialog bind:open={isImportOpen} />
 <ShortcutsDialog bind:open={isShortcutsOpen} />
@@ -154,11 +253,11 @@
 
 {#if editor.sessionWarning || editor.saveError}
 	<div
-		class="fixed bottom-4 left-1/2 z-40 flex w-[min(92vw,560px)] -translate-x-1/2 flex-col gap-2"
+		class="fixed bottom-8 left-1/2 z-40 flex w-[min(92vw,560px)] -translate-x-1/2 flex-col gap-2"
 	>
 		{#if editor.saveError}
 			<div
-				class="flex items-start gap-2.5 rounded-lg border border-destructive/40 bg-popover px-3 py-2 text-xs text-popover-foreground shadow-lg"
+				class="flex items-start gap-2.5 rounded-[3px] border border-destructive/40 bg-popover px-3 py-2 text-xs text-popover-foreground shadow-lg"
 				role="alert"
 			>
 				<TriangleAlert class="mt-0.5 size-3.5 shrink-0 text-destructive" />
@@ -166,14 +265,14 @@
 				<button
 					type="button"
 					onclick={downloadDocument}
-					class="shrink-0 rounded-sm bg-secondary px-2 py-1 text-[11px] font-medium text-secondary-foreground transition-colors hover:bg-accent"
+					class="shrink-0 rounded-[2px] bg-secondary px-2 py-1 text-[11px] font-medium text-secondary-foreground transition-colors hover:bg-accent"
 				>
 					Download JSON
 				</button>
 				<button
 					type="button"
 					onclick={() => (editor.saveError = null)}
-					class="ml-0.5 flex size-5 shrink-0 items-center justify-center rounded-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+					class="ml-0.5 flex size-5 shrink-0 items-center justify-center rounded-[2px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
 					aria-label="Dismiss save error"
 				>
 					<X class="size-3" />
@@ -182,7 +281,7 @@
 		{/if}
 		{#if editor.sessionWarning}
 			<div
-				class="flex items-start gap-2.5 rounded-lg border border-border bg-popover px-3 py-2 text-xs text-popover-foreground shadow-lg"
+				class="flex items-start gap-2.5 rounded-[3px] border border-border bg-popover px-3 py-2 text-xs text-popover-foreground shadow-lg"
 				role="status"
 			>
 				<TriangleAlert class="mt-0.5 size-3.5 shrink-0 text-amber-500" />
@@ -191,7 +290,7 @@
 					<button
 						type="button"
 						onclick={restoreBackup}
-						class="shrink-0 rounded-sm bg-secondary px-2 py-1 text-[11px] font-medium text-secondary-foreground transition-colors hover:bg-accent"
+						class="shrink-0 rounded-[2px] bg-secondary px-2 py-1 text-[11px] font-medium text-secondary-foreground transition-colors hover:bg-accent"
 					>
 						Restore backup
 					</button>
@@ -200,7 +299,7 @@
 					<button
 						type="button"
 						onclick={downloadFailedSession}
-						class="shrink-0 rounded-sm bg-secondary px-2 py-1 text-[11px] font-medium text-secondary-foreground transition-colors hover:bg-accent"
+						class="shrink-0 rounded-[2px] bg-secondary px-2 py-1 text-[11px] font-medium text-secondary-foreground transition-colors hover:bg-accent"
 					>
 						Download failed copy
 					</button>
@@ -208,7 +307,7 @@
 				<button
 					type="button"
 					onclick={() => (editor.sessionWarning = null)}
-					class="ml-0.5 flex size-5 shrink-0 items-center justify-center rounded-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+					class="ml-0.5 flex size-5 shrink-0 items-center justify-center rounded-[2px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
 					aria-label="Dismiss session warning"
 				>
 					<X class="size-3" />

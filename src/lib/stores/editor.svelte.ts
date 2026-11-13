@@ -79,6 +79,10 @@ class EditorState {
 	showRightSidebar = $state(true);
 	gridSize = $state(10);
 	previewMode = $state(false);
+	/** Canvas-space cursor position, shown in the status bar. */
+	cursorX = $state(0);
+	cursorY = $state(0);
+	cursorOnCanvas = $state(false);
 	/** Plays node animations on the canvas without entering preview mode. */
 	animationPreview = $state(false);
 

@@ -4,12 +4,9 @@
 	import { theme } from '$lib/stores/theme.svelte';
 	import type { UINode } from '$lib/types/schema';
 	import { CanvasRenderer, type HandleType } from '$lib/canvas/renderer';
-	import Button from '$lib/components/ui/button/button.svelte';
-	import Separator from '$lib/components/ui/separator/separator.svelte';
 	import CanvasContextMenu from '$lib/components/CanvasContextMenu.svelte';
 	import type { ContextMenuItem } from '$lib/types/contextMenu';
 	import { downloadDataUrl, rasterizeSvg } from '$lib/utils/svg';
-	import { ZoomIn, ZoomOut, Maximize2, MousePointer, Pause, Play } from '@lucide/svelte';
 
 	type DrawingTool = 'frame' | 'rect' | 'text';
 
@@ -67,8 +64,6 @@
 	let startNodeW = 0;
 	let startNodeH = 0;
 
-	let mcMouseX = $state(0);
-	let mcMouseY = $state(0);
 	let animationTime = 0;
 	let animationFrame = 0;
 
@@ -546,9 +541,17 @@
 	}
 
 	function handleMouseMove(e: MouseEvent) {
-		const { worldX, worldY } = getCanvasCoords(e);
-		mcMouseX = Math.round(worldX);
-		mcMouseY = Math.round(worldY);
+		const { screenX, screenY, worldX, worldY } = getCanvasCoords(e);
+		const insideCanvas =
+			screenX >= 0 &&
+			screenY >= 0 &&
+			screenX <= canvasEl.clientWidth &&
+			screenY <= canvasEl.clientHeight;
+		editor.cursorOnCanvas = insideCanvas;
+		if (insideCanvas) {
+			editor.cursorX = Math.round(worldX);
+			editor.cursorY = Math.round(worldY);
+		}
 
 		if (isPanning) {
 			const dx = e.clientX - startMouseX;
@@ -1051,17 +1054,20 @@
 		}
 	}
 
-	function handleGridSizeChange(e: Event) {
-		const value = Number((e.target as HTMLSelectElement).value);
-		if (Number.isFinite(value)) editor.gridSize = Math.min(100, Math.max(1, value));
-	}
-
 	function handleFitViewEvent() {
 		fitView();
 	}
 
 	function handleZoomResetEvent() {
 		zoomTo(1);
+	}
+
+	function handleZoomInEvent() {
+		zoomTo(editor.zoom * 1.2);
+	}
+
+	function handleZoomOutEvent() {
+		zoomTo(editor.zoom / 1.2);
 	}
 
 	onMount(() => {
@@ -1085,6 +1091,8 @@
 		window.addEventListener('resize', resizeCanvas);
 		window.addEventListener('gl-ui:fit-view', handleFitViewEvent);
 		window.addEventListener('gl-ui:zoom-reset', handleZoomResetEvent);
+		window.addEventListener('gl-ui:zoom-in', handleZoomInEvent);
+		window.addEventListener('gl-ui:zoom-out', handleZoomOutEvent);
 
 		return () => {
 			destroyed = true;
@@ -1098,12 +1106,14 @@
 			window.removeEventListener('resize', resizeCanvas);
 			window.removeEventListener('gl-ui:fit-view', handleFitViewEvent);
 			window.removeEventListener('gl-ui:zoom-reset', handleZoomResetEvent);
+			window.removeEventListener('gl-ui:zoom-in', handleZoomInEvent);
+			window.removeEventListener('gl-ui:zoom-out', handleZoomOutEvent);
 			if (drawFrame) cancelAnimationFrame(drawFrame);
 		};
 	});
 </script>
 
-<div bind:this={containerEl} class="relative h-full flex-1 select-none overflow-hidden bg-muted/20">
+<div bind:this={containerEl} class="relative h-full flex-1 select-none overflow-hidden bg-ps-canvas">
 	<canvas
 		bind:this={canvasEl}
 		onmousedown={handleMouseDown}
@@ -1128,7 +1138,7 @@
 			aria-hidden="true"
 		></canvas>
 		<div
-			class="pointer-events-none absolute left-0 top-0 z-[6] h-5 w-7 border-b border-r border-border bg-background/95"
+			class="pointer-events-none absolute left-0 top-0 z-[6] h-5 w-7 border-b border-r border-ps-border bg-ps-options"
 		></div>
 	{/if}
 
@@ -1151,95 +1161,6 @@
 			{/if}
 		</div>
 	{/if}
-
-	<div
-		class="absolute bottom-2 left-1/2 z-10 flex h-6 -translate-x-1/2 items-center rounded-[2px] border border-black/60 bg-[#3a3a3a]/95 px-1 shadow-lg backdrop-blur-sm text-[10px]"
-	>
-			<div class="flex items-center gap-1.5 px-2 text-muted-foreground">
-				<MousePointer class="size-3" />
-				<span class="font-mono text-[11px] tabular-nums text-foreground">
-					{mcMouseX}, {mcMouseY}
-				</span>
-			</div>
-
-			<div class="mx-0.5 h-3 w-px bg-white/10"></div>
-
-			<div class="px-2 text-[11px] text-muted-foreground">
-				Scaled
-				<span class="ml-1 font-mono tabular-nums text-foreground">
-					{editor.scaledResolution.width}×{editor.scaledResolution.height}
-				</span>
-				{#if editor.guiScale === 'auto'}
-					<span class="ml-1 text-muted-foreground/70">({editor.scaledResolution.scale}x auto)</span>
-				{/if}
-			</div>
-
-			<div class="mx-0.5 h-3 w-px bg-white/10"></div>
-
-			<label class="flex items-center gap-1 px-2 text-[11px] text-muted-foreground">
-				Grid
-				<select
-					value={editor.gridSize}
-					onchange={handleGridSizeChange}
-					class="h-6 rounded-[5px] border border-transparent bg-transparent px-1 font-mono text-[11px] tabular-nums text-foreground outline-none transition-colors hover:bg-accent focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50"
-					title="Grid size"
-				>
-					{#each [5, 10, 20, 40] as size}
-						<option value={size} class="bg-popover text-popover-foreground">{size}</option>
-					{/each}
-				</select>
-			</label>
-
-			<div class="mx-0.5 h-3 w-px bg-white/10"></div>
-
-			<Button
-				variant={editor.animationPreview ? 'secondary' : 'ghost'}
-				size="icon-xs"
-				onclick={() => (editor.animationPreview = !editor.animationPreview)}
-				title={editor.animationPreview ? 'Pause animations' : 'Play animations'}
-				aria-label={editor.animationPreview ? 'Pause animations' : 'Play animations'}
-			>
-				{#if editor.animationPreview}
-					<Pause class="size-3.5" />
-				{:else}
-					<Play class="size-3.5" />
-				{/if}
-			</Button>
-
-			<div class="mx-0.5 h-3 w-px bg-white/10"></div>
-
-			<div class="flex items-center gap-0.5 pl-0.5">
-				<Button
-					variant="ghost"
-					size="icon-xs"
-					onclick={() => zoomTo(editor.zoom / 1.2)}
-					title="Zoom out (Ctrl+-)"
-				>
-					<ZoomOut class="size-3.5" />
-				</Button>
-
-				<button
-					onclick={() => zoomTo(1)}
-					class="w-10 rounded-sm text-center font-mono text-[11px] tabular-nums text-foreground transition-colors hover:text-muted-foreground"
-					title="Reset zoom to 100% (Ctrl+0)"
-				>
-					{Math.round(editor.zoom * 100)}%
-				</button>
-
-				<Button
-					variant="ghost"
-					size="icon-xs"
-					onclick={() => zoomTo(editor.zoom * 1.2)}
-					title="Zoom in (Ctrl+=)"
-				>
-					<ZoomIn class="size-3.5" />
-				</Button>
-
-				<Button variant="ghost" size="icon-xs" onclick={fitView} title="Fit screen">
-					<Maximize2 class="size-3.5" />
-				</Button>
-			</div>
-		</div>
 
 	{#if contextMenu}
 		<CanvasContextMenu

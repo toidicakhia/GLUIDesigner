@@ -147,16 +147,16 @@
 					tabindex="-1"
 					aria-selected={isSelected}
 					aria-label={node.name}
-					class="group/layer relative flex items-center rounded-md border transition-colors {isSelected
-						? 'border-border bg-accent text-accent-foreground'
-						: 'border-transparent text-foreground hover:bg-accent/60'} {dropClass(node)}"
+					class="group/layer relative flex items-center rounded-[2px] border transition-colors {isSelected
+						? 'border-ps-border bg-ps-active text-ps-text'
+						: 'border-transparent text-ps-text hover:bg-ps-hover/70'} {dropClass(node)}"
 				>
 					<button
 						onclick={() => onToggleExpanded(node.id)}
 						disabled={!hasChildren}
 						aria-label={isExpanded ? 'Collapse layer' : 'Expand layer'}
 						aria-expanded={hasChildren ? isExpanded : undefined}
-						class="flex size-6 shrink-0 items-center justify-center rounded-sm text-muted-foreground transition-colors hover:text-foreground disabled:opacity-30"
+						class="flex size-5 shrink-0 items-center justify-center rounded-[2px] text-ps-muted transition-colors hover:text-ps-text disabled:opacity-30"
 					>
 						{#if hasChildren}
 							<ChevronRight
@@ -169,14 +169,14 @@
 
 					<div class="min-w-0 flex-1 pr-1 transition-[padding] group-hover/layer:pr-[5.25rem] group-focus-within/layer:pr-[5.25rem]">
 								{#if renamingId === node.id}
-									<div class="flex min-h-7 w-full min-w-0 items-center gap-1.5 py-1">
-										<NodeIcon type={node.type} class="size-3.5 shrink-0 text-muted-foreground" />
+									<div class="flex min-h-6 w-full min-w-0 items-center gap-1.5 py-0.5">
+										<NodeIcon type={node.type} class="size-3.5 shrink-0 text-ps-muted" />
 										<input
 											use:focusRename
 											bind:value={renameValue}
 											onkeydown={handleRenameKey}
 											onblur={commitRename}
-											class="h-6 min-w-0 flex-1 rounded-sm border border-ring bg-background px-1 text-xs text-foreground outline-none"
+											class="h-5 min-w-0 flex-1 rounded-[2px] border border-ps-accent bg-ps-field px-1 text-[11px] text-ps-text outline-none"
 											aria-label="Layer name"
 										/>
 									</div>
@@ -195,25 +195,25 @@
 									}}
 									title="Double-click to rename"
 							data-layer-select
-							class="flex min-h-7 w-full min-w-0 items-center gap-1.5 rounded-sm py-1.5 text-left"
+							class="flex min-h-6 w-full min-w-0 items-center gap-1.5 rounded-[2px] py-0.5 text-left"
 						>
 							<NodeIcon
 								type={node.type}
-								class="size-3.5 shrink-0 {node.visible ? 'text-muted-foreground' : 'text-muted-foreground/50'}"
+								class="size-3.5 shrink-0 {node.visible ? 'text-ps-muted' : 'text-ps-muted/50'}"
 							/>
 							<span
-								class="truncate text-xs font-medium {node.visible ? '' : 'text-muted-foreground line-through'}"
+								class="truncate text-[11px] font-medium {node.visible ? '' : 'text-ps-muted line-through'}"
 							>
 								{node.name}
 							</span>
 							{#if !node.visible}
-								<EyeOff class="size-3 shrink-0 text-muted-foreground" />
+								<EyeOff class="size-3 shrink-0 text-ps-muted" />
 							{/if}
 							{#if node.locked}
-								<Lock class="size-3 shrink-0 text-muted-foreground" />
+								<Lock class="size-3 shrink-0 text-ps-muted" />
 							{/if}
 							{#if hasChildren}
-								<span class="ml-auto shrink-0 font-mono text-[10px] tabular-nums text-muted-foreground/60">
+								<span class="ml-auto shrink-0 font-mono text-[9px] tabular-nums text-ps-muted/60">
 									{node.children.length}
 								</span>
 							{/if}
@@ -221,10 +221,10 @@
 								{/if}
 							</div>
 
-					<div class="pointer-events-none absolute right-1 top-1/2 flex -translate-y-1/2 items-center rounded-md bg-accent px-0.5 opacity-0 shadow-xs transition-opacity group-hover/layer:pointer-events-auto group-hover/layer:opacity-100 group-focus-within/layer:pointer-events-auto group-focus-within/layer:opacity-100">
+					<div class="pointer-events-none absolute right-1 top-1/2 flex -translate-y-1/2 items-center rounded-[2px] bg-ps-active px-0.5 opacity-0 shadow-xs transition-opacity group-hover/layer:pointer-events-auto group-hover/layer:opacity-100 group-focus-within/layer:pointer-events-auto group-focus-within/layer:opacity-100">
 						<button
 							onclick={() => editor.updateNode(node.id, (target) => (target.visible = !target.visible))}
-							class="flex size-5 items-center justify-center rounded-sm text-muted-foreground transition-colors hover:bg-background hover:text-foreground"
+							class="flex size-4 items-center justify-center rounded-[2px] text-ps-muted transition-colors hover:bg-ps-field hover:text-ps-text"
 							title={node.visible ? 'Hide layer' : 'Show layer'}
 							aria-label={node.visible ? 'Hide layer' : 'Show layer'}
 						>
@@ -237,7 +237,7 @@
 
 						<button
 							onclick={() => editor.updateNode(node.id, (target) => (target.locked = !target.locked))}
-							class="flex size-5 items-center justify-center rounded-sm text-muted-foreground transition-colors hover:bg-background hover:text-foreground"
+							class="flex size-4 items-center justify-center rounded-[2px] text-ps-muted transition-colors hover:bg-ps-field hover:text-ps-text"
 							title={node.locked ? 'Unlock layer' : 'Lock layer'}
 							aria-label={node.locked ? 'Unlock layer' : 'Lock layer'}
 						>
@@ -250,7 +250,7 @@
 
 						<button
 							onclick={() => editor.duplicateNode(node.id)}
-							class="flex size-5 items-center justify-center rounded-sm text-muted-foreground transition-colors hover:bg-background hover:text-foreground"
+							class="flex size-4 items-center justify-center rounded-[2px] text-ps-muted transition-colors hover:bg-ps-field hover:text-ps-text"
 							title="Duplicate layer"
 							aria-label="Duplicate layer"
 						>
@@ -259,7 +259,7 @@
 
 						<button
 							onclick={() => editor.removeNode(node.id)}
-							class="flex size-5 items-center justify-center rounded-sm text-muted-foreground transition-colors hover:bg-background hover:text-destructive"
+							class="flex size-4 items-center justify-center rounded-[2px] text-ps-muted transition-colors hover:bg-ps-field hover:text-destructive"
 							title="Delete layer"
 							aria-label="Delete layer"
 						>
@@ -269,7 +269,7 @@
 				</div>
 
 				{#if hasChildren && isExpanded}
-					<div class="ml-4 border-l border-border pl-1.5 pt-0.5">
+					<div class="ml-3.5 border-l border-ps-border pl-1.5 pt-0.5">
 						{@render layerList(node.children)}
 					</div>
 				{/if}
