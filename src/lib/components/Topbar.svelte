@@ -121,13 +121,13 @@
 	}
 </script>
 
-<header class="z-30 flex h-7 shrink-0 select-none items-center border-b border-black/40 bg-ps-chrome px-1.5 text-[12px] shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]">
+<header class="z-20 flex h-10 shrink-0 select-none items-center border-b border-border bg-background px-2 text-xs">
 	<!-- Photoshop App Icon & Brand -->
-	<div class="flex shrink-0 items-center gap-1 pr-2 pl-0.5">
-		<div class="flex h-[18px] w-[22px] items-center justify-center rounded-[2px] bg-[#001e36] text-[10px] font-bold tracking-tight text-[#31a8ff] ring-1 ring-inset ring-[#31a8ff]/30">
+	<div class="flex shrink-0 items-center gap-1.5 pr-2">
+		<div class="flex size-6 items-center justify-center rounded-sm bg-blue-600 text-[11px] font-bold text-white shadow-xs">
 			Ps
 		</div>
-		<span class="hidden text-[11px] font-medium tracking-tight text-foreground/90 sm:inline">GL UI Designer</span>
+		<span class="font-semibold tracking-tight text-foreground">GL UI</span>
 	</div>
 
 	<!-- Photoshop Classic Menu Bar: File, Edit, Image/Layer, Select, View, Window, Help -->
@@ -136,9 +136,9 @@
 		<div class="relative">
 			<button
 				type="button"
-				class="h-5 rounded-[2px] px-2 text-[11px] leading-none transition-colors {activeMenu === 'file'
-					? 'bg-white/15 text-foreground'
-					: 'text-foreground/90 hover:bg-white/10 hover:text-foreground'}"
+				class="h-7 rounded px-2 text-[12px] transition-colors {activeMenu === 'file'
+					? 'bg-accent text-accent-foreground'
+					: 'text-foreground/90 hover:bg-muted/70 hover:text-foreground'}"
 				onclick={() => (activeMenu = activeMenu === 'file' ? null : 'file')}
 			>
 				File
@@ -183,9 +183,9 @@
 		<div class="relative">
 			<button
 				type="button"
-				class="h-5 rounded-[2px] px-2 text-[11px] leading-none transition-colors {activeMenu === 'edit'
-					? 'bg-white/15 text-foreground'
-					: 'text-foreground/90 hover:bg-white/10 hover:text-foreground'}"
+				class="h-7 rounded px-2 text-[12px] transition-colors {activeMenu === 'edit'
+					? 'bg-accent text-accent-foreground'
+					: 'text-foreground/90 hover:bg-muted/70 hover:text-foreground'}"
 				onclick={() => (activeMenu = activeMenu === 'edit' ? null : 'edit')}
 			>
 				Edit
@@ -251,9 +251,9 @@
 		<div class="relative">
 			<button
 				type="button"
-				class="h-5 rounded-[2px] px-2 text-[11px] leading-none transition-colors {activeMenu === 'layer'
-					? 'bg-white/15 text-foreground'
-					: 'text-foreground/90 hover:bg-white/10 hover:text-foreground'}"
+				class="h-7 rounded px-2 text-[12px] transition-colors {activeMenu === 'layer'
+					? 'bg-accent text-accent-foreground'
+					: 'text-foreground/90 hover:bg-muted/70 hover:text-foreground'}"
 				onclick={() => (activeMenu = activeMenu === 'layer' ? null : 'layer')}
 			>
 				Layer
@@ -335,9 +335,9 @@
 		<div class="relative">
 			<button
 				type="button"
-				class="h-5 rounded-[2px] px-2 text-[11px] leading-none transition-colors {activeMenu === 'select'
-					? 'bg-white/15 text-foreground'
-					: 'text-foreground/90 hover:bg-white/10 hover:text-foreground'}"
+				class="h-7 rounded px-2 text-[12px] transition-colors {activeMenu === 'select'
+					? 'bg-accent text-accent-foreground'
+					: 'text-foreground/90 hover:bg-muted/70 hover:text-foreground'}"
 				onclick={() => (activeMenu = activeMenu === 'select' ? null : 'select')}
 			>
 				Select
@@ -369,9 +369,9 @@
 		<div class="relative">
 			<button
 				type="button"
-				class="h-5 rounded-[2px] px-2 text-[11px] leading-none transition-colors {activeMenu === 'view'
-					? 'bg-white/15 text-foreground'
-					: 'text-foreground/90 hover:bg-white/10 hover:text-foreground'}"
+				class="h-7 rounded px-2 text-[12px] transition-colors {activeMenu === 'view'
+					? 'bg-accent text-accent-foreground'
+					: 'text-foreground/90 hover:bg-muted/70 hover:text-foreground'}"
 				onclick={() => (activeMenu = activeMenu === 'view' ? null : 'view')}
 			>
 				View
@@ -424,9 +424,9 @@
 		<div class="relative">
 			<button
 				type="button"
-				class="h-5 rounded-[2px] px-2 text-[11px] leading-none transition-colors {activeMenu === 'window'
-					? 'bg-white/15 text-foreground'
-					: 'text-foreground/90 hover:bg-white/10 hover:text-foreground'}"
+				class="h-7 rounded px-2 text-[12px] transition-colors {activeMenu === 'window'
+					? 'bg-accent text-accent-foreground'
+					: 'text-foreground/90 hover:bg-muted/70 hover:text-foreground'}"
 				onclick={() => (activeMenu = activeMenu === 'window' ? null : 'window')}
 			>
 				Window
@@ -457,9 +457,9 @@
 		<div class="relative">
 			<button
 				type="button"
-				class="h-5 rounded-[2px] px-2 text-[11px] leading-none transition-colors {activeMenu === 'help'
-					? 'bg-white/15 text-foreground'
-					: 'text-foreground/90 hover:bg-white/10 hover:text-foreground'}"
+				class="h-7 rounded px-2 text-[12px] transition-colors {activeMenu === 'help'
+					? 'bg-accent text-accent-foreground'
+					: 'text-foreground/90 hover:bg-muted/70 hover:text-foreground'}"
 				onclick={() => (activeMenu = activeMenu === 'help' ? null : 'help')}
 			>
 				Help
@@ -555,18 +555,18 @@
 	</div>
 
 	<!-- Right Actions & Export -->
-	<div class="ml-auto flex shrink-0 items-center gap-0.5">
+	<div class="flex shrink-0 items-center gap-1">
 		{#if onCommandPalette}
 			<Button
-				variant="ghost"
+				variant="outline"
 				size="xs"
 				onclick={onCommandPalette}
-				class="h-5 gap-1 rounded-[2px] px-1.5 text-[11px] hover:bg-white/10"
+				class="h-7 gap-1 px-2 text-[11px]"
 				title="Quick Search / Insert (Ctrl+K)"
 			>
 				<Search class="size-3" />
 				<span class="hidden 2xl:inline">Search</span>
-				<span class="font-mono text-[9px] text-muted-foreground">⌘K</span>
+				<span class="rounded bg-muted px-1 py-0.2 font-mono text-[9px] text-muted-foreground">Ctrl K</span>
 			</Button>
 		{/if}
 
@@ -574,38 +574,37 @@
 			variant="ghost"
 			size="icon-xs"
 			onclick={() => theme.toggle()}
-			class="size-5 rounded-[2px] hover:bg-white/10"
 			title={theme.current === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
 			aria-label="Toggle color theme"
 		>
 			{#if theme.current === 'dark'}
-				<Sun class="size-3" />
+				<Sun class="size-3.5" />
 			{:else}
-				<Moon class="size-3" />
+				<Moon class="size-3.5" />
 			{/if}
 		</Button>
 
 		<Button
-			variant="ghost"
+			variant={saveFeedback || saveFailed ? 'secondary' : 'ghost'}
 			size="xs"
 			onclick={saveSession}
-			class="h-5 gap-1 rounded-[2px] px-1.5 text-[11px] hover:bg-white/10 {saveFailed ? 'text-destructive' : ''}"
+			class="h-7 gap-1 px-2 text-[11px] {saveFailed ? 'text-destructive' : ''}"
 			title="Save session (Ctrl+S)"
 		>
 			{#if saveFailed}
 				<TriangleAlert class="size-3" />
+				<span class="hidden lg:inline">Failed</span>
 			{:else if saveFeedback}
-				<Check class="size-3 text-emerald-400" />
+				<Check class="size-3" />
+				<span class="hidden lg:inline">Saved</span>
 			{:else}
 				<Save class="size-3" />
+				<span class="hidden lg:inline">Save</span>
 			{/if}
-			<span class="hidden lg:inline">Save</span>
 		</Button>
 
-		<div class="mx-0.5 h-3.5 w-px bg-white/15"></div>
-
-		<Button size="xs" onclick={onExportClick} class="h-5 gap-1 rounded-[2px] bg-primary px-2 text-[11px] text-primary-foreground hover:bg-primary/90">
-			<Code2 class="size-3" />
+		<Button size="xs" onclick={onExportClick} class="h-7 gap-1 px-2.5 text-[11px] bg-blue-600 hover:bg-blue-500 text-white">
+			<Code2 class="size-3.5" />
 			Export
 		</Button>
 	</div>

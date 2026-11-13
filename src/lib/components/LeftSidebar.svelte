@@ -69,21 +69,21 @@
 </script>
 
 <aside
-	transition:slide={{ axis: 'x', duration: 160 }}
-	class="z-10 flex w-64 shrink-0 select-none flex-col border-r border-black/50 bg-ps-panel text-[11px]"
+	transition:slide={{ axis: 'x', duration: 200 }}
+	class="z-10 flex w-64 shrink-0 select-none flex-col border-r border-border bg-muted/30"
 >
 	<Tabs bind:value={activeTab} class="flex h-full min-h-0 flex-col gap-0">
-		<div class="border-b border-black/40 bg-ps-panel-header px-1 pt-1">
-			<TabsList class="h-6 w-full justify-start rounded-none bg-transparent p-0 gap-0">
-				<TabsTrigger value="elements" class="h-6 min-w-0 flex-1 gap-1 rounded-t-[2px] rounded-b-none border border-transparent px-1 text-[11px] data-[state=active]:border-black/40 data-[state=active]:border-b-ps-panel data-[state=active]:bg-ps-panel data-[state=active]:shadow-none">
+		<div class="border-b border-border p-2">
+			<TabsList class="w-full">
+				<TabsTrigger value="elements" class="min-w-0 gap-1 px-1 text-[11px]">
 					<PlusCircle class="size-3 shrink-0" />
-					<span class="truncate">Assets</span>
+					<span class="truncate">Elements</span>
 				</TabsTrigger>
-				<TabsTrigger value="layers" class="h-6 min-w-0 flex-1 gap-1 rounded-t-[2px] rounded-b-none border border-transparent px-1 text-[11px] data-[state=active]:border-black/40 data-[state=active]:border-b-ps-panel data-[state=active]:bg-ps-panel data-[state=active]:shadow-none">
+				<TabsTrigger value="layers" class="min-w-0 gap-1 px-1 text-[11px]">
 					<Layers class="size-3 shrink-0" />
 					<span class="truncate">Layers</span>
 				</TabsTrigger>
-				<TabsTrigger value="presets" class="h-6 min-w-0 flex-1 gap-1 rounded-t-[2px] rounded-b-none border border-transparent px-1 text-[11px] data-[state=active]:border-black/40 data-[state=active]:border-b-ps-panel data-[state=active]:bg-ps-panel data-[state=active]:shadow-none">
+				<TabsTrigger value="presets" class="min-w-0 gap-1 px-1 text-[11px]">
 					<LayoutTemplate class="size-3 shrink-0" />
 					<span class="truncate">Presets</span>
 				</TabsTrigger>

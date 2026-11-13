@@ -84,7 +84,7 @@
 
 <!-- Photoshop Style Options Bar (Context-sensitive directly under Topbar) -->
 <div
-	class="flex h-7 shrink-0 select-none items-center gap-1 overflow-x-auto border-b border-black/50 bg-ps-chrome px-2 text-[11px] shadow-[inset_0_-1px_0_rgba(255,255,255,0.03)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&_button]:h-5 [&_button]:rounded-[2px] [&_button]:text-[11px] [&_input]:h-5 [&_input]:rounded-[2px] [&_select]:h-5 [&_select]:rounded-[2px]"
+	class="flex h-9 shrink-0 select-none items-center gap-1.5 overflow-x-auto border-b border-border bg-muted/40 px-3 text-xs [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
 >
 	<!-- Active Tool Indicator / Icon -->
 	<div class="flex items-center gap-1 pr-1 font-medium text-foreground">

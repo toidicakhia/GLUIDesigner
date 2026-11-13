@@ -35,20 +35,20 @@
 
 <!-- Photoshop Style Vertical Toolbar -->
 <aside
-	class="z-10 flex w-9 shrink-0 select-none flex-col items-center border-r border-black/50 bg-ps-chrome py-1 shadow-[inset_-1px_0_0_rgba(255,255,255,0.03)]"
+	class="z-10 flex w-10 shrink-0 select-none flex-col items-center border-r border-border bg-card/80 py-1.5 shadow-sm"
 >
 	<!-- Standard Editing Tools -->
-	<div class="flex flex-col items-center gap-0.5">
+	<div class="flex flex-col items-center gap-1">
 		{#each tools as tool (tool.id)}
 			<Button
-				variant="ghost"
+				variant={editor.activeTool === tool.id ? 'secondary' : 'ghost'}
 				size="icon-xs"
 				onclick={() => (editor.activeTool = tool.id)}
 				title={`${tool.label} (${tool.key})`}
 				aria-label={tool.label}
-				class="size-7 rounded-[2px] {editor.activeTool === tool.id ? 'bg-[#2a2a2a] text-white shadow-[inset_0_0_0_1px_rgba(255,255,255,0.06)]' : 'text-foreground/85 hover:bg-white/10 hover:text-foreground'}"
+				class="size-7 rounded-sm"
 			>
-				<tool.icon class="size-[15px]" />
+				<tool.icon class="size-4" />
 			</Button>
 		{/each}
 	</div>

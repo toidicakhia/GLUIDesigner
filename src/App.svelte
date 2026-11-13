@@ -85,7 +85,7 @@
 	});
 </script>
 
-<div class="flex h-screen w-screen flex-col overflow-hidden bg-ps-chrome font-sans text-foreground text-[12px]">
+<div class="flex h-screen w-screen flex-col overflow-hidden bg-background font-sans text-foreground">
 	<!-- 1. Photoshop Classic Menu Bar (File, Edit, Layer, Select, View, Window, Help) -->
 	<Topbar
 		onExportClick={() => (isExportOpen = true)}
@@ -111,7 +111,7 @@
 		<CanvasArea />
 
 		<!-- Photoshop Right Inspector Panel (Properties / Styling / Transform) -->
-		{#if editor.showRightSidebar}
+		{#if editor.showRightSidebar && editor.selectedIds.length > 0}
 			<RightSidebar />
 		{/if}
 	</main>
