@@ -54,6 +54,7 @@
   - Select, drag, resize, duplicate (`Ctrl+D`), copy/cut/paste (`Ctrl+C/X/V`), select all (`Ctrl+A`).
   - Right-click the canvas for a context menu with clipboard, group, z-order, lock, delete and SVG-to-PNG actions.
   - 80-step undo/redo that restores the selection with each step.
+  - Floating canvas zoom controls (out, reset to 100%, in, fit) that stay available in preview mode.
   - Full-screen **preview mode** with no editor chrome (`Ctrl+Shift+P`, exit with `Esc`).
   - Keyboard shortcut sheet (`?`), a searchable command palette (`Ctrl+K`) and a shortcut for every common action.
 - **Session Persistence**:
