@@ -190,16 +190,20 @@ export class CanvasRenderer {
 		}
 
 		if (viewport.showSelection !== false) {
+			const animCtx = {
+				timeMs: viewport.animationTime ?? 0,
+				active: viewport.animationActive ?? false,
+			};
 			const selectedIds =
 				viewport.selectedIds ?? (selectedId ? [selectedId] : []);
 			for (const id of selectedIds) {
 				if (id === selectedId) continue;
 				const node = this.findVisibleNode(id, nodes);
-				if (node) this.renderSelectionOutline(node, viewport.zoom, palette);
+				if (node) this.renderSelectionOutline(node, viewport.zoom, palette, animCtx);
 			}
 			const selected = selectedId ? this.findVisibleNode(selectedId, nodes) : null;
 			if (selected) {
-				this.renderGizmo(selected, viewport.zoom, palette);
+				this.renderGizmo(selected, viewport.zoom, palette, animCtx);
 			}
 		}
 
@@ -228,9 +232,22 @@ export class CanvasRenderer {
 		ctx.restore();
 	}
 
-	private renderSelectionOutline(node: UINode, zoom: number, palette: CanvasPalette) {
+	private renderSelectionOutline(
+		node: UINode,
+		zoom: number,
+		palette: CanvasPalette,
+		animation?: AnimationContext
+	) {
 		const { ctx } = this;
 		const { x, y, width, height, rotation } = node.transform;
+		const anim: AnimationTransform | null = node.animation
+			? animationTransform(
+					node.animation,
+					animation?.timeMs ?? 0,
+					animation?.active ?? false
+				)
+			: null;
+
 		ctx.save();
 		if (rotation) {
 			const cx = x + width / 2;
@@ -238,6 +255,25 @@ export class CanvasRenderer {
 			ctx.translate(cx, cy);
 			ctx.rotate((rotation * Math.PI) / 180);
 			ctx.translate(-cx, -cy);
+		}
+		if (anim) {
+			if (anim.dx !== 0 || anim.dy !== 0) {
+				ctx.translate(anim.dx, anim.dy);
+			}
+			if (anim.scale !== 1) {
+				const cx = x + width / 2;
+				const cy = y + height / 2;
+				ctx.translate(cx, cy);
+				ctx.scale(anim.scale, anim.scale);
+				ctx.translate(-cx, -cy);
+			}
+			if (anim.rotate !== 0) {
+				const cx = x + width / 2;
+				const cy = y + height / 2;
+				ctx.translate(cx, cy);
+				ctx.rotate((anim.rotate * Math.PI) / 180);
+				ctx.translate(-cx, -cy);
+			}
 		}
 		ctx.strokeStyle = palette.selection;
 		ctx.lineWidth = 1 / zoom;
@@ -1572,10 +1608,22 @@ export class CanvasRenderer {
 		);
 	}
 
-	private renderGizmo(node: UINode, zoom: number, palette: CanvasPalette) {
+	private renderGizmo(
+		node: UINode,
+		zoom: number,
+		palette: CanvasPalette,
+		animation?: AnimationContext
+	) {
 		const { ctx } = this;
 		const { x, y, width, height, rotation } = node.transform;
 		const pad = 1;
+		const anim: AnimationTransform | null = node.animation
+			? animationTransform(
+					node.animation,
+					animation?.timeMs ?? 0,
+					animation?.active ?? false
+				)
+			: null;
 
 		ctx.save();
 		if (rotation) {
@@ -1584,6 +1632,25 @@ export class CanvasRenderer {
 			ctx.translate(cx, cy);
 			ctx.rotate((rotation * Math.PI) / 180);
 			ctx.translate(-cx, -cy);
+		}
+		if (anim) {
+			if (anim.dx !== 0 || anim.dy !== 0) {
+				ctx.translate(anim.dx, anim.dy);
+			}
+			if (anim.scale !== 1) {
+				const cx = x + width / 2;
+				const cy = y + height / 2;
+				ctx.translate(cx, cy);
+				ctx.scale(anim.scale, anim.scale);
+				ctx.translate(-cx, -cy);
+			}
+			if (anim.rotate !== 0) {
+				const cx = x + width / 2;
+				const cy = y + height / 2;
+				ctx.translate(cx, cy);
+				ctx.rotate((anim.rotate * Math.PI) / 180);
+				ctx.translate(-cx, -cy);
+			}
 		}
 
 		ctx.strokeStyle = palette.selection;
@@ -1639,8 +1706,63 @@ export class CanvasRenderer {
 		selectedNode: UINode | null,
 		worldX: number,
 		worldY: number,
-		zoom: number
+		zoom: number,
+		animation?: AnimationContext
 	): HitResult {
+		// Helper to transform world coords (px, py) to node's local coords by undoing anim and rotation
+		const toLocalCoords = (
+			node: UINode,
+			px: number,
+			py: number
+		): { lx: number; ly: number } => {
+			let x = px;
+			let y = py;
+			const anim = node.animation
+				? animationTransform(
+						node.animation,
+						animation?.timeMs ?? 0,
+						animation?.active ?? false
+					)
+				: null;
+
+			// Invert animation transform
+			if (anim) {
+				const cx = node.transform.x + node.transform.width / 2;
+				const cy = node.transform.y + node.transform.height / 2;
+
+				if (anim.rotate !== 0) {
+					const angle = (-anim.rotate * Math.PI) / 180;
+					const dx = x - cx;
+					const dy = y - cy;
+					x = cx + dx * Math.cos(angle) - dy * Math.sin(angle);
+					y = cy + dx * Math.sin(angle) + dy * Math.cos(angle);
+				}
+
+				if (anim.scale !== 1 && anim.scale !== 0) {
+					x = cx + (x - cx) / anim.scale;
+					y = cy + (y - cy) / anim.scale;
+				}
+
+				if (anim.dx !== 0 || anim.dy !== 0) {
+					x -= anim.dx;
+					y -= anim.dy;
+				}
+			}
+
+			// Invert base rotation
+			if (node.transform.rotation) {
+				const cx = node.transform.x + node.transform.width / 2;
+				const cy = node.transform.y + node.transform.height / 2;
+				const angle = (-node.transform.rotation * Math.PI) / 180;
+				const dx = x - cx;
+				const dy = y - cy;
+				x = cx + dx * Math.cos(angle) - dy * Math.sin(angle);
+				y = cy + dx * Math.sin(angle) + dy * Math.cos(angle);
+			}
+
+			return { lx: x, ly: y };
+		};
+
 		// 1. Handles of the selected node win over everything else.
 		// Rotated nodes keep their handles hidden; their resize math is not
 		// implemented yet, so we do not advertise handles we cannot honour.
@@ -1650,6 +1772,7 @@ export class CanvasRenderer {
 			!selectedNode.locked &&
 			!selectedNode.transform.rotation
 		) {
+			const { lx, ly } = toLocalCoords(selectedNode, worldX, worldY);
 			const { x, y, width, height } = selectedNode.transform;
 			const small = Math.min(width, height) * zoom < 18;
 			const hs = Math.min(
@@ -1677,10 +1800,10 @@ export class CanvasRenderer {
 
 			for (const handle of handles) {
 				if (
-					worldX >= handle.cx - hs / 2 &&
-					worldX <= handle.cx + hs / 2 &&
-					worldY >= handle.cy - hs / 2 &&
-					worldY <= handle.cy + hs / 2
+					lx >= handle.cx - hs / 2 &&
+					lx <= handle.cx + hs / 2 &&
+					ly >= handle.cy - hs / 2 &&
+					ly <= handle.cy + hs / 2
 				) {
 					return { node: selectedNode, handle: handle.type };
 				}
@@ -1691,17 +1814,7 @@ export class CanvasRenderer {
 		const checkNode = (node: UINode, px: number, py: number): UINode | null => {
 			if (!node.visible || node.locked) return null;
 
-			let localX = px;
-			let localY = py;
-			if (node.transform.rotation) {
-				const cx = node.transform.x + node.transform.width / 2;
-				const cy = node.transform.y + node.transform.height / 2;
-				const angle = (-node.transform.rotation * Math.PI) / 180;
-				const dx = px - cx;
-				const dy = py - cy;
-				localX = cx + dx * Math.cos(angle) - dy * Math.sin(angle);
-				localY = cy + dx * Math.sin(angle) + dy * Math.cos(angle);
-			}
+			const { lx: localX, ly: localY } = toLocalCoords(node, px, py);
 
 			const { x, y, width, height } = node.transform;
 			const inside =
@@ -1710,8 +1823,7 @@ export class CanvasRenderer {
 				? true
 				: this.pointInClip(localX, localY, x, y, width, height, node.style.radius);
 
-			// Children live in the parent's rotated coordinate space, so they
-			// receive the already-unrotated point. A clipped container only
+			// Children live in the parent's coordinate space. A clipped container only
 			// exposes children that fall inside its rounded bounds.
 			if (insideClip) {
 				for (let i = node.children.length - 1; i >= 0; i--) {

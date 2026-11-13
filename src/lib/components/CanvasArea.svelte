@@ -280,7 +280,11 @@
 			editor.selectedNode,
 			worldX,
 			worldY,
-			editor.zoom
+			editor.zoom,
+			{
+				timeMs: editor.playhead,
+				active: editor.animationActive,
+			}
 		);
 		if (hit.handle) cursor = HANDLE_CURSORS[hit.handle];
 		else if (hit.node) cursor = hit.node.locked ? 'default' : 'move';
@@ -460,7 +464,11 @@
 			editor.selectedNode,
 			worldX,
 			worldY,
-			editor.zoom
+			editor.zoom,
+			{
+				timeMs: editor.playhead,
+				active: editor.animationActive,
+			}
 		);
 		if (hit.node) {
 			if (!editor.selectedIds.includes(hit.node.id)) {
@@ -491,7 +499,17 @@
 		if (e.button !== 0 || !renderer) return;
 
 		const selected = editor.selectedNode;
-		const hit = renderer.hitTest(editor.nodes, selected, worldX, worldY, editor.zoom);
+		const hit = renderer.hitTest(
+			editor.nodes,
+			selected,
+			worldX,
+			worldY,
+			editor.zoom,
+			{
+				timeMs: editor.playhead,
+				active: editor.animationActive,
+			}
+		);
 		const additive = e.shiftKey || e.metaKey || e.ctrlKey;
 
 		// Alt-drag duplicates a layer; Alt-drag on empty canvas still pans.
@@ -868,7 +886,17 @@
 	function handleDblClick(e: MouseEvent) {
 		if (editor.previewMode || e.button !== 0 || !renderer) return;
 		const { worldX, worldY } = getCanvasCoords(e);
-		const hit = renderer.hitTest(editor.nodes, editor.selectedNode, worldX, worldY, editor.zoom);
+		const hit = renderer.hitTest(
+			editor.nodes,
+			editor.selectedNode,
+			worldX,
+			worldY,
+			editor.zoom,
+			{
+				timeMs: editor.playhead,
+				active: editor.animationActive,
+			}
+		);
 		if (hit.node) {
 			editor.selectNode(hit.node.id);
 			editor.showRightSidebar = true;
