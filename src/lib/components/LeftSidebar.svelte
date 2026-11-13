@@ -21,7 +21,7 @@
 		PlusCircle,
 	} from '@lucide/svelte';
 
-	let activeTab = $state('layers');
+	let activeTab = $state('elements');
 
 	const expanded = new SvelteSet<string>();
 	const known = new Set<string>();
