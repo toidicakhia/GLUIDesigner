@@ -91,6 +91,34 @@
 		selected && editor.findParent(selected.id)?.parent ? 'parent' : 'screen'
 	);
 
+	const activeKeyframe = $derived.by(() => {
+		const kf = editor.selectedKeyframe;
+		if (!kf || !selected || kf.nodeId !== selected.id) return null;
+		return kf;
+	});
+
+	const keyframeDisplayValues = $derived.by(() => {
+		if (!activeKeyframe || !selected?.animation?.tracks) return null;
+		const tracks = selected.animation.tracks;
+		const kfItem = tracks[activeKeyframe.property]?.find((t) => t.id === activeKeyframe.id);
+		if (!kfItem) return null;
+		const kfTime = kfItem.time;
+
+		const findVal = (prop: 'x' | 'y' | 'scale' | 'opacity' | 'rotation') => {
+			if (activeKeyframe.property === prop) return kfItem.value;
+			const match = tracks[prop]?.find((t) => Math.abs(t.time - kfTime) <= 5);
+			return match?.value;
+		};
+
+		return {
+			x: findVal('x'),
+			y: findVal('y'),
+			scale: findVal('scale'),
+			opacity: findVal('opacity'),
+			rotation: findVal('rotation'),
+		};
+	});
+
 	onDestroy(() => {
 		if (svgTimer) clearTimeout(svgTimer);
 	});
@@ -141,6 +169,27 @@
 		if (!node) return;
 		const value = parseFloat(raw);
 		if (!Number.isFinite(value)) return;
+
+		// If a keyframe for position x or y is selected, update that keyframe value
+		if (activeKeyframe && (key === 'x' || key === 'y')) {
+			const anim = node.animation;
+			const kfItem = anim?.tracks?.[activeKeyframe.property]?.find((t) => t.id === activeKeyframe.id);
+			if (kfItem) {
+				const kfTime = kfItem.time;
+				const otherProp = key === 'x' ? 'y' : 'x';
+				let targetKeyframeId = activeKeyframe.property === key ? activeKeyframe.id : undefined;
+
+				if (!targetKeyframeId && anim?.tracks?.[key]) {
+					const matched = anim.tracks[key].find((t) => Math.abs(t.time - kfTime) <= 5);
+					targetKeyframeId = matched?.id;
+				}
+
+				if (targetKeyframeId) {
+					editor.updateKeyframe(node.id, key, targetKeyframeId, { value: Math.round(value) });
+					return;
+				}
+			}
+		}
 
 		if (key === 'x' || key === 'y') {
 			editor.moveNode(
@@ -752,9 +801,9 @@
 							<span class="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 font-mono text-[10px] text-muted-foreground">X</span>
 							<Input
 								type="number"
-								value={Math.round(selected.transform.x)}
+								value={Math.round(keyframeDisplayValues?.x ?? selected.transform.x)}
 								onchange={(e) => updateTransform('x', e.currentTarget.value)}
-								class="h-8 pl-6 font-mono text-xs tabular-nums"
+								class="h-8 pl-6 font-mono text-xs tabular-nums {keyframeDisplayValues?.x !== undefined ? 'border-primary ring-1 ring-primary/30' : ''}"
 								aria-label="X position"
 							/>
 						</div>
@@ -762,9 +811,9 @@
 							<span class="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 font-mono text-[10px] text-muted-foreground">Y</span>
 							<Input
 								type="number"
-								value={Math.round(selected.transform.y)}
+								value={Math.round(keyframeDisplayValues?.y ?? selected.transform.y)}
 								onchange={(e) => updateTransform('y', e.currentTarget.value)}
-								class="h-8 pl-6 font-mono text-xs tabular-nums"
+								class="h-8 pl-6 font-mono text-xs tabular-nums {keyframeDisplayValues?.y !== undefined ? 'border-primary ring-1 ring-primary/30' : ''}"
 								aria-label="Y position"
 							/>
 						</div>
@@ -788,6 +837,71 @@
 								onchange={(e) => updateTransform('height', e.currentTarget.value)}
 								class="h-8 pl-6 font-mono text-xs tabular-nums"
 								aria-label="Height"
+							/>
+						</div>
+					</div>
+
+					<div class="grid grid-cols-2 gap-2">
+						<div class="relative">
+							<span class="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 font-mono text-[10px] text-muted-foreground">Rot</span>
+							<Input
+								type="number"
+								value={Math.round(keyframeDisplayValues?.rotation ?? selected.transform.rotation ?? 0)}
+								onchange={(e) => {
+									const val = parseFloat(e.currentTarget.value) || 0;
+									if (activeKeyframe) {
+										const anim = selected.animation;
+										const kfItem = anim?.tracks?.[activeKeyframe.property]?.find((t) => t.id === activeKeyframe.id);
+										if (kfItem) {
+											const kfTime = kfItem.time;
+											let targetKfId = activeKeyframe.property === 'rotation' ? activeKeyframe.id : undefined;
+											if (!targetKfId && anim?.tracks?.rotation) {
+												targetKfId = anim.tracks.rotation.find((t) => Math.abs(t.time - kfTime) <= 5)?.id;
+											}
+											if (targetKfId) {
+												editor.updateKeyframe(selected.id, 'rotation', targetKfId, { value: Math.round(val) });
+												return;
+											}
+										}
+									}
+									update((node) => {
+										node.transform.rotation = val;
+									});
+								}}
+								class="h-8 pl-8 font-mono text-xs tabular-nums {keyframeDisplayValues?.rotation !== undefined ? 'border-primary ring-1 ring-primary/30' : ''}"
+								aria-label="Rotation angle in degrees"
+							/>
+						</div>
+						<div class="relative">
+							<span class="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 font-mono text-[10px] text-muted-foreground">Scl%</span>
+							<Input
+								type="number"
+								min="5"
+								max="400"
+								value={Math.round((keyframeDisplayValues?.scale ?? 1) * 100)}
+								onchange={(e) => {
+									const val = parseFloat(e.currentTarget.value) || 100;
+									const newScale = Math.max(0.05, Math.min(4, Math.round(val) / 100));
+									if (activeKeyframe) {
+										const anim = selected.animation;
+										const kfItem = anim?.tracks?.[activeKeyframe.property]?.find((t) => t.id === activeKeyframe.id);
+										if (kfItem) {
+											const kfTime = kfItem.time;
+											let targetKfId = activeKeyframe.property === 'scale' ? activeKeyframe.id : undefined;
+											if (!targetKfId && anim?.tracks?.scale) {
+												targetKfId = anim.tracks.scale.find((t) => Math.abs(t.time - kfTime) <= 5)?.id;
+											}
+											if (targetKfId) {
+												editor.updateKeyframe(selected.id, 'scale', targetKfId, { value: newScale });
+												return;
+											}
+										}
+									}
+								}}
+								disabled={keyframeDisplayValues?.scale === undefined}
+								class="h-8 pl-9 font-mono text-xs tabular-nums {keyframeDisplayValues?.scale !== undefined ? 'border-primary ring-1 ring-primary/30' : 'opacity-60'}"
+								title={keyframeDisplayValues?.scale !== undefined ? 'Keyframe scale percent' : 'Select a scale keyframe in the timeline to edit'}
+								aria-label="Scale percent"
 							/>
 						</div>
 					</div>
@@ -1141,9 +1255,9 @@
 
 					<div class="space-y-1">
 						<div class="flex items-center justify-between text-[10px] text-muted-foreground">
-							<span class="font-medium">Opacity</span>
+							<span class="font-medium">Opacity {keyframeDisplayValues?.opacity !== undefined ? '(Keyframe)' : ''}</span>
 							<span class="font-mono tabular-nums">
-								{Math.round((selected.style.opacity ?? 1) * 100)}%
+								{Math.round((keyframeDisplayValues?.opacity ?? selected.style.opacity ?? 1) * 100)}%
 							</span>
 						</div>
 						<Slider
@@ -1151,11 +1265,29 @@
 							min={0}
 							max={100}
 							step={1}
-							value={Math.round((selected.style.opacity ?? 1) * 100)}
-							onValueChange={(value) =>
+							value={Math.round((keyframeDisplayValues?.opacity ?? selected.style.opacity ?? 1) * 100)}
+							onValueChange={(value) => {
+								if (activeKeyframe) {
+									const anim = selected.animation;
+									const kfItem = anim?.tracks?.[activeKeyframe.property]?.find((t) => t.id === activeKeyframe.id);
+									if (kfItem) {
+										const kfTime = kfItem.time;
+										let targetKfId = activeKeyframe.property === 'opacity' ? activeKeyframe.id : undefined;
+										if (!targetKfId && anim?.tracks?.opacity) {
+											targetKfId = anim.tracks.opacity.find((t) => Math.abs(t.time - kfTime) <= 5)?.id;
+										}
+										if (targetKfId) {
+											editor.updateKeyframe(selected.id, 'opacity', targetKfId, {
+												value: Math.min(1, Math.max(0, value / 100)),
+											});
+											return;
+										}
+									}
+								}
 								update((node) => {
 									node.style.opacity = Math.min(1, Math.max(0, value / 100));
-								})}
+								});
+							}}
 							aria-label="Opacity"
 						/>
 					</div>
