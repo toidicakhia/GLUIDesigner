@@ -1103,7 +1103,7 @@
 	});
 </script>
 
-<div bind:this={containerEl} class="relative h-full flex-1 select-none overflow-hidden bg-ps-canvas">
+<div bind:this={containerEl} class="relative h-full flex-1 select-none overflow-hidden bg-muted/20">
 	<canvas
 		bind:this={canvasEl}
 		onmousedown={handleMouseDown}
