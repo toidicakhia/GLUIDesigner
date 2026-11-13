@@ -447,7 +447,11 @@
 					{/snippet}
 				</DropdownMenu.Trigger>
 
-				<DropdownMenu.Content align="start" sideOffset={0} class="ps-menu-surface !w-auto">
+				<DropdownMenu.Content
+					align="start"
+					sideOffset={0}
+					class="ps-menu-surface !w-auto outline-none ring-0"
+				>
 					{#each menu.items as entry}
 						{#if entry.kind === 'separator'}
 							<DropdownMenu.Separator class="bg-ps-border" />

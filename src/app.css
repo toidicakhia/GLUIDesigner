@@ -237,7 +237,7 @@
   }
 
   .ps-menu-surface {
-    @apply min-w-[224px] rounded-[3px] border border-black/30 bg-ps-options p-1 text-[11px] text-ps-text shadow-[var(--ps-shadow)];
+    @apply min-w-[224px] rounded-[3px] bg-ps-options p-1 text-[11px] text-ps-text shadow-[var(--ps-shadow)];
   }
 
   .ps-menu-item {
