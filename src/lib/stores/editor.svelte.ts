@@ -738,10 +738,13 @@ class EditorState {
 	): UINode {
 		this.recordHistory(true);
 		const node = createNode(type);
-		node.transform.x = bounds.x;
-		node.transform.y = bounds.y;
-		node.transform.width = Math.max(1, bounds.width);
-		node.transform.height = Math.max(1, bounds.height);
+		const baseX = node.transform.x;
+		const baseY = node.transform.y;
+		const targetX = Math.round(bounds.x);
+		const targetY = Math.round(bounds.y);
+		node.transform.width = Math.max(1, Math.round(bounds.width));
+		node.transform.height = Math.max(1, Math.round(bounds.height));
+		this.offsetSubtree(node, targetX - baseX, targetY - baseY);
 
 		if (parentId) {
 			const parent = this.findNode(parentId);
@@ -1391,7 +1394,7 @@ class EditorState {
 		if (axis === 'horizontal') {
 			if (node.anchors.horizontal === 'left') {
 				const dx = bounds.x + inset - node.transform.x;
-				this.offsetSubtree(node, dx, 0);
+				this.offsetSubtree(node, Math.round(dx), 0);
 			} else if (node.anchors.horizontal === 'center') {
 				const dx = bounds.x + (bounds.width - node.transform.width) / 2 - node.transform.x;
 				this.offsetSubtree(node, Math.round(dx), 0);
@@ -1407,7 +1410,7 @@ class EditorState {
 		} else {
 			if (node.anchors.vertical === 'top') {
 				const dy = bounds.y + inset - node.transform.y;
-				this.offsetSubtree(node, 0, dy);
+				this.offsetSubtree(node, 0, Math.round(dy));
 			} else if (node.anchors.vertical === 'center') {
 				const dy = bounds.y + (bounds.height - node.transform.height) / 2 - node.transform.y;
 				this.offsetSubtree(node, 0, Math.round(dy));
