@@ -1295,9 +1295,13 @@
 									{#each ANIMATION_TRIGGERS as option (option.value)}
 										<button
 											onclick={() =>
-												updateAnimation(
-													(anim) => (anim.trigger = option.value)
-												)}
+												updateAnimation((anim) => {
+													const wasPreset = !isCustomAnimation(anim);
+													anim.trigger = option.value;
+													if (anim.tracks && wasPreset) {
+														anim.tracks = presetTracks(anim);
+													}
+												})}
 											aria-pressed={animation.trigger === option.value}
 											class={segmentedClass(animation.trigger === option.value)}
 										>
