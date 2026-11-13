@@ -591,7 +591,7 @@
 			class="flex h-6 items-center gap-1 rounded-[2px] px-1.5 text-[11px] transition-colors hover:bg-ps-hover {saveFailed
 				? 'text-red-400'
 				: saveFeedback
-					? 'text-emerald-500'
+					? 'text-ps-text'
 					: 'text-ps-text'}"
 			title={saveFailed ? 'Session could not be saved' : 'Save session (Ctrl+S)'}
 		>
@@ -610,7 +610,7 @@
 		<button
 			type="button"
 			onclick={onExport}
-			class="flex h-6 items-center gap-1 rounded-[2px] bg-ps-accent px-2 text-[11px] font-medium text-ps-accent-foreground transition-colors hover:brightness-110 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/60"
+			class="flex h-6 items-center gap-1 rounded-[2px] bg-ps-accent px-2 text-[11px] font-medium text-ps-accent-foreground transition-colors hover:bg-ps-accent/90 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ps-accent-foreground/60"
 			title="Export code, JSON or PNG (Ctrl+E)"
 		>
 			<Code2 class="size-3.5" />

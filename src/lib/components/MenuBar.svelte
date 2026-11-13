@@ -427,7 +427,7 @@
 >
 	<div class="flex min-w-0 items-center gap-1">
 		<div
-			class="mr-1 grid size-4 shrink-0 place-items-center rounded-[2px] bg-ps-accent text-[9px] font-bold leading-none text-white"
+			class="mr-1 grid size-4 shrink-0 place-items-center rounded-[2px] bg-ps-accent text-[9px] font-bold leading-none text-ps-accent-foreground"
 			aria-hidden="true"
 		>
 			G

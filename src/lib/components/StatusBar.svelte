@@ -169,8 +169,8 @@
 				class="size-1.5 rounded-full {editor.saveError
 					? 'bg-red-400'
 					: editor.unsavedChanges
-						? 'bg-amber-400'
-						: 'bg-emerald-500'}"
+						? 'bg-ps-muted'
+						: 'bg-ps-text'}"
 			></span>
 			<span class="hidden sm:inline">{saveLabel}</span>
 		</span>
