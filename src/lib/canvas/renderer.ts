@@ -59,25 +59,25 @@ interface AnimationContext {
 
 const PALETTES: Record<CanvasTheme, CanvasPalette> = {
 	dark: {
-		workspace: '#242424',
-		screen: '#101010',
-		screenBorder: '#343434',
-		screenShadow: 'rgba(0, 0, 0, 0.6)',
-		grid: 'rgba(255, 255, 255, 0.05)',
-		selection: '#fafafa',
-		badgeFill: '#fafafa',
-		badgeText: '#171717',
-		handleFill: '#171717',
+		workspace: '#000000',
+		screen: '#000000',
+		screenBorder: 'rgba(255, 255, 255, 0.18)',
+		screenShadow: 'rgba(0, 0, 0, 0.8)',
+		grid: 'rgba(255, 255, 255, 0.08)',
+		selection: '#ffffff',
+		badgeFill: '#ffffff',
+		badgeText: '#000000',
+		handleFill: '#000000',
 	},
 	light: {
-		workspace: '#d6d6d6',
+		workspace: '#ffffff',
 		screen: '#ffffff',
-		screenBorder: '#bdbdbd',
-		screenShadow: 'rgba(0, 0, 0, 0.08)',
-		grid: 'rgba(0, 0, 0, 0.06)',
-		selection: '#181818',
-		badgeFill: '#181818',
-		badgeText: '#fafafa',
+		screenBorder: 'rgba(0, 0, 0, 0.18)',
+		screenShadow: 'rgba(0, 0, 0, 0.12)',
+		grid: 'rgba(0, 0, 0, 0.08)',
+		selection: '#000000',
+		badgeFill: '#000000',
+		badgeText: '#ffffff',
 		handleFill: '#ffffff',
 	},
 };
@@ -175,7 +175,13 @@ export class CanvasRenderer {
 		}
 
 		if (viewport.guides && (viewport.guides.x !== null || viewport.guides.y !== null)) {
-			this.drawGuides(viewport.guides, screen.width, screen.height, viewport.zoom);
+			this.drawGuides(
+				viewport.guides,
+				screen.width,
+				screen.height,
+				viewport.zoom,
+				palette.selection
+			);
 		}
 
 		if (viewport.showSelection !== false) {
@@ -206,8 +212,10 @@ export class CanvasRenderer {
 	) {
 		const { ctx } = this;
 		ctx.save();
-		ctx.fillStyle = 'rgba(128, 128, 128, 0.10)';
+		ctx.fillStyle = color;
+		ctx.globalAlpha = 0.08;
 		ctx.fillRect(rect.x, rect.y, rect.width, rect.height);
+		ctx.globalAlpha = 1;
 		ctx.strokeStyle = color;
 		ctx.lineWidth = 1 / zoom;
 		ctx.setLineDash([4 / zoom, 3 / zoom]);
@@ -251,11 +259,12 @@ export class CanvasRenderer {
 		guides: { x: number | null; y: number | null },
 		width: number,
 		height: number,
-		zoom: number
+		zoom: number,
+		color: string
 	) {
 		const { ctx } = this;
 		ctx.save();
-		ctx.strokeStyle = '#6c6c6c';
+		ctx.strokeStyle = color;
 		ctx.lineWidth = 1 / zoom;
 		ctx.setLineDash([4 / zoom, 4 / zoom]);
 		ctx.beginPath();
@@ -539,7 +548,7 @@ export class CanvasRenderer {
 	private contrastColor(hex: string): string {
 		const { r, g, b } = parseHexColor(hex);
 		const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-		return luminance > 150 ? '#181818' : '#ffffff';
+		return luminance > 150 ? '#000000' : '#ffffff';
 	}
 
 	private renderImage(node: UINode) {

@@ -803,9 +803,9 @@
 		const minor = step / 5;
 		const dark = theme.current === 'dark';
 
-		const background = dark ? 'rgba(18, 18, 18, 0.94)' : 'rgba(250, 250, 250, 0.96)';
-		const tick = dark ? 'rgba(255, 255, 255, 0.28)' : 'rgba(0, 0, 0, 0.22)';
-		const label = dark ? 'rgba(255, 255, 255, 0.55)' : 'rgba(0, 0, 0, 0.55)';
+		const background = dark ? 'rgba(0, 0, 0, 0.94)' : 'rgba(255, 255, 255, 0.96)';
+		const tick = dark ? 'rgba(255, 255, 255, 0.32)' : 'rgba(0, 0, 0, 0.26)';
+		const label = dark ? 'rgba(255, 255, 255, 0.58)' : 'rgba(0, 0, 0, 0.58)';
 
 		const topCtx = rulerTopEl.getContext('2d');
 		if (topCtx) {

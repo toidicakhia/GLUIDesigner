@@ -7,87 +7,87 @@
 
   color-scheme: light;
 
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: #181818;
+  --background: #ffffff;
+  --foreground: #000000;
+  --card: #ffffff;
+  --card-foreground: #000000;
+  --popover: #ffffff;
+  --popover-foreground: #000000;
+  --primary: #000000;
   --primary-foreground: #ffffff;
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.48 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: #181818;
+  --secondary: rgb(0 0 0 / 5%);
+  --secondary-foreground: #000000;
+  --muted: rgb(0 0 0 / 4%);
+  --muted-foreground: rgb(0 0 0 / 56%);
+  --accent: rgb(0 0 0 / 6%);
+  --accent-foreground: #000000;
+  --destructive: #000000;
   --destructive-foreground: #ffffff;
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: #181818;
+  --border: rgb(0 0 0 / 12%);
+  --input: rgb(0 0 0 / 14%);
+  --ring: #000000;
 
-  /* Photoshop-style application chrome */
-  --ps-menubar: #e9e9e9;
-  --ps-options: #f2f2f2;
-  --ps-panel: #f4f4f4;
-  --ps-panel-tab: #e4e4e4;
-  --ps-panel-header: #dedede;
-  --ps-canvas: #d6d6d6;
-  --ps-tabbar: #e9e9e9;
-  --ps-status: #e6e6e6;
-  --ps-border: #c8c8c8;
-  --ps-text: #202020;
-  --ps-muted: #666666;
-  --ps-hover: #dedede;
-  --ps-active: #cfcfcf;
+  /* Monochrome application chrome: only black, white and their alpha tints. */
+  --ps-menubar: #ffffff;
+  --ps-options: #ffffff;
+  --ps-panel: #ffffff;
+  --ps-panel-tab: rgb(0 0 0 / 4%);
+  --ps-panel-header: rgb(0 0 0 / 2.5%);
+  --ps-canvas: rgb(0 0 0 / 3.5%);
+  --ps-tabbar: #ffffff;
+  --ps-status: #ffffff;
+  --ps-border: rgb(0 0 0 / 12%);
+  --ps-text: #000000;
+  --ps-muted: rgb(0 0 0 / 56%);
+  --ps-hover: rgb(0 0 0 / 5%);
+  --ps-active: rgb(0 0 0 / 8%);
   --ps-field: #ffffff;
-  --ps-accent: #181818;
+  --ps-accent: #000000;
   --ps-accent-foreground: #ffffff;
-  --ps-shadow: 0 10px 28px rgb(0 0 0 / 0.18);
+  --ps-shadow: 0 8px 24px rgb(0 0 0 / 0.08);
 }
 
 .dark {
   color-scheme: dark;
 
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: #f2f2f2;
-  --primary-foreground: #141414;
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: #f2f2f2;
-  --destructive-foreground: #141414;
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: #f2f2f2;
+  --background: #000000;
+  --foreground: #ffffff;
+  --card: #000000;
+  --card-foreground: #ffffff;
+  --popover: #000000;
+  --popover-foreground: #ffffff;
+  --primary: #ffffff;
+  --primary-foreground: #000000;
+  --secondary: rgb(255 255 255 / 8%);
+  --secondary-foreground: #ffffff;
+  --muted: rgb(255 255 255 / 6%);
+  --muted-foreground: rgb(255 255 255 / 56%);
+  --accent: rgb(255 255 255 / 10%);
+  --accent-foreground: #ffffff;
+  --destructive: #ffffff;
+  --destructive-foreground: #000000;
+  --border: rgb(255 255 255 / 14%);
+  --input: rgb(255 255 255 / 16%);
+  --ring: #ffffff;
 
-  /* Photoshop-style application chrome */
-  --ps-menubar: #4c4c4c;
-  --ps-options: #535353;
-  --ps-panel: #424242;
-  --ps-panel-tab: #535353;
-  --ps-panel-header: #4a4a4a;
-  --ps-canvas: #242424;
-  --ps-tabbar: #3a3a3a;
-  --ps-status: #282828;
-  --ps-border: #2f2f2f;
-  --ps-text: #e8e8e8;
-  --ps-muted: #b4b4b4;
-  --ps-hover: #5b5b5b;
-  --ps-active: #666666;
-  --ps-field: #2b2b2b;
-  --ps-accent: #f2f2f2;
-  --ps-accent-foreground: #141414;
-  --ps-shadow: 0 12px 32px rgb(0 0 0 / 0.45);
+  /* Monochrome application chrome: only black, white and their alpha tints. */
+  --ps-menubar: #000000;
+  --ps-options: #000000;
+  --ps-panel: #000000;
+  --ps-panel-tab: rgb(255 255 255 / 6%);
+  --ps-panel-header: rgb(255 255 255 / 3%);
+  --ps-canvas: #000000;
+  --ps-tabbar: #000000;
+  --ps-status: #000000;
+  --ps-border: rgb(255 255 255 / 14%);
+  --ps-text: #ffffff;
+  --ps-muted: rgb(255 255 255 / 56%);
+  --ps-hover: rgb(255 255 255 / 8%);
+  --ps-active: rgb(255 255 255 / 14%);
+  --ps-field: rgb(255 255 255 / 4%);
+  --ps-accent: #ffffff;
+  --ps-accent-foreground: #000000;
+  --ps-shadow: 0 10px 30px rgb(0 0 0 / 0.6);
 }
 
 @theme inline {
