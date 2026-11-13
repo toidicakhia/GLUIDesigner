@@ -13,9 +13,12 @@
 	} from '$lib/utils/animation';
 	import type { AnimationProperty, UINode } from '$lib/types/schema';
 	import {
+		ChevronLeft,
 		ChevronRight,
 		Clock,
+		Copy,
 		Diamond,
+		Magnet,
 		Pause,
 		Play,
 		Plus,
@@ -23,6 +26,8 @@
 		RotateCcw,
 		Trash2,
 		X,
+		ZoomIn,
+		ZoomOut,
 	} from '@lucide/svelte';
 
 	interface TimelineRow {
@@ -77,10 +82,12 @@
 
 	let staggerStep = $state(100);
 	let expanded = $state<string[]>([]);
-	let laneEl = $state<HTMLDivElement | null>(null);
+	let laneInnerEl = $state<HTMLDivElement | null>(null);
 	let labelScrollEl = $state<HTMLDivElement | null>(null);
 	let laneScrollEl = $state<HTMLDivElement | null>(null);
 	let scrubbing = false;
+	let snapToTicks = $state(true);
+	let zoomLevel = $state(1); // 1x to 4x zoom
 	let drag: {
 		mode: 'clip' | 'resize';
 		id: string;
@@ -97,12 +104,15 @@
 		startTime: number;
 		msPerPx: number;
 	} | null = null;
-	let gestureStarted = false;
-	let selectedKeyframe = $state<{
+	let valueDrag: {
 		nodeId: string;
 		property: AnimationProperty;
 		id: string;
-	} | null>(null);
+		startX: number;
+		startValue: number;
+	} | null = null;
+	let gestureStarted = false;
+	const selectedKeyframe = $derived(editor.selectedKeyframe);
 
 	const entries = $derived.by<TimelineEntry[]>(() => {
 		const list: TimelineEntry[] = [];
@@ -173,8 +183,8 @@
 	}
 
 	function seekFromClientX(clientX: number) {
-		if (!laneEl) return;
-		const rect = laneEl.getBoundingClientRect();
+		if (!laneInnerEl) return;
+		const rect = laneInnerEl.getBoundingClientRect();
 		const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
 		editor.seekAnimation(ratio * duration);
 	}
@@ -198,7 +208,7 @@
 		editor.selectNode(node.id);
 		editor.pauseAnimations();
 		gestureStarted = false;
-		const width = laneEl?.getBoundingClientRect().width ?? 1;
+		const width = laneInnerEl?.getBoundingClientRect().width ?? 1;
 		drag = {
 			mode,
 			id: node.id,
@@ -220,9 +230,13 @@
 		event.stopPropagation();
 		editor.selectNode(node.id);
 		editor.pauseAnimations();
-		selectedKeyframe = { nodeId: node.id, property, id: keyframeId };
+		editor.selectedKeyframe = { nodeId: node.id, property, id: keyframeId };
+		const animation = node.animation;
+		if (animation) {
+			editor.seekAnimation(animation.delay + startTime);
+		}
 		gestureStarted = false;
-		const width = laneEl?.getBoundingClientRect().width ?? 1;
+		const width = laneInnerEl?.getBoundingClientRect().width ?? 1;
 		keyDrag = {
 			nodeId: node.id,
 			property,
@@ -233,7 +247,51 @@
 		};
 	}
 
+	function startValueDrag(
+		event: PointerEvent,
+		nodeId: string,
+		property: AnimationProperty,
+		keyframeId: string,
+		currentValue: number
+	) {
+		event.preventDefault();
+		event.stopPropagation();
+		gestureStarted = false;
+		valueDrag = {
+			nodeId,
+			property,
+			id: keyframeId,
+			startX: event.clientX,
+			startValue: currentValue,
+		};
+	}
+
 	function handlePointerMove(event: PointerEvent) {
+		if (valueDrag) {
+			const deltaX = event.clientX - valueDrag.startX;
+			if (!gestureStarted) {
+				if (Math.abs(deltaX) < 2) return;
+				editor.beginAnimationGesture();
+				gestureStarted = true;
+			}
+			const prop = valueDrag.property;
+			const speed = event.shiftKey ? 0.2 : 1;
+			let displayChange = deltaX * speed;
+			if (prop === 'scale' || prop === 'opacity') {
+				displayChange = Math.round(displayChange);
+			} else if (prop === 'rotation') {
+				displayChange = Math.round(displayChange);
+			} else {
+				displayChange = Math.round(displayChange);
+			}
+			const currentDisplay = animationPropertyDisplay(prop, valueDrag.startValue);
+			const newDisplay = currentDisplay + displayChange;
+			const internalVal = animationPropertyFromDisplay(prop, newDisplay);
+			editor.updateKeyframe(valueDrag.nodeId, valueDrag.property, valueDrag.id, {
+				value: internalVal,
+			});
+			return;
+		}
 		if (keyDrag) {
 			const delta = event.clientX - keyDrag.startX;
 			if (!gestureStarted) {
@@ -241,9 +299,13 @@
 				editor.beginAnimationGesture();
 				gestureStarted = true;
 			}
-			const time = Math.round(
-				(keyDrag.startTime + delta * keyDrag.msPerPx) / 5
-			) * 5;
+			let rawTime = keyDrag.startTime + delta * keyDrag.msPerPx;
+			if (snapToTicks && !event.altKey) {
+				const spacing = duration / 20;
+				const snapInterval = spacing >= 1000 ? 50 : spacing >= 500 ? 25 : 10;
+				rawTime = Math.round(rawTime / snapInterval) * snapInterval;
+			}
+			const time = Math.round(rawTime / 5) * 5;
 			editor.updateKeyframe(keyDrag.nodeId, keyDrag.property, keyDrag.id, {
 				time,
 			});
@@ -266,10 +328,11 @@
 	}
 
 	function handlePointerUp() {
-		if (drag || keyDrag) editor.endAnimationGesture();
+		if (drag || keyDrag || valueDrag) editor.endAnimationGesture();
 		else if (scrubbing) editor.endHistoryGesture();
 		drag = null;
 		keyDrag = null;
+		valueDrag = null;
 		scrubbing = false;
 		gestureStarted = false;
 	}
@@ -280,6 +343,95 @@
 		editor.pauseAnimations();
 		const direction = event.key === 'ArrowLeft' ? -1 : 1;
 		editor.seekAnimation(editor.playhead + direction * (event.shiftKey ? 250 : 50));
+	}
+
+	function handleWindowKeyDown(event: KeyboardEvent) {
+		// Don't intercept if user is typing in an input
+		const tag = (event.target as HTMLElement)?.tagName?.toLowerCase();
+		if (tag === 'input' || tag === 'select' || tag === 'textarea') return;
+
+		if (event.code === 'Space') {
+			event.preventDefault();
+			editor.toggleAnimations();
+			return;
+		}
+
+		if (selectedKeyframe && (event.key === 'Delete' || event.key === 'Backspace')) {
+			event.preventDefault();
+			const sel = selectedData;
+			if (sel && sel.track.length > 1) {
+				editor.removeKeyframe(sel.node.id, sel.property, sel.keyframe.id);
+				editor.selectedKeyframe = null;
+			}
+			return;
+		}
+
+		if (selectedKeyframe && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'd') {
+			event.preventDefault();
+			duplicateSelectedKeyframe();
+			return;
+		}
+
+		if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+			event.preventDefault();
+			editor.pauseAnimations();
+			const dir = event.key === 'ArrowLeft' ? -1 : 1;
+			editor.seekAnimation(editor.playhead + dir * (event.shiftKey ? 250 : 50));
+		}
+	}
+
+	function duplicateSelectedKeyframe() {
+		if (!selectedKeyframe) return;
+		const newId = editor.duplicateKeyframe(
+			selectedKeyframe.nodeId,
+			selectedKeyframe.property,
+			selectedKeyframe.id,
+			100
+		);
+		if (newId) {
+			editor.selectedKeyframe = {
+				nodeId: selectedKeyframe.nodeId,
+				property: selectedKeyframe.property,
+				id: newId,
+			};
+		}
+	}
+
+	function jumpToKeyframe(direction: 'prev' | 'next') {
+		const curTime = playhead;
+		let bestTime: number | null = null;
+		let minDiff = Infinity;
+
+		for (const row of rows) {
+			const anim = row.node.animation;
+			if (!anim) continue;
+			const delay = anim.delay;
+			for (const option of ANIMATION_PROPERTIES) {
+				const track = anim.tracks?.[option.value];
+				if (!track) continue;
+				for (const kf of track) {
+					const t = delay + kf.time;
+					if (direction === 'prev' && t < curTime - 5) {
+						const diff = curTime - t;
+						if (diff < minDiff) {
+							minDiff = diff;
+							bestTime = t;
+						}
+					} else if (direction === 'next' && t > curTime + 5) {
+						const diff = t - curTime;
+						if (diff < minDiff) {
+							minDiff = diff;
+							bestTime = t;
+						}
+					}
+				}
+			}
+		}
+
+		if (bestTime !== null) {
+			editor.pauseAnimations();
+			editor.seekAnimation(bestTime);
+		}
 	}
 
 	function openInspector(node: UINode) {
@@ -301,10 +453,10 @@
 		node: UINode,
 		property: AnimationProperty
 	) {
-		if (!laneEl) return;
+		if (!laneInnerEl) return;
 		const animation = node.animation;
 		if (!animation) return;
-		const rect = laneEl.getBoundingClientRect();
+		const rect = laneInnerEl.getBoundingClientRect();
 		const ratio = Math.min(
 			1,
 			Math.max(0, (event.clientX - rect.left) / rect.width)
@@ -315,7 +467,7 @@
 			Math.max(0, globalTime - animation.delay)
 		);
 		const id = editor.addKeyframe(node.id, property, localTime);
-		if (id) selectedKeyframe = { nodeId: node.id, property, id };
+		if (id) editor.selectedKeyframe = { nodeId: node.id, property, id };
 		if (!expanded.includes(node.id)) expanded = [...expanded, node.id];
 	}
 
@@ -328,7 +480,7 @@
 				? elapsed % animation.duration
 				: Math.min(elapsed, animation.duration);
 		const id = editor.addKeyframe(node.id, property, localTime);
-		if (id) selectedKeyframe = { nodeId: node.id, property, id };
+		if (id) editor.selectedKeyframe = { nodeId: node.id, property, id };
 	}
 
 	function convertAndExpand(node: UINode) {
@@ -411,6 +563,24 @@
 		</button>
 		<button
 			type="button"
+			class="flex size-6 items-center justify-center rounded-[2px] text-ps-muted transition-colors hover:bg-ps-hover hover:text-ps-text"
+			onclick={() => jumpToKeyframe('prev')}
+			title="Jump to previous keyframe"
+			aria-label="Previous keyframe"
+		>
+			<ChevronLeft class="size-3.5" />
+		</button>
+		<button
+			type="button"
+			class="flex size-6 items-center justify-center rounded-[2px] text-ps-muted transition-colors hover:bg-ps-hover hover:text-ps-text"
+			onclick={() => jumpToKeyframe('next')}
+			title="Jump to next keyframe"
+			aria-label="Next keyframe"
+		>
+			<ChevronRight class="size-3.5" />
+		</button>
+		<button
+			type="button"
 			class="flex size-6 items-center justify-center rounded-[2px] transition-colors hover:bg-ps-hover {editor.loopPlayback
 				? 'bg-ps-active text-ps-text'
 				: 'text-ps-muted hover:text-ps-text'}"
@@ -428,6 +598,50 @@
 		</span>
 
 		<div class="ml-auto flex items-center gap-1">
+			<!-- Snapping toggle -->
+			<button
+				type="button"
+				class="flex h-5 items-center gap-1 rounded-[2px] border border-ps-border px-1.5 text-[10px] transition-colors {snapToTicks
+					? 'bg-ps-active text-ps-text'
+					: 'bg-ps-field text-ps-muted hover:bg-ps-hover hover:text-ps-text'}"
+				onclick={() => (snapToTicks = !snapToTicks)}
+				title="Snap keyframe dragging to grid ticks (hold Alt to bypass)"
+				aria-label="Toggle snap to ticks"
+				aria-pressed={snapToTicks}
+			>
+				<Magnet class="size-3" />
+				<span class="hidden sm:inline">Snap</span>
+			</button>
+
+			<!-- Zoom Controls -->
+			<div class="flex items-center rounded-[2px] border border-ps-border bg-ps-field">
+				<button
+					type="button"
+					class="flex size-5 items-center justify-center text-ps-muted transition-colors hover:bg-ps-hover hover:text-ps-text disabled:opacity-30"
+					onclick={() => (zoomLevel = Math.max(1, Math.round((zoomLevel - 0.5) * 10) / 10))}
+					disabled={zoomLevel <= 1}
+					title="Zoom out timeline"
+					aria-label="Zoom out timeline"
+				>
+					<ZoomOut class="size-3" />
+				</button>
+				<span class="w-7 text-center font-mono text-[9px] text-ps-text">
+					{zoomLevel}x
+				</span>
+				<button
+					type="button"
+					class="flex size-5 items-center justify-center text-ps-muted transition-colors hover:bg-ps-hover hover:text-ps-text disabled:opacity-30"
+					onclick={() => (zoomLevel = Math.min(4, Math.round((zoomLevel + 0.5) * 10) / 10))}
+					disabled={zoomLevel >= 4}
+					title="Zoom in timeline"
+					aria-label="Zoom in timeline"
+				>
+					<ZoomIn class="size-3" />
+				</button>
+			</div>
+
+			<span class="mx-0.5 h-3 w-px bg-ps-border"></span>
+
 			<label class="flex items-center gap-1 text-[10px] text-ps-muted">
 				<span class="hidden lg:inline">Speed</span>
 				<select
@@ -581,148 +795,168 @@
 			</div>
 		</div>
 
-		<div bind:this={laneEl} class="relative flex min-w-0 flex-1 flex-col">
-			<button
-				type="button"
-				role="slider"
-				class="relative block h-6 w-full shrink-0 cursor-ew-resize border-b border-ps-border bg-ps-options/60"
-				onpointerdown={startScrub}
-				onkeydown={handleScrubKey}
-				aria-label="Animation playhead"
-				aria-valuemin={0}
-				aria-valuemax={duration}
-				aria-valuenow={Math.round(playhead)}
-				title="Drag to scrub, arrow keys to step"
-			>
-				{#each ticks as tick (tick)}
-					<span
-						class="pointer-events-none absolute top-0 h-full border-l border-ps-border/50"
-						style:left={`${(tick / duration) * 100}%`}
-					>
-						<span
-							class="absolute top-0.5 font-mono text-[8px] text-ps-muted {tick === duration
-								? 'right-1'
-								: 'left-1'}"
-						>
-							{formatTick(tick)}
-						</span>
-					</span>
-				{/each}
-			</button>
-
+		<div
+			bind:this={laneScrollEl}
+			onscroll={() => syncScroll('lanes')}
+			class="relative min-w-0 flex-1 overflow-x-auto overflow-y-auto"
+		>
 			<div
-				bind:this={laneScrollEl}
-				onscroll={() => syncScroll('lanes')}
-				class="min-h-0 flex-1 overflow-y-auto"
+				bind:this={laneInnerEl}
+				class="relative min-h-full"
+				style:width={`${zoomLevel * 100}%`}
 			>
-				{#each entries as entry (entry.kind + entry.node.id + (entry.property ?? ''))}
-					{#if entry.kind === 'layer'}
-						{@const animation = entry.node.animation}
-						<div
-							class="relative h-7 border-b border-ps-border/60 {editor.selectedIds.includes(
-								entry.node.id
-							)
-								? 'bg-ps-hover'
-								: ''}"
+				<button
+					type="button"
+					role="slider"
+					class="relative block h-6 w-full shrink-0 cursor-ew-resize border-b border-ps-border bg-ps-options/60"
+					onpointerdown={startScrub}
+					onkeydown={handleScrubKey}
+					aria-label="Animation playhead"
+					aria-valuemin={0}
+					aria-valuemax={duration}
+					aria-valuenow={Math.round(playhead)}
+					title="Drag to scrub, arrow keys to step"
+				>
+					{#each ticks as tick (tick)}
+						<span
+							class="pointer-events-none absolute top-0 h-full border-l border-ps-border/50"
+							style:left={`${(tick / duration) * 100}%`}
 						>
-							{#if animation}
-								<div
-									class="absolute top-1.5 h-4 overflow-hidden rounded-[2px] border border-ps-border bg-ps-field shadow-sm"
-									style:left={`${(animation.delay / duration) * 100}%`}
-									style:width={`max(8px, ${(animation.duration / duration) * 100}%)`}
-									title={`${entry.node.name} · ${animation.preset} · ${animation.duration}ms`}
-								>
-									<button
-										type="button"
-										class="absolute inset-y-0 left-0 right-1.5 flex items-center overflow-hidden px-1 text-left"
-										onpointerdown={(e) => startClipDrag(e, entry.node, 'clip')}
-										ondblclick={() => toggleExpanded(entry.node.id)}
-										aria-label={`Move ${entry.node.name} animation clip`}
+							<span
+								class="absolute top-0.5 font-mono text-[8px] text-ps-muted {tick === duration
+									? 'right-1'
+									: 'left-1'}"
+							>
+								{formatTick(tick)}
+							</span>
+						</span>
+					{/each}
+				</button>
+
+				<div>
+					{#each entries as entry (entry.kind + entry.node.id + (entry.property ?? ''))}
+						{#if entry.kind === 'layer'}
+							{@const animation = entry.node.animation}
+							<div
+								class="relative h-7 border-b border-ps-border/60 {editor.selectedIds.includes(
+									entry.node.id
+								)
+									? 'bg-ps-hover'
+									: ''}"
+							>
+								{#if animation}
+									<div
+										class="absolute top-1.5 h-4 overflow-hidden rounded-[2px] border border-ps-border bg-ps-field shadow-sm"
+										style:left={`${(animation.delay / duration) * 100}%`}
+										style:width={`max(8px, ${(animation.duration / duration) * 100}%)`}
+										title={`${entry.node.name} · ${animation.preset} · ${animation.duration}ms`}
 									>
-										<span class="truncate text-[9px] uppercase tracking-wide text-ps-muted">
-											{hasAnimationTracks(animation) ? 'keys' : animation.preset}
-										</span>
-									</button>
-									<button
-										type="button"
-										class="absolute inset-y-0 right-0 w-1.5 cursor-ew-resize bg-ps-border/70 transition-colors hover:bg-ps-muted"
-										onpointerdown={(e) => startClipDrag(e, entry.node, 'resize')}
-										aria-label={`Resize ${entry.node.name} animation clip`}
-									></button>
-								</div>
-							{/if}
-						</div>
-					{:else}
-						{@const property = entry.property ?? 'opacity'}
-						{@const animation = entry.node.animation}
-						{@const track = animation?.tracks?.[property]}
-						<div class="relative h-[22px] border-b border-ps-border/40">
+										<button
+											type="button"
+											class="absolute inset-y-0 left-0 right-1.5 flex items-center overflow-hidden px-1 text-left"
+											onpointerdown={(e) => startClipDrag(e, entry.node, 'clip')}
+											ondblclick={() => toggleExpanded(entry.node.id)}
+											aria-label={`Move ${entry.node.name} animation clip`}
+										>
+											<span class="truncate text-[9px] uppercase tracking-wide text-ps-muted">
+												{hasAnimationTracks(animation) ? 'keys' : animation.preset}
+											</span>
+										</button>
+										<button
+											type="button"
+											class="absolute inset-y-0 right-0 w-1.5 cursor-ew-resize bg-ps-border/70 transition-colors hover:bg-ps-muted"
+											onpointerdown={(e) => startClipDrag(e, entry.node, 'resize')}
+											aria-label={`Resize ${entry.node.name} animation clip`}
+										></button>
+									</div>
+								{/if}
+							</div>
+						{:else}
+							{@const property = entry.property ?? 'opacity'}
+							{@const animation = entry.node.animation}
+							{@const track = animation?.tracks?.[property]}
+							{@const sortedTrack = track ? [...track].sort((a, b) => a.time - b.time) : []}
+							<div class="relative h-[22px] border-b border-ps-border/40">
+								<button
+									type="button"
+									class="absolute inset-0 h-full w-full cursor-crosshair"
+									ondblclick={(e) => addKeyframeAt(e, entry.node, property)}
+									title={`Double-click to add a ${animationProperty(property).label} keyframe`}
+									aria-label={`Add ${animationProperty(property).label} keyframe`}
+								></button>
+								{#if sortedTrack.length > 1}
+									{#each sortedTrack.slice(0, -1) as kf, idx (kf.id + '-seg')}
+										{@const nextKf = sortedTrack[idx + 1]}
+										{@const leftPct = (((animation?.delay ?? 0) + kf.time) / duration) * 100}
+										{@const rightPct = (((animation?.delay ?? 0) + nextKf.time) / duration) * 100}
+										{@const widthPct = Math.max(0, rightPct - leftPct)}
+										<div
+											class="pointer-events-none absolute top-1/2 h-0.5 -translate-y-1/2 rounded-full bg-ps-accent/50"
+											style:left={`${leftPct}%`}
+											style:width={`${widthPct}%`}
+										></div>
+									{/each}
+								{/if}
+								{#if track}
+									{#each track as keyframe (keyframe.id)}
+										{@const selected =
+											selectedKeyframe?.nodeId === entry.node.id &&
+											selectedKeyframe.property === property &&
+											selectedKeyframe.id === keyframe.id}
+										<button
+											type="button"
+											class="absolute top-1/2 z-10 flex size-4 -translate-x-1/2 -translate-y-1/2 cursor-ew-resize items-center justify-center"
+											style:left={`${((animation?.delay ?? 0) + keyframe.time) / duration * 100}%`}
+											onpointerdown={(e) =>
+												startKeyframeDrag(
+													e,
+													entry.node,
+													property,
+													keyframe.id,
+													keyframe.time
+												)}
+											title={`${animationProperty(property).label} · ${keyframe.time}ms · ${animationPropertyDisplay(property, keyframe.value)}${animationProperty(property).unit} (${keyframe.easing})`}
+											aria-label={`${animationProperty(property).label} keyframe at ${keyframe.time}ms`}
+										>
+											<span
+												class="block size-2 rotate-45 border border-ps-text transition-transform hover:scale-125 {selected
+													? 'bg-ps-text shadow-sm'
+													: 'bg-ps-panel'}"
+											></span>
+										</button>
+									{/each}
+								{/if}
+							</div>
+						{/if}
+					{/each}
+
+					{#if rows.length === 0}
+						<div
+							class="flex h-36 flex-col items-center justify-center gap-2 px-4 text-center"
+						>
+							<span class="text-[11px] text-ps-muted">
+								No animated layers yet. Select a layer and enable Animation in Properties.
+							</span>
 							<button
 								type="button"
-								class="absolute inset-0 h-full w-full cursor-crosshair"
-								ondblclick={(e) => addKeyframeAt(e, entry.node, property)}
-								title={`Double-click to add a ${animationProperty(property).label} keyframe`}
-								aria-label={`Add ${animationProperty(property).label} keyframe`}
-							></button>
-							{#if track}
-								{#each track as keyframe (keyframe.id)}
-									{@const selected =
-										selectedKeyframe?.nodeId === entry.node.id &&
-										selectedKeyframe.property === property &&
-										selectedKeyframe.id === keyframe.id}
-									<button
-										type="button"
-										class="absolute top-1/2 z-10 flex size-4 -translate-x-1/2 -translate-y-1/2 cursor-ew-resize items-center justify-center"
-										style:left={`${((animation?.delay ?? 0) + keyframe.time) / duration * 100}%`}
-										onpointerdown={(e) =>
-											startKeyframeDrag(
-												e,
-												entry.node,
-												property,
-												keyframe.id,
-												keyframe.time
-											)}
-										title={`${animationProperty(property).label} · ${keyframe.time}ms · ${animationPropertyDisplay(property, keyframe.value)}${animationProperty(property).unit}`}
-										aria-label={`${animationProperty(property).label} keyframe at ${keyframe.time}ms`}
-									>
-										<span
-											class="block size-2 rotate-45 border border-ps-text {selected
-												? 'bg-ps-text'
-												: 'bg-ps-panel'}"
-										></span>
-									</button>
-								{/each}
-							{/if}
+								class="h-6 rounded-[2px] border border-ps-border bg-ps-field px-2 text-[10px] text-ps-text transition-colors hover:bg-ps-hover disabled:opacity-40"
+								onclick={animateSelection}
+								disabled={!editor.selectedNode}
+							>
+								Animate selected layer
+							</button>
 						</div>
 					{/if}
-				{/each}
+				</div>
 
-				{#if rows.length === 0}
-					<div
-						class="flex h-full flex-col items-center justify-center gap-2 px-4 text-center"
-					>
-						<span class="text-[11px] text-ps-muted">
-							No animated layers yet. Select a layer and enable Animation in Properties.
-						</span>
-						<button
-							type="button"
-							class="h-6 rounded-[2px] border border-ps-border bg-ps-field px-2 text-[10px] text-ps-text transition-colors hover:bg-ps-hover disabled:opacity-40"
-							onclick={animateSelection}
-							disabled={!editor.selectedNode}
-						>
-							Animate selected layer
-						</button>
-					</div>
-				{/if}
-			</div>
-
-			<div
-				class="pointer-events-none absolute bottom-0 top-0 z-20 w-px bg-ps-text"
-				style:left={`${playheadPercent}%`}
-			>
-				<span
-					class="absolute -top-0.5 left-1/2 size-2 -translate-x-1/2 rotate-45 bg-ps-text"
-				></span>
+				<div
+					class="pointer-events-none absolute bottom-0 top-0 z-20 w-px bg-ps-text"
+					style:left={`${playheadPercent}%`}
+				>
+					<span
+						class="absolute -top-0.5 left-1/2 size-2 -translate-x-1/2 rotate-45 bg-ps-text"
+					></span>
+				</div>
 			</div>
 		</div>
 	</div>
@@ -752,8 +986,46 @@
 				/>
 				<span>ms</span>
 			</label>
-			<label class="flex items-center gap-1 text-ps-muted">
-				Value
+			<div class="flex items-center gap-1.5 text-ps-muted">
+				<button
+					type="button"
+					class="cursor-ew-resize select-none font-medium hover:text-ps-accent hover:underline"
+					onpointerdown={(e) =>
+						startValueDrag(
+							e,
+							selectedData.node.id,
+							selectedData.property,
+							selectedData.keyframe.id,
+							selectedData.keyframe.value
+						)}
+					title="Drag horizontally to scrub value (hold Shift for fine adjustment)"
+				>
+					Value
+				</button>
+				<input
+					type="range"
+					min={valueMin(selectedData.property)}
+					max={valueMax(selectedData.property)}
+					step="1"
+					value={displayValue(
+						selectedData.property,
+						selectedData.keyframe.value
+					)}
+					oninput={(e) =>
+						editor.updateKeyframe(
+							selectedData.node.id,
+							selectedData.property,
+							selectedData.keyframe.id,
+							{
+								value: animationPropertyFromDisplay(
+									selectedData.property,
+									Number(e.currentTarget.value)
+								),
+							}
+						)}
+					class="h-1.5 w-16 cursor-pointer accent-ps-accent sm:w-20"
+					aria-label="Keyframe value slider"
+				/>
 				<input
 					type="number"
 					min={valueMin(selectedData.property)}
@@ -775,11 +1047,11 @@
 								),
 							}
 						)}
-					class="h-5 w-16 rounded-[2px] border border-ps-border bg-ps-field px-1 font-mono text-[10px] text-ps-text"
+					class="h-5 w-14 rounded-[2px] border border-ps-border bg-ps-field px-1 font-mono text-[10px] text-ps-text"
 					aria-label="Keyframe value"
 				/>
 				<span>{selectedData.option.unit}</span>
-			</label>
+			</div>
 			<label class="flex items-center gap-1 text-ps-muted">
 				Easing
 				<select
@@ -801,6 +1073,15 @@
 			</label>
 			<button
 				type="button"
+				class="flex h-5 items-center gap-1 rounded-[2px] border border-ps-border bg-ps-field px-1.5 text-[10px] text-ps-text transition-colors hover:bg-ps-hover"
+				onclick={duplicateSelectedKeyframe}
+				title="Duplicate keyframe (Ctrl+D)"
+			>
+				<Copy class="size-3" />
+				Duplicate
+			</button>
+			<button
+				type="button"
 				class="flex h-5 items-center gap-1 rounded-[2px] border border-ps-border bg-ps-field px-1.5 text-[10px] text-ps-text transition-colors hover:bg-ps-hover disabled:opacity-40"
 				onclick={() => {
 					editor.removeKeyframe(
@@ -808,10 +1089,10 @@
 						selectedData.property,
 						selectedData.keyframe.id
 					);
-					selectedKeyframe = null;
+					editor.selectedKeyframe = null;
 				}}
 				disabled={selectedData.track.length <= 1}
-				title={selectedData.track.length <= 1 ? 'A track needs at least one keyframe' : 'Delete keyframe'}
+				title={selectedData.track.length <= 1 ? 'A track needs at least one keyframe' : 'Delete keyframe (Delete/Backspace)'}
 			>
 				<Trash2 class="size-3" />
 				Delete
@@ -837,4 +1118,5 @@
 	onpointerup={handlePointerUp}
 	onpointercancel={handlePointerUp}
 	onblur={handlePointerUp}
+	onkeydown={handleWindowKeyDown}
 />

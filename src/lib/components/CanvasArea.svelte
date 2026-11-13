@@ -69,6 +69,15 @@
 	let wasPreview = false;
 	let altDrag: { sourceId: string; startClientX: number; startClientY: number } | null = null;
 	let dragDuplicated = false;
+	let dragKeyframeStartValueX = 0;
+	let dragKeyframeStartValueY = 0;
+	let dragKeyframeTarget: {
+		nodeId: string;
+		property: 'x' | 'y' | 'scale' | 'xy';
+		idX?: string;
+		idY?: string;
+		idScale?: string;
+	} | null = null;
 
 	const RULER_HEIGHT = 20;
 	const RULER_WIDTH = 28;
@@ -529,6 +538,16 @@
 				startNodeY = selected.transform.y;
 				startNodeW = selected.transform.width;
 				startNodeH = selected.transform.height;
+				// Check if this selected node has an active scale keyframe selected
+				const kf = editor.selectedKeyframe;
+				if (kf && kf.nodeId === selected.id && kf.property === 'scale') {
+					const track = selected.animation?.tracks?.scale;
+					const item = track?.find((t) => t.id === kf.id);
+					if (item) {
+						dragKeyframeTarget = { nodeId: selected.id, property: 'scale', idScale: kf.id };
+						dragKeyframeStartValueX = item.value;
+					}
+				}
 			}
 		} else if (hit.node) {
 			if (additive) {
@@ -548,6 +567,35 @@
 				startNodeX = hit.node.transform.x;
 				startNodeY = hit.node.transform.y;
 				dragTargets = collectSnapTargets(editor.topLevelSelectedNodes());
+
+				// Check if selected node has an active keyframe
+				const kf = editor.selectedKeyframe;
+				if (kf && kf.nodeId === hit.node.id) {
+					const anim = hit.node.animation;
+					if (kf.property === 'x' || kf.property === 'y') {
+						const kfItem = anim?.tracks?.[kf.property]?.find((t) => t.id === kf.id);
+						// Also look for corresponding keyframe at the exact same timestamp on the other coordinate axis
+						const kfTime = kfItem?.time;
+						const otherProp = kf.property === 'x' ? 'y' : 'x';
+						const otherItem = kfTime !== undefined ? anim?.tracks?.[otherProp]?.find((t) => Math.abs(t.time - kfTime) <= 5) : undefined;
+
+						const kfX = kf.property === 'x' ? kfItem : otherItem;
+						const kfY = kf.property === 'y' ? kfItem : otherItem;
+
+						dragKeyframeTarget = {
+							nodeId: hit.node.id,
+							property: 'xy',
+							idX: kfX?.id,
+							idY: kfY?.id,
+						};
+						dragKeyframeStartValueX = kfX?.value ?? 0;
+						dragKeyframeStartValueY = kfY?.value ?? 0;
+					} else {
+						dragKeyframeTarget = null;
+					}
+				} else {
+					dragKeyframeTarget = null;
+				}
 			}
 		} else {
 			marqueeAdditive = additive;
@@ -664,6 +712,23 @@
 		const dragNode = dragNodeId ? editor.findNode(dragNodeId) : selected;
 
 		if (isDraggingNode && dragNode && !dragNode.locked) {
+			if (dragKeyframeTarget && dragKeyframeTarget.nodeId === dragNode.id) {
+				const roundDx = Math.round(dx);
+				const roundDy = Math.round(dy);
+				if (dragKeyframeTarget.idX) {
+					editor.updateKeyframe(dragKeyframeTarget.nodeId, 'x', dragKeyframeTarget.idX, {
+						value: Math.round(dragKeyframeStartValueX + roundDx),
+					});
+				}
+				if (dragKeyframeTarget.idY) {
+					editor.updateKeyframe(dragKeyframeTarget.nodeId, 'y', dragKeyframeTarget.idY, {
+						value: Math.round(dragKeyframeStartValueY + roundDy),
+					});
+				}
+				cursor = 'grabbing';
+				return;
+			}
+
 			const targetX = startNodeX + dx;
 			const targetY = startNodeY + dy;
 			if (editor.smartGuides) {
@@ -687,6 +752,18 @@
 		}
 
 		if (activeHandle && !selected.locked) {
+			if (dragKeyframeTarget && dragKeyframeTarget.nodeId === selected.id && dragKeyframeTarget.property === 'scale' && dragKeyframeTarget.idScale) {
+				const ratioW = startNodeW > 0 ? (startNodeW + dx) / startNodeW : 1;
+				const ratioH = startNodeH > 0 ? (startNodeH + dy) / startNodeH : 1;
+				const ratio = Math.max(ratioW, ratioH);
+				const newScale = Math.max(0.05, Math.min(4, Math.round(dragKeyframeStartValueX * ratio * 100) / 100));
+				editor.updateKeyframe(dragKeyframeTarget.nodeId, 'scale', dragKeyframeTarget.idScale, {
+					value: newScale,
+				});
+				cursor = HANDLE_CURSORS[activeHandle];
+				return;
+			}
+
 			const MIN_SIZE = 2;
 			clearGuides();
 			editor.updateNode(selected.id, (node) => {
@@ -776,6 +853,7 @@
 		altDrag = null;
 		dragDuplicated = false;
 		activeHandle = null;
+		dragKeyframeTarget = null;
 		dragTargets = { xs: [], ys: [] };
 		clearGuides();
 		cursor = editor.previewMode

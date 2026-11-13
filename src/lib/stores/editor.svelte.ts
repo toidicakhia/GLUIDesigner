@@ -98,6 +98,12 @@ class EditorState {
 	animationPreview = $state(false);
 	/** Timeline dock under the canvas. */
 	timelineOpen = $state(false);
+	/** Currently selected keyframe in the timeline. */
+	selectedKeyframe = $state<{
+		nodeId: string;
+		property: AnimationProperty;
+		id: string;
+	} | null>(null);
 	/** Node whose keyframes should be revealed the next time the timeline opens. */
 	timelineFocusId = $state<string | null>(null);
 	/** Current animation playhead, in milliseconds. */
@@ -878,6 +884,24 @@ class EditorState {
 			delete animation.tracks[property];
 		}
 		this.touch();
+	}
+
+	/** Duplicates an existing keyframe with an offset time (default +100ms clamped). */
+	duplicateKeyframe(
+		nodeId: string,
+		property: AnimationProperty,
+		keyframeId: string,
+		offsetMs = 100
+	): string | null {
+		const animation = this.findNode(nodeId)?.animation;
+		const track = animation?.tracks?.[property];
+		const keyframe = track?.find((item) => item.id === keyframeId);
+		if (!animation || !track || !keyframe) return null;
+		let targetTime = Math.min(animation.duration, keyframe.time + offsetMs);
+		if (targetTime === keyframe.time && keyframe.time > offsetMs) {
+			targetTime = Math.max(0, keyframe.time - offsetMs);
+		}
+		return this.addKeyframe(nodeId, property, targetTime, keyframe.value);
 	}
 
 	/** Marks the start of a timeline drag so the whole gesture is one undo step. */

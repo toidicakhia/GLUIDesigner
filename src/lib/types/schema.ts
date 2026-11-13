@@ -270,9 +270,15 @@ export type AnimationTrigger = 'enter' | 'loop';
 
 export type AnimationEasing =
 	| 'linear'
+	| 'easeInQuad'
 	| 'easeOutQuad'
+	| 'easeInOutQuad'
+	| 'easeInCubic'
 	| 'easeOutCubic'
+	| 'easeInOutCubic'
+	| 'easeInBack'
 	| 'easeOutBack'
+	| 'easeInOutBack'
 	| 'easeOutElastic'
 	| 'easeInOutSine';
 

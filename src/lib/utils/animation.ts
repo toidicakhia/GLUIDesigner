@@ -31,9 +31,15 @@ export const ANIMATION_TRIGGERS: AnimationOption<AnimationTrigger>[] = [
 
 export const ANIMATION_EASINGS: AnimationOption<AnimationEasing>[] = [
 	{ value: 'linear', label: 'Linear' },
+	{ value: 'easeInQuad', label: 'Ease in quad' },
 	{ value: 'easeOutQuad', label: 'Ease out quad' },
+	{ value: 'easeInOutQuad', label: 'Ease in-out quad' },
+	{ value: 'easeInCubic', label: 'Ease in cubic' },
 	{ value: 'easeOutCubic', label: 'Ease out cubic' },
+	{ value: 'easeInOutCubic', label: 'Ease in-out cubic' },
+	{ value: 'easeInBack', label: 'Ease in back' },
 	{ value: 'easeOutBack', label: 'Ease out back' },
+	{ value: 'easeInOutBack', label: 'Ease in-out back' },
 	{ value: 'easeOutElastic', label: 'Ease out elastic' },
 	{ value: 'easeInOutSine', label: 'Ease in-out sine' },
 ];
@@ -111,9 +117,20 @@ const IDENTITY: AnimationTransform = { dx: 0, dy: 0, scale: 1, rotate: 0, alpha:
 
 const EASINGS: Record<AnimationEasing, (t: number) => number> = {
 	linear: (t) => t,
+	easeInQuad: (t) => t * t,
 	easeOutQuad: (t) => 1 - (1 - t) * (1 - t),
+	easeInOutQuad: (t) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2),
+	easeInCubic: (t) => t ** 3,
 	easeOutCubic: (t) => 1 - (1 - t) ** 3,
+	easeInOutCubic: (t) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2),
+	easeInBack: (t) => 2.70158 * t ** 3 - 1.70158 * t ** 2,
 	easeOutBack: (t) => 1 + 2.70158 * (t - 1) ** 3 + 1.70158 * (t - 1) ** 2,
+	easeInOutBack: (t) => {
+		const c2 = 1.70158 * 1.525;
+		return t < 0.5
+			? ((2 * t) ** 2 * ((c2 + 1) * 2 * t - c2)) / 2
+			: ((2 * t - 2) ** 2 * ((c2 + 1) * (t * 2 - 2) + c2) + 2) / 2;
+	},
 	easeOutElastic: (t) =>
 		t <= 0 ? 0 : t >= 1 ? 1 : 1 - (Math.cos(2 * t * Math.PI * 7) * 0.5 + 0.5) * 2 ** (-10 * t),
 	easeInOutSine: (t) => -(Math.cos(Math.PI * t) - 1) / 2,

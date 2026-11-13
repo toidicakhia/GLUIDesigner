@@ -113,9 +113,15 @@ function clamp(value: number, min: number, max: number): number {
 
 const EASING_ENUM: Record<NodeAnimation['easing'], string> = {
 	linear: 'LINEAR',
+	easeInQuad: 'EASE_IN_QUAD',
 	easeOutQuad: 'EASE_OUT_QUAD',
+	easeInOutQuad: 'EASE_IN_OUT_QUAD',
+	easeInCubic: 'EASE_IN_CUBIC',
 	easeOutCubic: 'EASE_OUT_CUBIC',
+	easeInOutCubic: 'EASE_IN_OUT_CUBIC',
+	easeInBack: 'EASE_IN_BACK',
 	easeOutBack: 'EASE_OUT_BACK',
+	easeInOutBack: 'EASE_IN_OUT_BACK',
 	easeOutElastic: 'EASE_OUT_ELASTIC',
 	easeInOutSine: 'EASE_IN_OUT_SINE',
 };
