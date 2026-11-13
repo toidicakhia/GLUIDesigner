@@ -183,15 +183,13 @@
 
 		<span
 			class="flex items-center gap-1 whitespace-nowrap {editor.saveError
-				? 'text-red-400'
-				: editor.unsavedChanges
-					? 'text-ps-muted'
-					: 'text-ps-muted'}"
+				? 'font-medium text-ps-text'
+				: 'text-ps-muted'}"
 			title={saveLabel}
 		>
 			<span
 				class="size-1.5 rounded-full {editor.saveError
-					? 'bg-red-400'
+					? 'border border-ps-text bg-transparent'
 					: editor.unsavedChanges
 						? 'bg-ps-muted'
 						: 'bg-ps-text'}"

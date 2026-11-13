@@ -131,7 +131,7 @@
 				class="flex w-full items-center justify-between gap-6 rounded-md px-2 py-1.5 text-left text-xs transition-colors {item.disabled
 					? 'cursor-not-allowed text-muted-foreground/50'
 					: item.danger
-						? 'text-destructive hover:bg-destructive/10'
+						? 'font-medium text-destructive hover:bg-destructive/10'
 						: 'hover:bg-accent hover:text-accent-foreground'} {activeIndex === index
 					? 'bg-accent text-accent-foreground'
 					: ''}"

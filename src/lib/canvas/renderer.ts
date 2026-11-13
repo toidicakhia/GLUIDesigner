@@ -75,8 +75,8 @@ const PALETTES: Record<CanvasTheme, CanvasPalette> = {
 		screenBorder: '#bdbdbd',
 		screenShadow: 'rgba(0, 0, 0, 0.08)',
 		grid: 'rgba(0, 0, 0, 0.06)',
-		selection: '#18181b',
-		badgeFill: '#18181b',
+		selection: '#181818',
+		badgeFill: '#181818',
 		badgeText: '#fafafa',
 		handleFill: '#ffffff',
 	},
@@ -206,7 +206,7 @@ export class CanvasRenderer {
 	) {
 		const { ctx } = this;
 		ctx.save();
-		ctx.fillStyle = 'rgba(59, 130, 246, 0.10)';
+		ctx.fillStyle = 'rgba(128, 128, 128, 0.10)';
 		ctx.fillRect(rect.x, rect.y, rect.width, rect.height);
 		ctx.strokeStyle = color;
 		ctx.lineWidth = 1 / zoom;
@@ -255,7 +255,7 @@ export class CanvasRenderer {
 	) {
 		const { ctx } = this;
 		ctx.save();
-		ctx.strokeStyle = '#ff3d8b';
+		ctx.strokeStyle = '#6c6c6c';
 		ctx.lineWidth = 1 / zoom;
 		ctx.setLineDash([4 / zoom, 4 / zoom]);
 		ctx.beginPath();
@@ -539,7 +539,7 @@ export class CanvasRenderer {
 	private contrastColor(hex: string): string {
 		const { r, g, b } = parseHexColor(hex);
 		const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-		return luminance > 150 ? '#18181b' : '#ffffff';
+		return luminance > 150 ? '#181818' : '#ffffff';
 	}
 
 	private renderImage(node: UINode) {
@@ -636,7 +636,7 @@ export class CanvasRenderer {
 		if (width <= 0 || height <= 0) return;
 		const { ctx } = this;
 		ctx.save();
-		ctx.strokeStyle = 'rgba(148, 163, 184, 0.6)';
+		ctx.strokeStyle = 'rgba(160, 160, 160, 0.6)';
 		ctx.lineWidth = 1;
 		ctx.setLineDash([4, 4]);
 		ctx.strokeRect(x + 0.5, y + 0.5, Math.max(0, width - 1), Math.max(0, height - 1));
@@ -647,7 +647,7 @@ export class CanvasRenderer {
 		ctx.moveTo(x + width, y);
 		ctx.lineTo(x, y + height);
 		ctx.stroke();
-		ctx.fillStyle = 'rgba(226, 232, 240, 0.85)';
+		ctx.fillStyle = 'rgba(226, 226, 226, 0.85)';
 		ctx.font = '600 10px Inter, sans-serif';
 		ctx.textAlign = 'center';
 		ctx.textBaseline = 'middle';
@@ -684,7 +684,7 @@ export class CanvasRenderer {
 				ctx.shadowOffsetY = style.shadow.offsetY;
 			}
 			this.drawRoundedPath(x, y, trackW, trackH, [radius, radius, radius, radius]);
-			ctx.fillStyle = safeColor(checked ? accentColor : style.fillColor, '#3f3f46');
+			ctx.fillStyle = safeColor(checked ? accentColor : style.fillColor, '#404040');
 			ctx.fill();
 			ctx.restore();
 
@@ -781,7 +781,7 @@ export class CanvasRenderer {
 			ctx.font = '600 11px Inter, sans-serif';
 			ctx.textAlign = 'center';
 			ctx.textBaseline = 'middle';
-			ctx.fillStyle = safeColor(textColor, '#18181b');
+			ctx.fillStyle = safeColor(textColor, '#181818');
 			ctx.fillText(label, x + width / 2, y + height / 2, Math.max(0, width - 12));
 			ctx.restore();
 			return;
@@ -792,7 +792,7 @@ export class CanvasRenderer {
 			const boxSize = Math.max(0, Math.min(height, 16, width));
 			const boxY = y + (height - boxSize) / 2;
 			const boxRadius = Math.min(4, boxSize / 4);
-			const borderColor = checked ? accentColor : (style.border?.color ?? '#52525b');
+			const borderColor = checked ? accentColor : (style.border?.color ?? '#535353');
 			const borderWidth = style.border?.width ?? 1.5;
 
 			ctx.save();
@@ -812,11 +812,11 @@ export class CanvasRenderer {
 				ctx.fillStyle = safeColor(accentColor, '#fafafa');
 				ctx.fill();
 			} else if (style.fillType === 'solid') {
-				ctx.fillStyle = safeColor(style.fillColor, '#18181b');
+				ctx.fillStyle = safeColor(style.fillColor, '#181818');
 				ctx.fill();
 			}
 			ctx.lineWidth = Math.max(0, borderWidth);
-			ctx.strokeStyle = safeColor(borderColor, '#52525b');
+			ctx.strokeStyle = safeColor(borderColor, '#535353');
 			ctx.stroke();
 			ctx.restore();
 
@@ -843,7 +843,7 @@ export class CanvasRenderer {
 			const size = Math.max(0, Math.min(height, 16, width));
 			const cx = x + size / 2;
 			const cy = y + height / 2;
-			const borderColor = checked ? accentColor : (style.border?.color ?? '#52525b');
+			const borderColor = checked ? accentColor : (style.border?.color ?? '#535353');
 			const borderWidth = Math.max(1, style.border?.width ?? 1.5);
 
 			ctx.save();
@@ -855,7 +855,7 @@ export class CanvasRenderer {
 			ctx.beginPath();
 			ctx.arc(cx, cy, Math.max(0, size / 2 - borderWidth / 2), 0, Math.PI * 2);
 			ctx.lineWidth = borderWidth;
-			ctx.strokeStyle = safeColor(borderColor, '#52525b');
+			ctx.strokeStyle = safeColor(borderColor, '#535353');
 			ctx.stroke();
 			if (checked) {
 				this.fillCircle(cx, cy, Math.max(1.5, size * 0.22), this.contrastColor(accentColor));
@@ -875,7 +875,7 @@ export class CanvasRenderer {
 			ctx.font = '400 12px Inter, sans-serif';
 			ctx.textAlign = 'left';
 			ctx.textBaseline = 'middle';
-			ctx.fillStyle = safeColor(value ? textColor : placeholderColor, '#a1a1aa');
+			ctx.fillStyle = safeColor(value ? textColor : placeholderColor, '#a2a2a2');
 			ctx.fillText(text, x + 10, y + height / 2, Math.max(0, width - 20));
 			ctx.restore();
 			return;
@@ -890,7 +890,7 @@ export class CanvasRenderer {
 			ctx.font = '400 12px Inter, sans-serif';
 			ctx.textAlign = 'left';
 			ctx.textBaseline = 'middle';
-			ctx.fillStyle = safeColor(value ? textColor : placeholderColor, '#a1a1aa');
+			ctx.fillStyle = safeColor(value ? textColor : placeholderColor, '#a2a2a2');
 			if (text) ctx.fillText(text, x + 10, y + height / 2, Math.max(0, width - 32));
 
 			const chevronSize = Math.min(8, height * 0.4);
@@ -903,7 +903,7 @@ export class CanvasRenderer {
 			ctx.lineWidth = 1.5;
 			ctx.lineCap = 'round';
 			ctx.lineJoin = 'round';
-			ctx.strokeStyle = safeColor(chevronColor, '#a1a1aa');
+			ctx.strokeStyle = safeColor(chevronColor, '#a2a2a2');
 			ctx.stroke();
 			ctx.restore();
 			return;
@@ -928,7 +928,7 @@ export class CanvasRenderer {
 
 			const radius = Math.min(4, capHeight / 3);
 			this.drawRoundedPath(capX, capY, capWidth, capHeight, [radius, radius, radius, radius]);
-			ctx.fillStyle = safeColor(keyColor, '#27272a');
+			ctx.fillStyle = safeColor(keyColor, '#272727');
 			ctx.fill();
 			ctx.strokeStyle = 'rgba(255, 255, 255, 0.09)';
 			ctx.lineWidth = 1;
@@ -999,11 +999,11 @@ export class CanvasRenderer {
 						radius,
 						radius,
 					]);
-					ctx.fillStyle = safeColor(node.tabsProps?.activeFillColor, '#2a2b3a');
+					ctx.fillStyle = safeColor(node.tabsProps?.activeFillColor, '#2c2c2c');
 					ctx.fill();
 					if (node.tabsProps?.activeBorderColor) {
 						ctx.lineWidth = 1;
-						ctx.strokeStyle = safeColor(node.tabsProps.activeBorderColor, '#414253');
+						ctx.strokeStyle = safeColor(node.tabsProps.activeBorderColor, '#434343');
 						ctx.stroke();
 					}
 					ctx.restore();
@@ -1015,7 +1015,7 @@ export class CanvasRenderer {
 				ctx.textBaseline = 'middle';
 				ctx.fillStyle = safeColor(
 					index === active ? node.tabsProps?.activeTextColor : node.tabsProps?.textColor,
-					index === active ? '#fafafa' : '#a1a1aa'
+					index === active ? '#fafafa' : '#a2a2a2'
 				);
 				ctx.fillText(
 					label,
@@ -1040,7 +1040,7 @@ export class CanvasRenderer {
 
 			if (showIcon) {
 				ctx.save();
-				ctx.strokeStyle = safeColor(iconColor, '#a1a1aa');
+				ctx.strokeStyle = safeColor(iconColor, '#a2a2a2');
 				ctx.lineWidth = Math.max(1, height * 0.05);
 				ctx.lineCap = 'round';
 				ctx.beginPath();
@@ -1059,7 +1059,7 @@ export class CanvasRenderer {
 				ctx.font = `400 ${fontSize}px Inter, sans-serif`;
 				ctx.textAlign = 'left';
 				ctx.textBaseline = 'middle';
-				ctx.fillStyle = safeColor(value ? textColor : placeholderColor, '#a1a1aa');
+				ctx.fillStyle = safeColor(value ? textColor : placeholderColor, '#a2a2a2');
 				ctx.fillText(
 					text,
 					left,
@@ -1082,7 +1082,7 @@ export class CanvasRenderer {
 			ctx.font = `500 ${fontSize}px Inter, sans-serif`;
 			ctx.textAlign = 'left';
 			ctx.textBaseline = 'middle';
-			ctx.fillStyle = safeColor(enabled ? accentColor : textColor, '#a1a1aa');
+			ctx.fillStyle = safeColor(enabled ? accentColor : textColor, '#a2a2a2');
 			if (label) ctx.fillText(label, x + 10, y + height / 2, labelWidth);
 			ctx.restore();
 
@@ -1104,7 +1104,7 @@ export class CanvasRenderer {
 				ctx.lineWidth = 1.4;
 				ctx.lineCap = 'round';
 				ctx.lineJoin = 'round';
-				ctx.strokeStyle = safeColor(chevronColor, '#71717a');
+				ctx.strokeStyle = safeColor(chevronColor, '#727272');
 				ctx.stroke();
 				ctx.restore();
 			}
@@ -1135,13 +1135,13 @@ export class CanvasRenderer {
 				ctx.font = '600 10px Inter, sans-serif';
 				ctx.textAlign = 'right';
 				ctx.textBaseline = 'middle';
-				ctx.fillStyle = safeColor(valueColor, '#a1a1aa');
+				ctx.fillStyle = safeColor(valueColor, '#a2a2a2');
 				ctx.fillText(value, swatchX - 6, y + height / 2, valueTextWidth);
 				ctx.restore();
 			}
 
 			this.drawRoundedPath(swatchX, swatchY, swatchWidth, swatchHeight, [3, 3, 3, 3]);
-			ctx.fillStyle = safeColor(color, '#a855f7');
+			ctx.fillStyle = safeColor(color, '#727272');
 			ctx.fill();
 			ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
 			ctx.lineWidth = 1;
@@ -1171,8 +1171,8 @@ export class CanvasRenderer {
 				ctx.arc(cx, cy, radius, 0, Math.PI * 2);
 				if (style.fillType === 'gradient' && style.gradient) {
 					const gradient = style.gradient;
-					const startColor = safeColor(gradient.startColor, '#a855f7');
-					const endColor = safeColor(gradient.endColor, '#22d3ee');
+					const startColor = safeColor(gradient.startColor, '#727272');
+					const endColor = safeColor(gradient.endColor, '#afafaf');
 					let grad: CanvasGradient;
 					if (gradient.type === 'radial') {
 						grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, radius);
@@ -1186,7 +1186,7 @@ export class CanvasRenderer {
 					grad.addColorStop(1, endColor);
 					ctx.fillStyle = grad;
 				} else {
-					ctx.fillStyle = safeColor(style.fillColor, '#a855f7');
+					ctx.fillStyle = safeColor(style.fillColor, '#727272');
 				}
 				ctx.fill();
 				ctx.restore();
@@ -1217,7 +1217,7 @@ export class CanvasRenderer {
 			ctx.lineTo(x1, y1);
 			ctx.lineWidth = Math.max(0.1, p.thickness);
 			ctx.lineCap = 'round';
-			ctx.strokeStyle = safeColor(p.color, '#f4f4f5');
+			ctx.strokeStyle = safeColor(p.color, '#f4f4f4');
 			ctx.stroke();
 			ctx.restore();
 			return;
@@ -1243,7 +1243,7 @@ export class CanvasRenderer {
 					style.fillType === 'gradient'
 						? (style.gradient?.startColor ?? style.fillColor)
 						: style.fillColor,
-					'#22d3ee'
+					'#afafaf'
 				);
 				ctx.fill();
 				ctx.restore();
@@ -1273,7 +1273,7 @@ export class CanvasRenderer {
 
 			if (style.fillType !== 'none') {
 				this.drawRoundedPath(x, y, width, height, [radius, radius, radius, radius]);
-				ctx.fillStyle = safeColor(style.fillColor, '#27272a');
+				ctx.fillStyle = safeColor(style.fillColor, '#272727');
 				ctx.fill();
 			}
 
@@ -1287,7 +1287,7 @@ export class CanvasRenderer {
 					radius,
 					radius,
 				]);
-				ctx.fillStyle = safeColor(barColor, '#a855f7');
+				ctx.fillStyle = safeColor(barColor, '#727272');
 				ctx.fill();
 				ctx.restore();
 			}
@@ -1367,7 +1367,7 @@ export class CanvasRenderer {
 				ctx.arc(cornerX + radius, cornerY - radius, radius, Math.PI, 0.5 * Math.PI, true);
 			}
 			ctx.closePath();
-			ctx.fillStyle = safeColor(color, '#a855f7');
+			ctx.fillStyle = safeColor(color, '#727272');
 			ctx.fill();
 			ctx.restore();
 			return;
@@ -1388,7 +1388,7 @@ export class CanvasRenderer {
 		ctx.font = '400 12px Inter, sans-serif';
 		ctx.textAlign = 'left';
 		ctx.textBaseline = 'middle';
-		ctx.fillStyle = safeColor(color, '#f4f4f5');
+		ctx.fillStyle = safeColor(color, '#f4f4f4');
 		ctx.fillText(label, x, y + height / 2, maxWidth);
 		ctx.restore();
 	}

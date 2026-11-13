@@ -77,8 +77,8 @@ function sanitizeGradient(
 	if (!isRecord(raw)) return base ? { ...base } : undefined;
 	return {
 		type: raw.type === 'radial' ? 'radial' : 'linear',
-		startColor: normalizeColor(raw.startColor, '#a1a1aa'),
-		endColor: normalizeColor(raw.endColor, '#52525b'),
+		startColor: normalizeColor(raw.startColor, '#a2a2a2'),
+		endColor: normalizeColor(raw.endColor, '#535353'),
 		angle: Math.round(clampNumber(raw.angle, 90, 0, 360)),
 	};
 }
@@ -88,7 +88,7 @@ function sanitizeBorder(raw: unknown, base: NodeStyle['border']): NodeStyle['bor
 	return {
 		enabled: booleanOr(raw.enabled, base?.enabled ?? true),
 		width: clampNumber(raw.width, base?.width ?? 1, 0, 100),
-		color: normalizeColor(raw.color, base?.color ?? '#3f3f46'),
+		color: normalizeColor(raw.color, base?.color ?? '#404040'),
 	};
 }
 
@@ -265,7 +265,7 @@ function sanitizeProps(node: UINode): UINode {
 			const p = node.badgeProps;
 			if (!p) return node;
 			p.label = String(p.label ?? '').slice(0, 500);
-			p.textColor = normalizeColor(p.textColor, '#18181b');
+			p.textColor = normalizeColor(p.textColor, '#181818');
 			break;
 		}
 		case 'checkbox': {
@@ -274,7 +274,7 @@ function sanitizeProps(node: UINode): UINode {
 			p.label = String(p.label ?? '').slice(0, 500);
 			p.checked = booleanOr(p.checked, false);
 			p.accentColor = normalizeColor(p.accentColor, '#fafafa');
-			p.textColor = normalizeColor(p.textColor, '#f4f4f5');
+			p.textColor = normalizeColor(p.textColor, '#f4f4f4');
 			break;
 		}
 		case 'radio': {
@@ -283,7 +283,7 @@ function sanitizeProps(node: UINode): UINode {
 			p.label = String(p.label ?? '').slice(0, 500);
 			p.checked = booleanOr(p.checked, false);
 			p.accentColor = normalizeColor(p.accentColor, '#fafafa');
-			p.textColor = normalizeColor(p.textColor, '#f4f4f5');
+			p.textColor = normalizeColor(p.textColor, '#f4f4f4');
 			break;
 		}
 		case 'input': {
@@ -291,8 +291,8 @@ function sanitizeProps(node: UINode): UINode {
 			if (!p) return node;
 			p.value = String(p.value ?? '').slice(0, 1000);
 			p.placeholder = String(p.placeholder ?? '').slice(0, 1000);
-			p.textColor = normalizeColor(p.textColor, '#f4f4f5');
-			p.placeholderColor = normalizeColor(p.placeholderColor, '#a1a1aa');
+			p.textColor = normalizeColor(p.textColor, '#f4f4f4');
+			p.placeholderColor = normalizeColor(p.placeholderColor, '#a2a2a2');
 			break;
 		}
 		case 'dropdown': {
@@ -300,9 +300,9 @@ function sanitizeProps(node: UINode): UINode {
 			if (!p) return node;
 			p.value = String(p.value ?? '').slice(0, 500);
 			p.placeholder = String(p.placeholder ?? '').slice(0, 500);
-			p.textColor = normalizeColor(p.textColor, '#f4f4f5');
-			p.placeholderColor = normalizeColor(p.placeholderColor, '#a1a1aa');
-			p.chevronColor = normalizeColor(p.chevronColor, '#a1a1aa');
+			p.textColor = normalizeColor(p.textColor, '#f4f4f4');
+			p.placeholderColor = normalizeColor(p.placeholderColor, '#a2a2a2');
+			p.chevronColor = normalizeColor(p.chevronColor, '#a2a2a2');
 			break;
 		}
 		case 'keybind': {
@@ -310,8 +310,8 @@ function sanitizeProps(node: UINode): UINode {
 			if (!p) return node;
 			p.label = String(p.label ?? '').slice(0, 500);
 			p.keyLabel = String(p.keyLabel ?? '').slice(0, 40);
-			p.labelColor = normalizeColor(p.labelColor, '#d4d4d8');
-			p.keyColor = normalizeColor(p.keyColor, '#27272a');
+			p.labelColor = normalizeColor(p.labelColor, '#d4d4d4');
+			p.keyColor = normalizeColor(p.keyColor, '#272727');
 			p.keyTextColor = normalizeColor(p.keyTextColor, '#fafafa');
 			p.showLabel = booleanOr(p.showLabel, true);
 			break;
@@ -335,10 +335,10 @@ function sanitizeProps(node: UINode): UINode {
 				.join(' | ');
 			const count = Math.max(1, parseTabLabels(p.items).length);
 			p.activeIndex = Math.round(clampNumber(p.activeIndex, 0, 0, count - 1));
-			p.textColor = normalizeColor(p.textColor, '#a1a1aa');
+			p.textColor = normalizeColor(p.textColor, '#a2a2a2');
 			p.activeTextColor = normalizeColor(p.activeTextColor, '#fafafa');
-			p.activeFillColor = normalizeColor(p.activeFillColor, '#2a2b3a');
-			p.activeBorderColor = normalizeColor(p.activeBorderColor, '#414253');
+			p.activeFillColor = normalizeColor(p.activeFillColor, '#2c2c2c');
+			p.activeBorderColor = normalizeColor(p.activeBorderColor, '#434343');
 			break;
 		}
 		case 'searchBar': {
@@ -346,9 +346,9 @@ function sanitizeProps(node: UINode): UINode {
 			if (!p) return node;
 			p.value = String(p.value ?? '').slice(0, 1000);
 			p.placeholder = String(p.placeholder ?? '').slice(0, 1000);
-			p.textColor = normalizeColor(p.textColor, '#f4f4f5');
-			p.placeholderColor = normalizeColor(p.placeholderColor, '#a1a1aa');
-			p.iconColor = normalizeColor(p.iconColor, '#a1a1aa');
+			p.textColor = normalizeColor(p.textColor, '#f4f4f4');
+			p.placeholderColor = normalizeColor(p.placeholderColor, '#a2a2a2');
+			p.iconColor = normalizeColor(p.iconColor, '#a2a2a2');
 			p.showIcon = booleanOr(p.showIcon, true);
 			break;
 		}
@@ -358,9 +358,9 @@ function sanitizeProps(node: UINode): UINode {
 			p.label = String(p.label ?? '').slice(0, 500);
 			p.enabled = booleanOr(p.enabled, false);
 			p.expanded = booleanOr(p.expanded, false);
-			p.textColor = normalizeColor(p.textColor, '#a1a1aa');
-			p.accentColor = normalizeColor(p.accentColor, '#a855f7');
-			p.chevronColor = normalizeColor(p.chevronColor, '#71717a');
+			p.textColor = normalizeColor(p.textColor, '#a2a2a2');
+			p.accentColor = normalizeColor(p.accentColor, '#727272');
+			p.chevronColor = normalizeColor(p.chevronColor, '#727272');
 			p.showChevron = booleanOr(p.showChevron, true);
 			break;
 		}
@@ -368,10 +368,10 @@ function sanitizeProps(node: UINode): UINode {
 			const p = node.colorSwatchProps;
 			if (!p) return node;
 			p.label = String(p.label ?? '').slice(0, 500);
-			p.color = normalizeColor(p.color, '#a855f7');
+			p.color = normalizeColor(p.color, '#727272');
 			p.valueText = String(p.valueText ?? '').slice(0, 40);
-			p.textColor = normalizeColor(p.textColor, '#d4d4d8');
-			p.valueColor = normalizeColor(p.valueColor, '#a1a1aa');
+			p.textColor = normalizeColor(p.textColor, '#d4d4d4');
+			p.valueColor = normalizeColor(p.valueColor, '#a2a2a2');
 			p.showValue = booleanOr(p.showValue, true);
 			break;
 		}
@@ -383,7 +383,7 @@ function sanitizeProps(node: UINode): UINode {
 			p.endX = clampNumber(p.endX, 100, -1000, 1000);
 			p.endY = clampNumber(p.endY, 100, -1000, 1000);
 			p.thickness = clampNumber(p.thickness, 2, 0.5, 64);
-			p.color = normalizeColor(p.color, '#f4f4f5');
+			p.color = normalizeColor(p.color, '#f4f4f4');
 			break;
 		}
 		case 'triangle': {
@@ -402,7 +402,7 @@ function sanitizeProps(node: UINode): UINode {
 			if (!p) return node;
 			p.start = clampNumber(p.start, 0, 0, 100);
 			p.end = clampNumber(p.end, 100, p.start, 100);
-			p.barColor = normalizeColor(p.barColor, '#a855f7');
+			p.barColor = normalizeColor(p.barColor, '#727272');
 			break;
 		}
 		case 'glass': {
@@ -422,7 +422,7 @@ function sanitizeProps(node: UINode): UINode {
 			)
 				? p.corner
 				: 'topLeft';
-			p.color = normalizeColor(p.color, '#a855f7');
+			p.color = normalizeColor(p.color, '#727272');
 			break;
 		}
 		default:

@@ -163,8 +163,8 @@
 		</div>
 
 		{#if !isImage && fidelityIssues.length > 0}
-			<details class="shrink-0 border-b border-border bg-amber-500/5 px-5 py-2 text-[11px] text-muted-foreground">
-				<summary class="cursor-pointer select-none font-medium text-amber-600 dark:text-amber-400">
+			<details class="shrink-0 border-b border-border bg-muted/40 px-5 py-2 text-[11px] text-muted-foreground">
+				<summary class="cursor-pointer select-none font-medium text-foreground">
 					{fidelityIssues.length}
 					{fidelityIssues.length === 1 ? 'element' : 'elements'} will be approximated in this target
 				</summary>

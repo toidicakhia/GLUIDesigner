@@ -284,7 +284,7 @@
 				class="flex items-start gap-2.5 rounded-[3px] border border-border bg-popover px-3 py-2 text-xs text-popover-foreground shadow-lg"
 				role="status"
 			>
-				<TriangleAlert class="mt-0.5 size-3.5 shrink-0 text-amber-500" />
+				<TriangleAlert class="mt-0.5 size-3.5 shrink-0 text-foreground" />
 				<span class="flex-1 leading-relaxed">{editor.sessionWarning}</span>
 				{#if editor.backupAvailable}
 					<button

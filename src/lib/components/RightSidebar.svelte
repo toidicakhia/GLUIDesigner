@@ -155,7 +155,7 @@
 				type === 'solid' &&
 				(!node.style.fillColor || node.style.fillColor === 'transparent')
 			) {
-				node.style.fillColor = '#2a2b3d';
+				node.style.fillColor = '#2c2c2c';
 			}
 			if (type === 'gradient' && !node.style.gradient) {
 				node.style.gradient = {
@@ -163,8 +163,8 @@
 					startColor:
 						node.style.fillColor && node.style.fillColor !== 'transparent'
 							? node.style.fillColor
-							: '#a1a1aa',
-					endColor: '#52525b',
+							: '#a2a2a2',
+					endColor: '#535353',
 					angle: 90,
 				};
 			}
@@ -987,7 +987,7 @@
 											node.style.border = {
 												enabled: checked,
 												width: 1,
-												color: '#3f3f46',
+												color: '#404040',
 											};
 										} else {
 											node.style.border.enabled = checked;

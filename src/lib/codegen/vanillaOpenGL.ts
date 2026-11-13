@@ -470,7 +470,7 @@ export function generateVanillaMinecraft(nodes: UINode[]): string {
 				);
 			};
 			const emitUnchecked = () => {
-				const border = c(style.border?.color ?? '#52525b');
+				const border = c(style.border?.color ?? '#535353');
 				if (style.fillType === 'solid') {
 					lines.push(
 						`${p}drawRect(${int(x)}, ${int(boxY)}, ${int(x + boxSize)}, ${int(boxY + boxSize)}, ${c(style.fillColor)});`
@@ -517,7 +517,7 @@ export function generateVanillaMinecraft(nodes: UINode[]): string {
 				);
 			};
 			const emitUnchecked = () => {
-				const border = c(style.border?.color ?? '#52525b');
+				const border = c(style.border?.color ?? '#535353');
 				lines.push(`${p}// radio outline`);
 				lines.push(`${p}drawRect(${int(x)}, ${int(boxY)}, ${int(x + size)}, ${int(boxY + 1)}, ${border});`);
 				lines.push(
@@ -640,14 +640,14 @@ export function generateVanillaMinecraft(nodes: UINode[]): string {
 					const centerX = itemX + item.width / 2;
 					lines.push(`${p}if (${activeExpr} == ${index}) {`);
 					lines.push(
-						`${p}    drawRect(${int(itemX)}, ${int(itemY)}, ${int(itemX + item.width)}, ${int(itemY + layout.itemHeight)}, ${c(node.tabsProps?.activeFillColor ?? '#2a2b3a')});`
+						`${p}    drawRect(${int(itemX)}, ${int(itemY)}, ${int(itemX + item.width)}, ${int(itemY + layout.itemHeight)}, ${c(node.tabsProps?.activeFillColor ?? '#2c2c2c')});`
 					);
 					lines.push(
 						`${p}    this.drawCenteredString(this.mc.fontRendererObj, "${escapeJava(label)}", ${int(centerX)}, ${int(textY)}, ${c(node.tabsProps?.activeTextColor ?? '#fafafa')});`
 					);
 					lines.push(`${p}} else {`);
 					lines.push(
-						`${p}    this.drawCenteredString(this.mc.fontRendererObj, "${escapeJava(label)}", ${int(centerX)}, ${int(textY)}, ${c(node.tabsProps?.textColor ?? '#a1a1aa')});`
+						`${p}    this.drawCenteredString(this.mc.fontRendererObj, "${escapeJava(label)}", ${int(centerX)}, ${int(textY)}, ${c(node.tabsProps?.textColor ?? '#a2a2a2')});`
 					);
 					lines.push(`${p}}`);
 				});

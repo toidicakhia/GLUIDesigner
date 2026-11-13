@@ -16,7 +16,7 @@ export function createNodeId(prefix = 'node'): string {
 function style(overrides: Partial<NodeStyle> = {}): NodeStyle {
 	return {
 		fillType: 'solid',
-		fillColor: '#1e1f2b',
+		fillColor: '#202020',
 		radius: [6, 6, 6, 6],
 		opacity: 1,
 		...overrides,
@@ -89,7 +89,7 @@ export function createNode(type: NodeType): UINode {
 				style: style({ fillType: 'none', fillColor: '#00000000', radius: [0, 0, 0, 0] }),
 				svgProps: {
 					source:
-						'<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64"><circle cx="32" cy="32" r="26" fill="#38bdf8"/></svg>',
+						'<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64"><circle cx="32" cy="32" r="26" fill="#a5a5a5"/></svg>',
 					assetPath: 'textures/gui/vector.png',
 					naturalWidth: 64,
 					naturalHeight: 64,
@@ -113,7 +113,7 @@ export function createNode(type: NodeType): UINode {
 					fillType: 'none',
 					fillColor: '#00000000',
 					radius: [8, 8, 8, 8],
-					border: { enabled: true, width: 1, color: '#71717a66' },
+					border: { enabled: true, width: 1, color: '#72727266' },
 				}),
 				children: [],
 			};
@@ -128,9 +128,9 @@ export function createNode(type: NodeType): UINode {
 				transform: { x: 40, y: 40, width: 220, height: 140 },
 				anchors: defaultAnchors(),
 				style: style({
-					fillColor: '#151620fa',
+					fillColor: '#171717fa',
 					radius: [8, 8, 8, 8],
-					border: { enabled: true, width: 1, color: '#2d2e40' },
+					border: { enabled: true, width: 1, color: '#2f2f2f' },
 					shadow: {
 						enabled: true,
 						color: '#00000088',
@@ -153,11 +153,11 @@ export function createNode(type: NodeType): UINode {
 				transform: { x: 50, y: 50, width: 110, height: 32 },
 				anchors: defaultAnchors(),
 				style: style({
-					fillColor: '#7c3aed',
+					fillColor: '#555555',
 					radius: [6, 6, 6, 6],
 					shadow: {
 						enabled: true,
-						color: '#7c3aed66',
+						color: '#55555566',
 						blur: 8,
 						spread: 1,
 						offsetX: 0,
@@ -196,7 +196,7 @@ export function createNode(type: NodeType): UINode {
 				locked: false,
 				transform: { x: 50, y: 50, width: 44, height: 24 },
 				anchors: defaultAnchors(),
-				style: style({ fillColor: '#3f3f46', radius: [12, 12, 12, 12] }),
+				style: style({ fillColor: '#404040', radius: [12, 12, 12, 12] }),
 				switchProps: { checked: true, accentColor: '#fafafa' },
 				children: [],
 			};
@@ -210,7 +210,7 @@ export function createNode(type: NodeType): UINode {
 				locked: false,
 				transform: { x: 50, y: 50, width: 160, height: 18 },
 				anchors: defaultAnchors(),
-				style: style({ fillColor: '#27272a', radius: [9, 9, 9, 9] }),
+				style: style({ fillColor: '#272727', radius: [9, 9, 9, 9] }),
 				sliderProps: { min: 0, max: 100, value: 65, step: 1, accentColor: '#fafafa' },
 				children: [],
 			};
@@ -224,7 +224,7 @@ export function createNode(type: NodeType): UINode {
 				locked: false,
 				transform: { x: 50, y: 50, width: 180, height: 8 },
 				anchors: defaultAnchors(),
-				style: style({ fillColor: '#27272a', radius: [4, 4, 4, 4] }),
+				style: style({ fillColor: '#272727', radius: [4, 4, 4, 4] }),
 				progressBarProps: { value: 64, barColor: '#fafafa' },
 				children: [],
 			};
@@ -238,8 +238,8 @@ export function createNode(type: NodeType): UINode {
 				locked: false,
 				transform: { x: 50, y: 50, width: 64, height: 22 },
 				anchors: defaultAnchors(),
-				style: style({ fillColor: '#f4f4f5', radius: [11, 11, 11, 11] }),
-				badgeProps: { label: 'New', textColor: '#18181b' },
+				style: style({ fillColor: '#f4f4f4', radius: [11, 11, 11, 11] }),
+				badgeProps: { label: 'New', textColor: '#181818' },
 				children: [],
 			};
 
@@ -256,13 +256,13 @@ export function createNode(type: NodeType): UINode {
 					fillType: 'none',
 					fillColor: '#00000000',
 					radius: [0, 0, 0, 0],
-					border: { enabled: true, width: 1.5, color: '#52525b' },
+					border: { enabled: true, width: 1.5, color: '#535353' },
 				}),
 				checkboxProps: {
 					label: 'Checkbox',
 					checked: true,
 					accentColor: '#fafafa',
-					textColor: '#f4f4f5',
+					textColor: '#f4f4f4',
 				},
 				children: [],
 			};
@@ -280,13 +280,13 @@ export function createNode(type: NodeType): UINode {
 					fillType: 'none',
 					fillColor: '#00000000',
 					radius: [0, 0, 0, 0],
-					border: { enabled: true, width: 1.5, color: '#52525b' },
+					border: { enabled: true, width: 1.5, color: '#535353' },
 				}),
 				radioProps: {
 					label: 'Option',
 					checked: true,
 					accentColor: '#fafafa',
-					textColor: '#f4f4f5',
+					textColor: '#f4f4f4',
 				},
 				children: [],
 			};
@@ -301,15 +301,15 @@ export function createNode(type: NodeType): UINode {
 				transform: { x: 50, y: 50, width: 200, height: 32 },
 				anchors: defaultAnchors(),
 				style: style({
-					fillColor: '#18181b',
+					fillColor: '#181818',
 					radius: [6, 6, 6, 6],
-					border: { enabled: true, width: 1, color: '#3f3f46' },
+					border: { enabled: true, width: 1, color: '#404040' },
 				}),
 				inputProps: {
 					value: '',
 					placeholder: 'Type something...',
-					textColor: '#f4f4f5',
-					placeholderColor: '#a1a1aa',
+					textColor: '#f4f4f4',
+					placeholderColor: '#a2a2a2',
 				},
 				children: [],
 			};
@@ -324,16 +324,16 @@ export function createNode(type: NodeType): UINode {
 				transform: { x: 50, y: 50, width: 200, height: 32 },
 				anchors: defaultAnchors(),
 				style: style({
-					fillColor: '#18181b',
+					fillColor: '#181818',
 					radius: [6, 6, 6, 6],
-					border: { enabled: true, width: 1, color: '#3f3f46' },
+					border: { enabled: true, width: 1, color: '#404040' },
 				}),
 				dropdownProps: {
 					value: 'Option One',
 					placeholder: 'Select an option',
-					textColor: '#f4f4f5',
-					placeholderColor: '#a1a1aa',
-					chevronColor: '#a1a1aa',
+					textColor: '#f4f4f4',
+					placeholderColor: '#a2a2a2',
+					chevronColor: '#a2a2a2',
 				},
 				children: [],
 			};
@@ -351,8 +351,8 @@ export function createNode(type: NodeType): UINode {
 				keybindProps: {
 					label: 'Toggle Sprint',
 					keyLabel: 'R',
-					labelColor: '#d4d4d8',
-					keyColor: '#27272a',
+					labelColor: '#d4d4d4',
+					keyColor: '#272727',
 					keyTextColor: '#fafafa',
 					showLabel: true,
 				},
@@ -368,7 +368,7 @@ export function createNode(type: NodeType): UINode {
 				locked: false,
 				transform: { x: 50, y: 50, width: 6, height: 120 },
 				anchors: defaultAnchors(),
-				style: style({ fillColor: '#27272a', radius: [3, 3, 3, 3] }),
+				style: style({ fillColor: '#272727', radius: [3, 3, 3, 3] }),
 				scrollbarProps: { orientation: 'vertical', value: 30, thumbRatio: 0.35, thumbColor: '#fafafa' },
 				children: [],
 			};
@@ -383,17 +383,17 @@ export function createNode(type: NodeType): UINode {
 				transform: { x: 50, y: 50, width: 300, height: 34 },
 				anchors: defaultAnchors(),
 				style: style({
-					fillColor: '#1b1c26',
+					fillColor: '#1d1d1d',
 					radius: [17, 17, 17, 17],
-					border: { enabled: true, width: 1, color: '#30313d' },
+					border: { enabled: true, width: 1, color: '#323232' },
 				}),
 				tabsProps: {
 					items: 'Combat | Movement | Render | Misc',
 					activeIndex: 0,
-					textColor: '#a1a1aa',
+					textColor: '#a2a2a2',
 					activeTextColor: '#fafafa',
-					activeFillColor: '#2a2b3a',
-					activeBorderColor: '#414253',
+					activeFillColor: '#2c2c2c',
+					activeBorderColor: '#434343',
 				},
 				children: [],
 			};
@@ -408,16 +408,16 @@ export function createNode(type: NodeType): UINode {
 				transform: { x: 50, y: 50, width: 300, height: 32 },
 				anchors: defaultAnchors(),
 				style: style({
-					fillColor: '#1b1c26',
+					fillColor: '#1d1d1d',
 					radius: [16, 16, 16, 16],
-					border: { enabled: true, width: 1, color: '#30313d' },
+					border: { enabled: true, width: 1, color: '#323232' },
 				}),
 				searchBarProps: {
 					value: '',
 					placeholder: 'Search',
-					textColor: '#f4f4f5',
-					placeholderColor: '#a1a1aa',
-					iconColor: '#a1a1aa',
+					textColor: '#f4f4f4',
+					placeholderColor: '#a2a2a2',
+					iconColor: '#a2a2a2',
 					showIcon: true,
 				},
 				children: [],
@@ -441,9 +441,9 @@ export function createNode(type: NodeType): UINode {
 					label: 'KillAura',
 					enabled: true,
 					expanded: false,
-					textColor: '#a1a1aa',
-					accentColor: '#a855f7',
-					chevronColor: '#71717a',
+					textColor: '#a2a2a2',
+					accentColor: '#727272',
+					chevronColor: '#727272',
 					showChevron: true,
 				},
 				children: [],
@@ -465,10 +465,10 @@ export function createNode(type: NodeType): UINode {
 				}),
 				colorSwatchProps: {
 					label: 'Theme Color',
-					color: '#a855f7',
-					valueText: '#A855F7',
-					textColor: '#d4d4d8',
-					valueColor: '#a1a1aa',
+					color: '#727272',
+					valueText: '#727272',
+					textColor: '#d4d4d4',
+					valueColor: '#a2a2a2',
 					showValue: true,
 				},
 				children: [],
@@ -484,11 +484,11 @@ export function createNode(type: NodeType): UINode {
 				transform: { x: 50, y: 50, width: 64, height: 64 },
 				anchors: defaultAnchors(),
 				style: style({
-					fillColor: '#a855f7',
+					fillColor: '#727272',
 					radius: [0, 0, 0, 0],
 					shadow: {
 						enabled: true,
-						color: '#a855f766',
+						color: '#72727266',
 						blur: 12,
 						spread: 2,
 						offsetX: 0,
@@ -518,7 +518,7 @@ export function createNode(type: NodeType): UINode {
 					endX: 100,
 					endY: 50,
 					thickness: 2,
-					color: '#f4f4f5',
+					color: '#f4f4f4',
 				},
 				children: [],
 			};
@@ -533,9 +533,9 @@ export function createNode(type: NodeType): UINode {
 				transform: { x: 50, y: 50, width: 72, height: 64 },
 				anchors: defaultAnchors(),
 				style: style({
-					fillColor: '#22d3ee',
+					fillColor: '#afafaf',
 					radius: [0, 0, 0, 0],
-					border: { enabled: false, width: 1, color: '#67e8f9' },
+					border: { enabled: false, width: 1, color: '#cecece' },
 				}),
 				triangleProps: { ax: 50, ay: 0, bx: 100, by: 100, cx: 0, cy: 100 },
 				children: [],
@@ -550,8 +550,8 @@ export function createNode(type: NodeType): UINode {
 				locked: false,
 				transform: { x: 50, y: 50, width: 180, height: 10 },
 				anchors: defaultAnchors(),
-				style: style({ fillColor: '#27272a', radius: [5, 5, 5, 5] }),
-				rangeProgressProps: { start: 25, end: 75, barColor: '#a855f7' },
+				style: style({ fillColor: '#272727', radius: [5, 5, 5, 5] }),
+				rangeProgressProps: { start: 25, end: 75, barColor: '#727272' },
 				children: [],
 			};
 
@@ -592,7 +592,7 @@ export function createNode(type: NodeType): UINode {
 					fillColor: '#00000000',
 					radius: [0, 0, 0, 0],
 				}),
-				concaveCornerProps: { corner: 'topLeft', color: '#a855f7' },
+				concaveCornerProps: { corner: 'topLeft', color: '#727272' },
 				children: [],
 			};
 
@@ -605,7 +605,7 @@ export function createNode(type: NodeType): UINode {
 				locked: false,
 				transform: { x: 50, y: 50, width: 200, height: 1 },
 				anchors: defaultAnchors(),
-				style: style({ fillColor: '#3f3f46', radius: [0, 0, 0, 0] }),
+				style: style({ fillColor: '#404040', radius: [0, 0, 0, 0] }),
 				children: [],
 			};
 
@@ -619,7 +619,7 @@ export function createNode(type: NodeType): UINode {
 				locked: false,
 				transform: { x: 50, y: 50, width: 100, height: 60 },
 				anchors: defaultAnchors(),
-				style: style({ fillColor: '#2a2b3d' }),
+				style: style({ fillColor: '#2c2c2c' }),
 				children: [],
 			};
 	}

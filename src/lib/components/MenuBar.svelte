@@ -442,7 +442,7 @@
 							<DropdownMenu.Item
 								disabled={entry.disabled}
 								variant={entry.danger ? 'destructive' : 'default'}
-								class="ps-menu-item"
+								class="ps-menu-item {entry.danger ? 'font-medium' : ''}"
 								onSelect={() => entry.run()}
 							>
 								<span class="truncate">{entry.label}</span>
@@ -473,7 +473,7 @@
 
 	<div class="ml-auto flex shrink-0 items-center gap-2 text-[10px] text-ps-muted">
 		{#if editor.saveError}
-			<span class="hidden text-red-400 md:inline">Save failed</span>
+			<span class="hidden font-medium text-ps-text md:inline">Save failed</span>
 		{:else if editor.unsavedChanges}
 			<span class="hidden md:inline">Unsaved</span>
 		{:else if editor.lastSavedAt}
