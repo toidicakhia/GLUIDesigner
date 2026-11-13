@@ -110,7 +110,6 @@
 					kind: 'action',
 					label: 'Paste',
 					shortcut: 'Ctrl+V',
-					disabled: !hasSelection,
 					run: () => editor.paste(),
 				},
 				{
@@ -286,6 +285,13 @@
 					label: 'Smart guides',
 					checked: editor.smartGuides,
 					run: () => (editor.smartGuides = !editor.smartGuides),
+				},
+				{
+					kind: 'action',
+					label: 'Preview',
+					shortcut: 'Ctrl+Shift+P',
+					checked: editor.previewMode,
+					run: () => editor.togglePreview(),
 				},
 				{ kind: 'separator' },
 				{

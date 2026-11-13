@@ -51,12 +51,20 @@
 	interface Props {
 		onCommandPalette: () => void;
 		onExport: () => void;
+		onPreview: () => void;
 		onSave: () => void;
 		saveFeedback: boolean;
 		saveFailed: boolean;
 	}
 
-	let { onCommandPalette, onExport, onSave, saveFeedback, saveFailed }: Props = $props();
+	let {
+		onCommandPalette,
+		onExport,
+		onPreview,
+		onSave,
+		saveFeedback,
+		saveFailed,
+	}: Props = $props();
 
 	const tools: { id: EditorTool; label: string; key: string; icon: Component<{ class?: string }> }[] =
 		[
@@ -424,6 +432,17 @@
 
 		<Button variant="ghost" size="icon-xs" class={iconButton(false, 'hidden sm:inline-flex')} onclick={onCommandPalette} title="Search commands & components (Ctrl+K)" aria-label="Search commands and components">
 			<Search class="size-3.5" />
+		</Button>
+
+		<Button
+			variant="ghost"
+			size="xs"
+			onclick={onPreview}
+			class="h-6 gap-1 rounded-[2px] px-1.5 text-[11px] text-ps-text hover:bg-ps-hover"
+			title="Preview (Ctrl+Shift+P)"
+		>
+			<Eye class="size-3.5" />
+			<span class="hidden xl:inline">Preview</span>
 		</Button>
 
 		<Button

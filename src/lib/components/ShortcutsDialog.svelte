@@ -14,7 +14,7 @@
 		{
 			title: 'Canvas',
 			items: [
-				{ label: 'Pan', keys: ['Space + Drag', 'Middle drag', 'Alt + Drag'] },
+				{ label: 'Pan', keys: ['Space + Drag', 'Middle drag', 'Alt + drag canvas'] },
 				{ label: 'Zoom at cursor', keys: ['Scroll'] },
 				{ label: 'Zoom in / out', keys: ['Ctrl +', 'Ctrl -'] },
 				{ label: 'Reset zoom', keys: ['Ctrl 0'] },
@@ -34,7 +34,9 @@
 				{ label: 'Undo', keys: ['Ctrl Z'] },
 				{ label: 'Redo', keys: ['Ctrl Shift Z', 'Ctrl Y'] },
 				{ label: 'Duplicate', keys: ['Ctrl D'] },
+				{ label: 'Duplicate by dragging', keys: ['Alt + drag layer'] },
 				{ label: 'Copy / Cut / Paste', keys: ['Ctrl C', 'Ctrl X', 'Ctrl V'] },
+				{ label: 'Lock / unlock layers', keys: ['Ctrl Shift L'] },
 				{ label: 'Delete selection', keys: ['Delete', 'Backspace'] },
 				{ label: 'Nudge 1px / 5px', keys: ['Arrows', 'Shift Arrows'] },
 				{ label: 'Forward / backward', keys: ['Ctrl ]', 'Ctrl ['] },
@@ -46,6 +48,7 @@
 			items: [
 				{ label: 'Command palette', keys: ['Ctrl K'] },
 				{ label: 'Import document', keys: ['Ctrl O'] },
+				{ label: 'Preview / exit preview', keys: ['Ctrl Shift P', 'Esc'] },
 				{ label: 'This shortcut sheet', keys: ['?'] },
 				{ label: 'Deselect / cancel tool', keys: ['Esc'] },
 			],

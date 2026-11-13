@@ -79,6 +79,7 @@ class EditorState {
 	showRightSidebar = $state(true);
 	gridSize = $state(10);
 	previewMode = $state(false);
+	private animationPreviewBeforePreview = false;
 	/** Canvas-space cursor position, shown in the status bar. */
 	cursorX = $state(0);
 	cursorY = $state(0);
@@ -591,6 +592,24 @@ class EditorState {
 		this.activeTool = tool;
 	}
 
+	enterPreview() {
+		if (!this.previewMode) {
+			this.animationPreviewBeforePreview = this.animationPreview;
+		}
+		this.previewMode = true;
+		this.animationPreview = true;
+	}
+
+	exitPreview() {
+		this.previewMode = false;
+		this.animationPreview = this.animationPreviewBeforePreview;
+	}
+
+	togglePreview() {
+		if (this.previewMode) this.exitPreview();
+		else this.enterPreview();
+	}
+
 	selectNode(id: string | null, additive = false) {
 		if (!id) {
 			if (!additive) {
@@ -957,7 +976,7 @@ class EditorState {
 	}
 
 	/** Moves all top-level selected nodes by a delta as one coalesced step. */
-	moveSelectedBy(dx: number, dy: number) {
+	moveSelectedBy(dx: number, dy: number, record = true) {
 		if (dx === 0 && dy === 0) return;
 		const nodes = this.topLevelSelectedNodes().filter((node) => !node.locked);
 		if (nodes.length === 0) return;
@@ -965,13 +984,13 @@ class EditorState {
 			.map((node) => node.id)
 			.sort()
 			.join(',');
-		this.recordHistory(false, `move:${key}`);
+		if (record) this.recordHistory(false, `move:${key}`);
 		for (const node of nodes) this.offsetSubtree(node, dx, dy);
 		this.touch();
 	}
 
 	/** Duplicates every top-level selected node and selects the copies. */
-	duplicateSelected() {
+	duplicateSelected(offset = 15) {
 		const nodes = this.topLevelSelectedNodes();
 		if (nodes.length === 0) return;
 		this.recordHistory(true);
@@ -981,7 +1000,7 @@ class EditorState {
 			const copy = JSON.parse(JSON.stringify(node)) as UINode;
 			regenerateNodeIds(copy);
 			copy.name = `${copy.name} (Copy)`;
-			this.offsetSubtree(copy, 15, 15);
+			if (offset !== 0) this.offsetSubtree(copy, offset, offset);
 			if (location?.parent) {
 				location.parent.children.splice(location.index + 1, 0, copy);
 			} else {

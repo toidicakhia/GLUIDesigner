@@ -108,6 +108,20 @@
 				return;
 			}
 
+			if (mod && event.shiftKey && event.key.toLowerCase() === 'p') {
+				event.preventDefault();
+				editor.togglePreview();
+				return;
+			}
+
+			if (editor.previewMode) {
+				if (event.key === 'Escape') {
+					event.preventDefault();
+					editor.exitPreview();
+				}
+				return;
+			}
+
 			if (mod && event.key.toLowerCase() === 'k') {
 				event.preventDefault();
 				isCommandOpen = true;
@@ -159,38 +173,45 @@
 </script>
 
 <div class="flex h-screen w-screen flex-col overflow-hidden bg-ps-panel font-sans text-ps-text">
-	<MenuBar
-		onImport={() => (isImportOpen = true)}
-		onExport={() => (isExportOpen = true)}
-		onShortcuts={() => (isShortcutsOpen = true)}
-		onClear={() => (isClearOpen = true)}
-		onSave={saveSession}
-		onDownload={downloadDocument}
-		onCommand={() => (isCommandOpen = true)}
-	/>
-
-	<OptionsBar
-		onCommandPalette={() => (isCommandOpen = true)}
-		onExport={() => (isExportOpen = true)}
-		onSave={saveSession}
-		{saveFeedback}
-		{saveFailed}
-	/>
-
-	<div class="flex min-h-0 flex-1">
-		<ToolRail
-			onCommandPalette={() => (isCommandOpen = true)}
+	{#if !editor.previewMode}
+		<MenuBar
+			onImport={() => (isImportOpen = true)}
+			onExport={() => (isExportOpen = true)}
 			onShortcuts={() => (isShortcutsOpen = true)}
+			onClear={() => (isClearOpen = true)}
+			onSave={saveSession}
+			onDownload={downloadDocument}
+			onCommand={() => (isCommandOpen = true)}
 		/>
 
+		<OptionsBar
+			onCommandPalette={() => (isCommandOpen = true)}
+			onExport={() => (isExportOpen = true)}
+			onPreview={() => editor.enterPreview()}
+			onSave={saveSession}
+			{saveFeedback}
+			{saveFailed}
+		/>
+	{/if}
+
+	<div class="flex min-h-0 flex-1">
+		{#if !editor.previewMode}
+			<ToolRail
+				onCommandPalette={() => (isCommandOpen = true)}
+				onShortcuts={() => (isShortcutsOpen = true)}
+			/>
+		{/if}
+
 		<main class="flex min-w-0 flex-1 flex-col">
-			<DocumentTabs />
+			{#if !editor.previewMode}
+				<DocumentTabs />
+			{/if}
 			<div class="min-h-0 flex-1">
 				<CanvasArea />
 			</div>
 		</main>
 
-		{#if hasDock}
+		{#if hasDock && !editor.previewMode}
 			<aside
 				class="flex w-80 shrink-0 flex-col border-l border-ps-border bg-ps-panel"
 				aria-label="Panels"
@@ -231,8 +252,29 @@
 		{/if}
 	</div>
 
-	<StatusBar />
+	{#if !editor.previewMode}
+		<StatusBar />
+	{/if}
 </div>
+
+{#if editor.previewMode}
+	<div class="pointer-events-none fixed inset-x-0 top-0 z-[60] flex justify-end p-3">
+		<div
+			class="pointer-events-auto flex items-center gap-2 rounded-md border border-ps-border bg-ps-panel/85 px-2 py-1 text-[10px] text-ps-muted shadow-[var(--ps-shadow)] backdrop-blur-sm"
+		>
+			<span class="font-medium text-ps-text">Preview</span>
+			<span class="h-3 w-px bg-ps-border"></span>
+			<span class="hidden sm:inline">Drag to pan · scroll to zoom</span>
+			<button
+				type="button"
+				onclick={() => editor.exitPreview()}
+				class="rounded-[2px] border border-ps-border bg-ps-field px-1.5 py-0.5 font-medium text-ps-text transition-colors hover:bg-ps-hover"
+			>
+				Exit <kbd class="font-mono text-ps-muted">Esc</kbd>
+			</button>
+		</div>
+	</div>
+{/if}
 
 <ConfirmDialog
 	bind:open={isClearOpen}

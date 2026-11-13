@@ -66,6 +66,10 @@
 
 	let animationTime = 0;
 	let animationFrame = 0;
+	let viewportBeforePreview: { zoom: number; panX: number; panY: number } | null = null;
+	let wasPreview = false;
+	let altDrag: { sourceId: string; startClientX: number; startClientY: number } | null = null;
+	let dragDuplicated = false;
 
 	const RULER_HEIGHT = 20;
 	const RULER_WIDTH = 28;
@@ -110,10 +114,11 @@
 			screenWidth: editor.resolution.width,
 			screenHeight: editor.resolution.height,
 			guiScale: editor.guiScale,
-			showGrid: editor.showGrid,
+			showScreenFrame: !editor.previewMode,
+			showGrid: editor.showGrid && !editor.previewMode,
 			gridSize: editor.gridSize,
 			theme: theme.current,
-			showSelection: !editor.animationPreview,
+			showSelection: !editor.animationPreview && !editor.previewMode,
 			selectedIds: editor.selectedIds,
 			marquee,
 			guides,
@@ -146,6 +151,7 @@
 		void editor.guiScale;
 		void editor.showGrid;
 		void editor.gridSize;
+		void editor.previewMode;
 		void theme.current;
 		requestDraw();
 	});
@@ -166,13 +172,15 @@
 
 		// Calculate total duration across all animated nodes
 		let maxDuration = 1000;
+		let hasLoop = false;
 		const checkMaxDuration = (list: UINode[]) => {
 			for (const node of list) {
-				if (node.animation?.enabled) {
+				if (node.visible && node.animation?.enabled) {
+					if (node.animation.trigger === 'loop') hasLoop = true;
 					const nodeTotal = (node.animation.delay ?? 0) + (node.animation.duration ?? 300);
 					if (nodeTotal > maxDuration) maxDuration = nodeTotal;
 				}
-				if (node.children) checkMaxDuration(node.children);
+				if (node.children.length > 0) checkMaxDuration(node.children);
 			}
 		};
 		checkMaxDuration(editor.nodes);
@@ -181,7 +189,7 @@
 		animationTime = 0;
 		const tick = (now: number) => {
 			const elapsed = now - startedAt;
-			if (elapsed >= maxDuration) {
+			if (!editor.previewMode && !hasLoop && elapsed >= maxDuration) {
 				editor.animationPreview = false;
 				animationTime = 0;
 				requestDraw();
@@ -212,15 +220,52 @@
 	});
 
 	$effect(() => {
+		if (!editor.previewMode) return;
+		contextMenu = null;
+		marquee = null;
+		marqueeAdditive = false;
+		creating = false;
+		draft = null;
+		intendedParentId = null;
+		activeHandle = null;
+		isDraggingNode = false;
+		dragNodeId = null;
+		altDrag = null;
+		dragDuplicated = false;
+		clearGuides();
+	});
+
+	$effect(() => {
+		const preview = editor.previewMode;
+		if (preview && !wasPreview) {
+			viewportBeforePreview = {
+				zoom: editor.zoom,
+				panX: editor.panX,
+				panY: editor.panY,
+			};
+			requestAnimationFrame(() => requestAnimationFrame(() => fitView()));
+		} else if (!preview && wasPreview && viewportBeforePreview) {
+			editor.zoom = viewportBeforePreview.zoom;
+			editor.panX = viewportBeforePreview.panX;
+			editor.panY = viewportBeforePreview.panY;
+			viewportBeforePreview = null;
+			requestDraw();
+		}
+		wasPreview = preview;
+	});
+
+	$effect(() => {
 		const tool = editor.activeTool;
 		if (isPanning || isDraggingNode || activeHandle) return;
-		if (tool === 'hand' || spaceDown) cursor = 'grab';
+		if (editor.previewMode) cursor = 'grab';
+		else if (tool === 'hand' || spaceDown) cursor = 'grab';
 		else if (tool !== 'select') cursor = 'crosshair';
 		else cursor = 'default';
 	});
 
 	$effect(() => {
 		void editor.showRulers;
+		void editor.previewMode;
 		void editor.zoom;
 		void editor.panX;
 		void editor.panY;
@@ -471,7 +516,7 @@
 
 		if (
 			e.button === 1 ||
-			(e.button === 0 && (e.altKey || spaceDown)) ||
+			(e.button === 0 && (spaceDown || editor.previewMode)) ||
 			(e.button === 0 && editor.activeTool === 'hand')
 		) {
 			e.preventDefault();
@@ -481,6 +526,35 @@
 		}
 
 		if (e.button !== 0 || !renderer) return;
+
+		const selected = editor.selectedNode;
+		const hit = renderer.hitTest(editor.nodes, selected, worldX, worldY, editor.zoom);
+		const additive = e.shiftKey || e.metaKey || e.ctrlKey;
+
+		// Alt-drag duplicates a layer; Alt-drag on empty canvas still pans.
+		if (
+			e.altKey &&
+			editor.activeTool === 'select' &&
+			hit.node &&
+			!hit.node.locked &&
+			!hit.handle
+		) {
+			e.preventDefault();
+			if (!editor.selectedIds.includes(hit.node.id)) editor.selectNode(hit.node.id);
+			altDrag = {
+				sourceId: hit.node.id,
+				startClientX: e.clientX,
+				startClientY: e.clientY,
+			};
+			return;
+		}
+
+		if (e.altKey) {
+			e.preventDefault();
+			isPanning = true;
+			cursor = 'grabbing';
+			return;
+		}
 
 		if (editor.activeTool !== 'select') {
 			const tool = editor.activeTool;
@@ -493,10 +567,6 @@
 			cursor = 'crosshair';
 			return;
 		}
-
-		const selected = editor.selectedNode;
-		const hit = renderer.hitTest(editor.nodes, selected, worldX, worldY, editor.zoom);
-		const additive = e.shiftKey || e.metaKey || e.ctrlKey;
 
 		if (hit.handle) {
 			activeHandle = hit.handle;
@@ -551,6 +621,34 @@
 		if (insideCanvas) {
 			editor.cursorX = Math.round(worldX);
 			editor.cursorY = Math.round(worldY);
+		}
+
+		if (altDrag) {
+			const moved = Math.hypot(
+				e.clientX - altDrag.startClientX,
+				e.clientY - altDrag.startClientY
+			);
+			if (!e.altKey) {
+				altDrag = null;
+			} else if (moved < 3) {
+				return;
+			} else {
+				if (!editor.selectedIds.includes(altDrag.sourceId)) {
+					editor.selectNode(altDrag.sourceId);
+				}
+				altDrag = null;
+				editor.duplicateSelected(0);
+				const copy = editor.selectedNode;
+				if (copy && !copy.locked) {
+					dragNodeId = copy.id;
+					isDraggingNode = true;
+					dragDuplicated = true;
+					startNodeX = copy.transform.x;
+					startNodeY = copy.transform.y;
+					dragTargets = collectSnapTargets(editor.topLevelSelectedNodes());
+					clearGuides();
+				}
+			}
 		}
 
 		if (isPanning) {
@@ -618,13 +716,15 @@
 				const snapped = snapWithTargets(dragNode, targetX, targetY);
 				editor.moveSelectedBy(
 					Math.round(snapped.x - dragNode.transform.x),
-					Math.round(snapped.y - dragNode.transform.y)
+					Math.round(snapped.y - dragNode.transform.y),
+					!dragDuplicated
 				);
 				guides = snapped.guides;
 			} else {
 				editor.moveSelectedBy(
 					Math.round(snap(targetX) - dragNode.transform.x),
-					Math.round(snap(targetY) - dragNode.transform.y)
+					Math.round(snap(targetY) - dragNode.transform.y),
+					!dragDuplicated
 				);
 				clearGuides();
 			}
@@ -719,14 +819,22 @@
 		isPanning = false;
 		isDraggingNode = false;
 		dragNodeId = null;
+		altDrag = null;
+		dragDuplicated = false;
 		activeHandle = null;
 		dragTargets = { xs: [], ys: [] };
 		clearGuides();
-		cursor = spaceDown ? 'grab' : editor.activeTool !== 'select' ? 'crosshair' : 'default';
+		cursor = editor.previewMode
+			? 'grab'
+			: spaceDown
+				? 'grab'
+				: editor.activeTool !== 'select'
+					? 'crosshair'
+					: 'default';
 	}
 
 	function handleDblClick(e: MouseEvent) {
-		if (e.button !== 0 || !renderer) return;
+		if (editor.previewMode || e.button !== 0 || !renderer) return;
 		const { worldX, worldY } = getCanvasCoords(e);
 		const hit = renderer.hitTest(editor.nodes, editor.selectedNode, worldX, worldY, editor.zoom);
 		if (hit.node) {
@@ -793,7 +901,7 @@
 	}
 
 	function drawRulers() {
-		if (!editor.showRulers || !containerEl) return;
+		if (!editor.showRulers || editor.previewMode || !containerEl) return;
 		if (!rulerTopEl || !rulerLeftEl) return;
 
 		const dpr = window.devicePixelRatio || 1;
@@ -908,6 +1016,14 @@
 			return;
 		}
 
+		if (editor.previewMode) {
+			if (e.key === 'Escape') {
+				e.preventDefault();
+				editor.exitPreview();
+			}
+			return;
+		}
+
 		if (
 			e.code === 'Space' &&
 			!isTypingTarget(e.target) &&
@@ -989,6 +1105,9 @@
 			e.preventDefault();
 			if (e.shiftKey) editor.ungroupSelected();
 			else editor.groupSelected();
+		} else if (lowerKey === 'l' && mod && e.shiftKey) {
+			e.preventDefault();
+			editor.toggleSelectionLock();
 		} else if (lowerKey === 'z' && mod && !e.shiftKey) {
 			e.preventDefault();
 			editor.undo();
@@ -1035,6 +1154,7 @@
 		isPanning = false;
 		isDraggingNode = false;
 		dragNodeId = null;
+		dragDuplicated = false;
 		marquee = null;
 		marqueeAdditive = false;
 		activeHandle = null;
@@ -1044,14 +1164,15 @@
 		spaceDown = false;
 		dragTargets = { xs: [], ys: [] };
 		clearGuides();
-		cursor = 'default';
+		cursor = editor.previewMode ? 'grab' : 'default';
 	}
 
 	function handleKeyUp(e: KeyboardEvent) {
 		if (e.code === 'Space') {
 			spaceDown = false;
 			if (!isPanning && !isDraggingNode && !activeHandle) {
-				if (editor.activeTool === 'hand' || spaceDown) cursor = 'grab';
+				if (editor.previewMode) cursor = 'grab';
+				else if (editor.activeTool === 'hand' || spaceDown) cursor = 'grab';
 				else if (editor.activeTool !== 'select') cursor = 'crosshair';
 				else cursor = 'default';
 			}
@@ -1133,7 +1254,7 @@
 		aria-label="UI design canvas. Drag elements to move them, use the handles to resize, scroll to zoom."
 	></canvas>
 
-	{#if editor.showRulers}
+	{#if editor.showRulers && !editor.previewMode}
 		<canvas
 			bind:this={rulerTopEl}
 			class="pointer-events-none absolute left-0 top-0 z-[5] h-5 w-full"

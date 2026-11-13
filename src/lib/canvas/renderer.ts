@@ -27,6 +27,7 @@ export interface CanvasViewport {
 	screenWidth: number;
 	screenHeight: number;
 	guiScale: GuiScale;
+	showScreenFrame?: boolean;
 	showGrid: boolean;
 	gridSize?: number;
 	theme: CanvasTheme;
@@ -145,17 +146,21 @@ export class CanvasRenderer {
 		ctx.scale(viewport.zoom, viewport.zoom);
 
 		// Minecraft screen simulation frame
-		ctx.save();
-		ctx.shadowColor = palette.screenShadow;
-		ctx.shadowBlur = 30;
-		ctx.shadowOffsetY = 10;
 		ctx.fillStyle = palette.screen;
-		ctx.fillRect(0, 0, screen.width, screen.height);
-		ctx.restore();
+		if (viewport.showScreenFrame === false) {
+			ctx.fillRect(0, 0, screen.width, screen.height);
+		} else {
+			ctx.save();
+			ctx.shadowColor = palette.screenShadow;
+			ctx.shadowBlur = 30;
+			ctx.shadowOffsetY = 10;
+			ctx.fillRect(0, 0, screen.width, screen.height);
+			ctx.restore();
 
-		ctx.strokeStyle = palette.screenBorder;
-		ctx.lineWidth = 1 / viewport.zoom;
-		ctx.strokeRect(0, 0, screen.width, screen.height);
+			ctx.strokeStyle = palette.screenBorder;
+			ctx.lineWidth = 1 / viewport.zoom;
+			ctx.strokeRect(0, 0, screen.width, screen.height);
+		}
 
 		if (viewport.showGrid) {
 			this.drawGrid(

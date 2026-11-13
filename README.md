@@ -54,7 +54,7 @@
   - Select, drag, resize, duplicate (`Ctrl+D`), copy/cut/paste (`Ctrl+C/X/V`), select all (`Ctrl+A`).
   - Right-click the canvas for a context menu with clipboard, group, z-order, lock, delete and SVG-to-PNG actions.
   - 80-step undo/redo that restores the selection with each step.
-  - Full-screen **preview mode** with no editor chrome.
+  - Full-screen **preview mode** with no editor chrome (`Ctrl+Shift+P`, exit with `Esc`).
   - Keyboard shortcut sheet (`?`), a searchable command palette (`Ctrl+K`) and a shortcut for every common action.
 - **Session Persistence**:
   - Autosaves the document, selection and viewport to `localStorage`.
@@ -114,7 +114,7 @@
 | --- | --- |
 | Move / Hand tools | `V` / `H` |
 | Frame / Rectangle / Text tools | `F` / `R` / `T` |
-| Pan | Space-drag / Alt-drag / middle-drag |
+| Pan | Space-drag / middle-drag / Alt-drag on empty canvas |
 | Zoom | Scroll (at cursor), `Ctrl` `+` / `-` |
 | Reset zoom / fit screen | `Ctrl+0` / toolbar button |
 | Rulers | `Shift+R` |
@@ -122,7 +122,9 @@
 | Undo / redo | `Ctrl+Z` / `Ctrl+Shift+Z` |
 | Select all | `Ctrl+A` |
 | Group / ungroup | `Ctrl+G` / `Ctrl+Shift+G` |
-| Duplicate / copy / cut / paste | `Ctrl+D` / `Ctrl+C` / `Ctrl+X` / `Ctrl+V` |
+| Duplicate / copy / cut / paste | `Ctrl+D` / `Ctrl+C` / `Ctrl+X` / `Ctrl+V`; `Alt`-drag a layer to duplicate |
+| Lock / unlock layers | `Ctrl+Shift+L` |
+| Preview / exit preview | `Ctrl+Shift+P` / `Esc` |
 | Nudge 1px / 5px | Arrows / `Shift` + arrows |
 | Forward / backward | `Ctrl+]` / `Ctrl+[` |
 | Save session | `Ctrl+S` |

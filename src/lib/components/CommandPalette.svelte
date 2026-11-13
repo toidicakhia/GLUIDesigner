@@ -21,6 +21,7 @@
 		BringToFront,
 		Copy,
 		Download,
+		Eye,
 		Frame,
 		Grid,
 		Group,
@@ -225,6 +226,13 @@
 				icon: Ruler,
 				hint: 'Shift R',
 				run: () => (editor.showRulers = !editor.showRulers),
+			}),
+			view({
+				id: 'view:preview',
+				label: editor.previewMode ? 'Exit full-screen preview' : 'Enter full-screen preview',
+				icon: Eye,
+				hint: 'Ctrl Shift P',
+				run: () => editor.togglePreview(),
 			}),
 			view({
 				id: 'view:fit',
