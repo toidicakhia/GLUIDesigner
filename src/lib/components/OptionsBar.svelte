@@ -191,44 +191,44 @@
 					<span class="text-ps-muted">layers selected</span>
 				</div>
 			{:else}
-				<div class="flex shrink-0 items-center gap-1 text-[10px] text-ps-muted">
-					<label class="flex items-center gap-1">
+				<div class="flex shrink-0 items-center gap-0.5 text-[10px] text-ps-muted">
+					<label class="flex items-center gap-0.5">
 						<span>X</span>
 						<Input
 							type="number"
 							value={Math.round(selected.transform.x)}
 							onchange={(event) => updateX(event.currentTarget.value)}
-							class="h-6 w-14 rounded-[2px] border-ps-border bg-ps-field px-1.5 text-right font-mono text-[11px] text-ps-text focus-visible:border-ps-accent focus-visible:ring-1 focus-visible:ring-ps-accent/50"
+							class="h-6 w-12 rounded-[2px] border-ps-border bg-ps-field px-1 text-right font-mono text-[11px] text-ps-text focus-visible:border-ps-accent focus-visible:ring-1 focus-visible:ring-ps-accent/50"
 							aria-label="X position"
 						/>
 					</label>
-					<label class="flex items-center gap-1">
+					<label class="flex items-center gap-0.5">
 						<span>Y</span>
 						<Input
 							type="number"
 							value={Math.round(selected.transform.y)}
 							onchange={(event) => updateY(event.currentTarget.value)}
-							class="h-6 w-14 rounded-[2px] border-ps-border bg-ps-field px-1.5 text-right font-mono text-[11px] text-ps-text focus-visible:border-ps-accent focus-visible:ring-1 focus-visible:ring-ps-accent/50"
+							class="h-6 w-12 rounded-[2px] border-ps-border bg-ps-field px-1 text-right font-mono text-[11px] text-ps-text focus-visible:border-ps-accent focus-visible:ring-1 focus-visible:ring-ps-accent/50"
 							aria-label="Y position"
 						/>
 					</label>
-					<label class="flex items-center gap-1">
+					<label class="flex items-center gap-0.5">
 						<span>W</span>
 						<Input
 							type="number"
 							value={Math.round(selected.transform.width)}
 							onchange={(event) => updateW(event.currentTarget.value)}
-							class="h-6 w-14 rounded-[2px] border-ps-border bg-ps-field px-1.5 text-right font-mono text-[11px] text-ps-text focus-visible:border-ps-accent focus-visible:ring-1 focus-visible:ring-ps-accent/50"
+							class="h-6 w-12 rounded-[2px] border-ps-border bg-ps-field px-1 text-right font-mono text-[11px] text-ps-text focus-visible:border-ps-accent focus-visible:ring-1 focus-visible:ring-ps-accent/50"
 							aria-label="Width"
 						/>
 					</label>
-					<label class="flex items-center gap-1">
+					<label class="flex items-center gap-0.5">
 						<span>H</span>
 						<Input
 							type="number"
 							value={Math.round(selected.transform.height)}
 							onchange={(event) => updateH(event.currentTarget.value)}
-							class="h-6 w-14 rounded-[2px] border-ps-border bg-ps-field px-1.5 text-right font-mono text-[11px] text-ps-text focus-visible:border-ps-accent focus-visible:ring-1 focus-visible:ring-ps-accent/50"
+							class="h-6 w-12 rounded-[2px] border-ps-border bg-ps-field px-1 text-right font-mono text-[11px] text-ps-text focus-visible:border-ps-accent focus-visible:ring-1 focus-visible:ring-ps-accent/50"
 							aria-label="Height"
 						/>
 					</label>
@@ -348,14 +348,14 @@
 			>
 				<Select.Trigger
 					size="sm"
-					class="h-6 w-[190px] justify-start gap-1.5 rounded-[2px] border-ps-border bg-ps-field px-1.5 py-0 text-[10px] text-ps-text hover:bg-ps-hover focus-visible:border-ps-accent focus-visible:ring-1 focus-visible:ring-ps-accent/50 data-[size=sm]:h-6 [&_svg]:size-3"
+					class="h-6 w-[170px] justify-start gap-1.5 rounded-[2px] border-ps-border bg-ps-field px-1.5 py-0 text-[10px] text-ps-text hover:bg-ps-hover focus-visible:border-ps-accent focus-visible:ring-1 focus-visible:ring-ps-accent/50 data-[size=sm]:h-6 [&_svg]:size-3"
 					aria-label="Screen resolution"
 				>
 					<Monitor class="text-ps-muted" />
 					<Select.Value />
 				</Select.Trigger>
 				<Select.Content
-					class="min-w-[190px] rounded-[3px] border border-black/30 bg-ps-options text-ps-text shadow-[var(--ps-shadow)]"
+					class="min-w-[170px] rounded-[3px] border border-black/30 bg-ps-options text-ps-text shadow-[var(--ps-shadow)]"
 				>
 					{#if !RESOLUTION_PRESETS.some((preset) => preset.name === editor.resolution.name)}
 						<Select.Item
