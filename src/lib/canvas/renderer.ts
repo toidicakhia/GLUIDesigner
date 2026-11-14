@@ -107,7 +107,13 @@ function clamp01(value: number): number {
 }
 
 function parseHexColor(hex: string): { r: number; g: number; b: number } {
-	const clean = String(hex ?? '').replace('#', '');
+	let clean = String(hex ?? '').replace('#', '').trim();
+	if (clean.length === 3) {
+		clean = clean
+			.split('')
+			.map((char) => char + char)
+			.join('');
+	}
 	if (clean.length !== 6 && clean.length !== 8) return { r: 255, g: 255, b: 255 };
 	const r = parseInt(clean.slice(0, 2), 16);
 	const g = parseInt(clean.slice(2, 4), 16);
