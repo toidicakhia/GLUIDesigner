@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach } from 'bun:test';
 import { editor } from '../src/lib/stores/editor.svelte';
 import { theme } from '../src/lib/stores/theme.svelte';
 import { createNode } from '../src/lib/utils/nodeFactory';
+import { createAnimation } from '../src/lib/utils/animation';
 import { RESOLUTION_PRESETS } from '../src/lib/types/schema';
 
 describe('Editor Store Advanced Hierarchy, Manipulation & Anchoring', () => {
@@ -121,9 +122,13 @@ describe('Editor Store Advanced Hierarchy, Manipulation & Anchoring', () => {
 
 			editor.rotateSelectedBy(300);
 			expect(editor.findNode(rect.id)?.transform.rotation).toBe(30);
+
+			// Negative angle rotation should stay non-negative within [0, 360)
+			editor.rotateSelectedBy(-90);
+			expect(editor.findNode(rect.id)?.transform.rotation).toBe(300);
 		});
 
-		it('setSelectedOpacity adjusts and clamps opacity between 0 and 1', () => {
+		it('setSelectedOpacity adjusts and clamps opacity between 0 and 1 safely', () => {
 			const rect = editor.addNodeSmart('rect');
 			editor.selectNode(rect.id);
 
@@ -135,6 +140,41 @@ describe('Editor Store Advanced Hierarchy, Manipulation & Anchoring', () => {
 
 			editor.setSelectedOpacity(-0.5);
 			expect(editor.findNode(rect.id)?.style.opacity).toBe(0);
+
+			// NaN opacity should be safely handled without corrupting node style
+			editor.setSelectedOpacity(NaN);
+			expect(Number.isFinite(editor.findNode(rect.id)?.style.opacity)).toBe(true);
+		});
+
+		it('moveNode and moveSelectedBy guard against NaN or non-finite inputs', () => {
+			const rect = editor.addNodeSmart('rect');
+			editor.selectNode(rect.id);
+			const origX = rect.transform.x;
+			const origY = rect.transform.y;
+
+			editor.moveNode(rect.id, NaN, 100);
+			expect(editor.findNode(rect.id)?.transform.x).toBe(origX);
+
+			editor.moveSelectedBy(NaN, 50);
+			expect(editor.findNode(rect.id)?.transform.x).toBe(origX);
+			expect(editor.findNode(rect.id)?.transform.y).toBe(origY);
+		});
+
+		it('setAnimationTiming, seekAnimation and staggerAnimations guard against NaN inputs', () => {
+			const rect = editor.addNodeSmart('rect');
+			rect.animation = createAnimation();
+			editor.selectNode(rect.id);
+			editor.convertToKeyframes(rect.id);
+
+			editor.setAnimationTiming(rect.id, NaN, NaN);
+			expect(Number.isFinite(editor.findNode(rect.id)?.animation?.delay)).toBe(true);
+			expect(Number.isFinite(editor.findNode(rect.id)?.animation?.duration)).toBe(true);
+
+			editor.seekAnimation(NaN);
+			expect(Number.isFinite(editor.playhead)).toBe(true);
+
+			editor.staggerAnimations(NaN);
+			expect(Number.isFinite(editor.findNode(rect.id)?.animation?.delay)).toBe(true);
 		});
 
 		it('toggleSelectionLock and toggleSelectionVisibility update selected nodes', () => {

@@ -504,6 +504,7 @@ class EditorState {
 	}
 
 	private offsetSubtree(node: UINode, dx: number, dy: number) {
+		if (!Number.isFinite(dx) || !Number.isFinite(dy)) return;
 		node.transform.x += dx;
 		node.transform.y += dy;
 		for (const child of node.children) this.offsetSubtree(child, dx, dy);
@@ -712,7 +713,8 @@ class EditorState {
 
 	seekAnimation(ms: number) {
 		const limit = Math.max(this.animationDuration, 0);
-		this.playhead = Math.min(limit, Math.max(0, Math.round(ms)));
+		const safeMs = Number.isFinite(ms) ? ms : 0;
+		this.playhead = Math.min(limit, Math.max(0, Math.round(safeMs)));
 		if (this.animationPreview) this.playbackLast = performance.now();
 	}
 
@@ -754,8 +756,10 @@ class EditorState {
 	setAnimationTiming(nodeId: string, delay: number, duration: number) {
 		const node = this.findNode(nodeId);
 		if (!node?.animation) return;
-		const nextDelay = Math.round(Math.min(60_000, Math.max(0, delay)));
-		const nextDuration = Math.round(Math.min(60_000, Math.max(50, duration)));
+		const safeDelay = Number.isFinite(delay) ? delay : 0;
+		const safeDuration = Number.isFinite(duration) ? duration : 50;
+		const nextDelay = Math.round(Math.min(60_000, Math.max(0, safeDelay)));
+		const nextDuration = Math.round(Math.min(60_000, Math.max(50, safeDuration)));
 		if (node.animation.delay === nextDelay && node.animation.duration === nextDuration) {
 			return;
 		}
@@ -943,7 +947,7 @@ class EditorState {
 		const targets = this.animationTargets();
 		if (targets.length < 2) return;
 		this.recordHistory(true);
-		const gap = Math.max(0, Math.round(step));
+		const gap = Math.max(0, Math.round(Number.isFinite(step) ? step : 100));
 		targets.forEach((node, index) => {
 			if (node.animation) node.animation.delay = index * gap;
 		});
@@ -1228,7 +1232,7 @@ class EditorState {
 
 	moveNode(id: string, x: number, y: number) {
 		const node = this.findNode(id);
-		if (!node) return;
+		if (!node || !Number.isFinite(x) || !Number.isFinite(y)) return;
 		const dx = x - node.transform.x;
 		const dy = y - node.transform.y;
 		if (dx === 0 && dy === 0) return;
@@ -1328,7 +1332,7 @@ class EditorState {
 
 	/** Moves all top-level selected nodes by a delta as one coalesced step. */
 	moveSelectedBy(dx: number, dy: number, record = true) {
-		if (dx === 0 && dy === 0) return;
+		if (!Number.isFinite(dx) || !Number.isFinite(dy) || (dx === 0 && dy === 0)) return;
 		const nodes = this.topLevelSelectedNodes().filter((node) => !node.locked);
 		if (nodes.length === 0) return;
 		const key = nodes
@@ -1449,6 +1453,7 @@ class EditorState {
 			0
 		);
 		const gap = (end - start - totalSize) / (sorted.length - 1);
+		if (!Number.isFinite(gap)) return;
 
 		this.recordHistory(true);
 		let cursor = start;
@@ -1914,7 +1919,7 @@ class EditorState {
 		this.recordHistory(true);
 		for (const node of nodes) {
 			const current = node.transform.rotation ?? 0;
-			node.transform.rotation = (current + delta) % 360;
+			node.transform.rotation = (((current + delta) % 360) + 360) % 360;
 		}
 		this.touch();
 	}
@@ -1924,7 +1929,8 @@ class EditorState {
 		const nodes = this.topLevelSelectedNodes().filter((node) => !node.locked);
 		if (nodes.length === 0) return;
 		this.recordHistory(false, 'opacity');
-		const clamped = Math.max(0, Math.min(1, opacity));
+		const safeOpacity = Number.isFinite(opacity) ? opacity : 1;
+		const clamped = Math.max(0, Math.min(1, safeOpacity));
 		for (const node of nodes) {
 			node.style.opacity = clamped;
 		}

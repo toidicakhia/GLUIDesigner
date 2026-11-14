@@ -45,7 +45,9 @@
 
 	const hasSelection = $derived(editor.selectedIds.length > 0);
 	const selectedCount = $derived(editor.selectedIds.length);
-	const canUngroup = $derived(editor.selectedNodes.some((node) => node.group === true));
+	const canUngroup = $derived(
+		editor.topLevelSelectedNodes().some((node) => node.group === true && !node.locked)
+	);
 	const isAllLocked = $derived(
 		hasSelection && editor.topLevelSelectedNodes().every((node) => node.locked)
 	);
