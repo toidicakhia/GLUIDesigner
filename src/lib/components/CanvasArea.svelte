@@ -773,10 +773,26 @@
 
 		if (activeHandle && !selected.locked) {
 			if (dragKeyframeTarget && dragKeyframeTarget.nodeId === selected.id && dragKeyframeTarget.property === 'scale' && dragKeyframeTarget.idScale) {
-				const ratioW = startNodeW > 0 ? (startNodeW + dx) / startNodeW : 1;
-				const ratioH = startNodeH > 0 ? (startNodeH + dy) / startNodeH : 1;
-				const ratio = Math.max(ratioW, ratioH);
-				const newScale = Math.max(0.05, Math.min(4, Math.round(dragKeyframeStartValueX * ratio * 100) / 100));
+				let effectiveRatio = 1;
+				const hasX = activeHandle.includes('r') || activeHandle.includes('l');
+				const hasY = activeHandle.includes('b') || activeHandle.includes('t');
+				const effectiveDx = activeHandle.includes('l') ? -dx : dx;
+				const effectiveDy = activeHandle.includes('t') ? -dy : dy;
+
+				if (hasX && hasY && startNodeW > 0 && startNodeH > 0) {
+					const rw = (startNodeW + effectiveDx) / startNodeW;
+					const rh = (startNodeH + effectiveDy) / startNodeH;
+					effectiveRatio = Math.abs(effectiveDx) >= Math.abs(effectiveDy) ? rw : rh;
+				} else if (hasX && startNodeW > 0) {
+					effectiveRatio = (startNodeW + effectiveDx) / startNodeW;
+				} else if (hasY && startNodeH > 0) {
+					effectiveRatio = (startNodeH + effectiveDy) / startNodeH;
+				}
+
+				const newScale = Math.max(
+					0.05,
+					Math.min(4, Math.round(dragKeyframeStartValueX * effectiveRatio * 100) / 100)
+				);
 				editor.updateKeyframe(dragKeyframeTarget.nodeId, 'scale', dragKeyframeTarget.idScale, {
 					value: newScale,
 				});
@@ -866,6 +882,7 @@
 			marquee = null;
 			marqueeAdditive = false;
 		}
+		editor.endAnimationGesture();
 		editor.endHistoryGesture();
 		isPanning = false;
 		isDraggingNode = false;

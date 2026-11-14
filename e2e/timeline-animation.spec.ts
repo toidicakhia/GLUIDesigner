@@ -293,4 +293,60 @@ test.describe('Animation & Keyframe Timeline E2E', () => {
 		const layerButton = timeline.locator('button[title]').first();
 		await expect(layerButton).toBeVisible();
 	});
+
+	test('direct canvas keyframe manipulation: dragging on canvas updates selected keyframe value', async ({ page }) => {
+		// Draw a rectangle first
+		await page.getByRole('button', { name: 'Rectangle tool' }).click();
+		const canvas = page.locator('canvas').first();
+		const box = (await canvas.boundingBox())!;
+
+		await page.mouse.move(box.x + 150, box.y + 150);
+		await page.mouse.down();
+		await page.mouse.move(box.x + 250, box.y + 220, { steps: 5 });
+		await page.mouse.up();
+
+		// Switch back to Move tool
+		await page.getByRole('button', { name: 'Move tool' }).click();
+
+		// Open timeline
+		await page
+			.getByRole('contentinfo')
+			.getByRole('button', { name: 'Toggle animation timeline' })
+			.click();
+		const timeline = page.getByRole('region', { name: 'Animation timeline' });
+		await expect(timeline).toBeVisible();
+
+		// Animate the selected rectangle
+		const animateBtn = timeline.getByRole('button', { name: 'Animate selected layer' });
+		await expect(animateBtn).toBeVisible();
+		await animateBtn.click();
+
+		// Expand tracks
+		const expandBtn = timeline.getByRole('button', { name: 'Toggle property tracks' });
+		await expect(expandBtn).toBeVisible();
+		await expandBtn.click();
+
+		// Find a Position X keyframe diamond
+		const xKeyframe = timeline.locator('button[aria-label*="Position X keyframe at"]').first();
+		await expect(xKeyframe).toBeVisible();
+		await xKeyframe.click();
+
+		// Check initial keyframe value in timeline footer
+		const valueInput = timeline.getByRole('spinbutton', { name: 'Keyframe value' });
+		await expect(valueInput).toBeVisible();
+		const initialVal = await valueInput.inputValue();
+
+		// Drag the rectangle on the canvas from its center
+		const nodeCenterX = box.x + 200;
+		const nodeCenterY = box.y + 185;
+
+		await page.mouse.move(nodeCenterX, nodeCenterY);
+		await page.mouse.down();
+		await page.mouse.move(nodeCenterX + 60, nodeCenterY, { steps: 5 });
+		await page.mouse.up();
+
+		// Verify keyframe value in footer changed to reflect the canvas drag
+		const updatedVal = await valueInput.inputValue();
+		expect(Number(updatedVal)).not.toBe(Number(initialVal));
+	});
 });
