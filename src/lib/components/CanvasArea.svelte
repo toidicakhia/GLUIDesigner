@@ -1161,6 +1161,7 @@
 		}
 
 		if (e.key === 'Delete' || e.key === 'Backspace') {
+			if (editor.selectedKeyframe) return;
 			editor.removeSelected();
 		} else if (lowerKey === 'a' && mod) {
 			e.preventDefault();
@@ -1179,6 +1180,7 @@
 			e.preventDefault();
 			editor.redo();
 		} else if (lowerKey === 'd' && mod) {
+			if (editor.selectedKeyframe) return;
 			e.preventDefault();
 			editor.duplicateSelected();
 		} else if (lowerKey === 'c' && mod) {
@@ -1202,6 +1204,7 @@
 			else zoomTo(editor.zoom * (e.key === '-' ? 1 / 1.2 : 1.2));
 		} else if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
 			if (isArrowWidget(e.target)) return;
+			if (editor.timelineOpen) return;
 			const step = e.shiftKey ? 5 : 1;
 			const dx =
 				e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0;

@@ -358,6 +358,7 @@
 
 		if (selectedKeyframe && (event.key === 'Delete' || event.key === 'Backspace')) {
 			event.preventDefault();
+			event.stopImmediatePropagation();
 			const sel = selectedData;
 			if (sel && sel.track.length > 1) {
 				editor.removeKeyframe(sel.node.id, sel.property, sel.keyframe.id);
@@ -368,6 +369,7 @@
 
 		if (selectedKeyframe && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'd') {
 			event.preventDefault();
+			event.stopImmediatePropagation();
 			duplicateSelectedKeyframe();
 			return;
 		}
@@ -481,6 +483,7 @@
 				: Math.min(elapsed, animation.duration);
 		const id = editor.addKeyframe(node.id, property, localTime);
 		if (id) editor.selectedKeyframe = { nodeId: node.id, property, id };
+		if (!expanded.includes(node.id)) expanded = [...expanded, node.id];
 	}
 
 	function convertAndExpand(node: UINode) {
@@ -517,6 +520,18 @@
 	function valueMax(property: AnimationProperty): number {
 		const option = animationProperty(property);
 		return animationPropertyDisplay(property, option.max);
+	}
+
+	function sliderMin(property: AnimationProperty): number {
+		if (property === 'x' || property === 'y') return -500;
+		if (property === 'rotation') return -360;
+		return valueMin(property);
+	}
+
+	function sliderMax(property: AnimationProperty): number {
+		if (property === 'x' || property === 'y') return 500;
+		if (property === 'rotation') return 360;
+		return valueMax(property);
 	}
 </script>
 
@@ -971,7 +986,7 @@
 				<input
 					type="number"
 					min="0"
-					max={duration}
+					max={selectedData.animation.duration}
 					step="5"
 					value={selectedData.keyframe.time}
 					onchange={(e) =>
@@ -1004,8 +1019,8 @@
 				</button>
 				<input
 					type="range"
-					min={valueMin(selectedData.property)}
-					max={valueMax(selectedData.property)}
+					min={sliderMin(selectedData.property)}
+					max={sliderMax(selectedData.property)}
 					step="1"
 					value={displayValue(
 						selectedData.property,

@@ -245,4 +245,52 @@ test.describe('Animation & Keyframe Timeline E2E', () => {
 		const rotationKeyframe = timeline.locator('button[aria-label*="Rotation keyframe at 300ms"]');
 		await expect(rotationKeyframe).toBeVisible();
 	});
+
+	test('keyframe keyboard shortcuts: Delete removes keyframe without deleting layer, Ctrl+D duplicates keyframe', async ({ page }) => {
+		// Open timeline
+		await page
+			.getByRole('contentinfo')
+			.getByRole('button', { name: 'Toggle animation timeline' })
+			.click();
+		const timeline = page.getByRole('region', { name: 'Animation timeline' });
+		await expect(timeline).toBeVisible();
+
+		// Animate layer if needed
+		const animateBtn = timeline.getByRole('button', { name: 'Animate selected layer' });
+		if (await animateBtn.isVisible()) {
+			await animateBtn.click();
+		}
+
+		// Expand tracks
+		const expandBtn = timeline.getByRole('button', { name: 'Toggle property tracks' });
+		await expect(expandBtn).toBeVisible();
+		await expandBtn.click();
+
+		const keyframeDiamonds = timeline.locator(
+			'button[aria-label*=" keyframe at "]:not([aria-label*="playhead"])'
+		);
+		const initialCount = await keyframeDiamonds.count();
+		expect(initialCount).toBeGreaterThanOrEqual(2);
+
+		// Click to select the first keyframe
+		await keyframeDiamonds.first().click();
+		const footer = timeline.getByRole('spinbutton', { name: 'Keyframe time' });
+		await expect(footer).toBeVisible();
+
+		// Duplicate with Ctrl+D
+		await page.keyboard.press('Control+d');
+		await expect(keyframeDiamonds).toHaveCount(initialCount + 1);
+
+		// Layer should still exist (not duplicated)
+		const canvasArea = page.locator('canvas').first();
+		await expect(canvasArea).toBeVisible();
+
+		// Delete keyframe with Delete key
+		await page.keyboard.press('Delete');
+		await expect(keyframeDiamonds).toHaveCount(initialCount);
+
+		// The layer itself MUST still be present in the timeline
+		const layerButton = timeline.locator('button[title]').first();
+		await expect(layerButton).toBeVisible();
+	});
 });

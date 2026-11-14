@@ -4,6 +4,7 @@ import {
 	type EditorTool,
 	type GLUIDocument,
 	type GuiScale,
+	type AnimationEasing,
 	type AnimationKeyframe,
 	type AnimationProperty,
 	type NodeType,
@@ -429,6 +430,7 @@ class EditorState {
 		this.documentName = document.name ?? 'Untitled UI';
 		this.selectedId = this.nodes[0]?.id ?? null;
 		this.selectedIds = this.selectedId ? [this.selectedId] : [];
+		this.selectedKeyframe = null;
 	}
 
 	/** Restores selectedIds/selectedId, including pre-multi-selection snapshots. */
@@ -459,6 +461,15 @@ class EditorState {
 	}
 
 	// ---------------------------------------------------------------- traversal
+
+	sanitizeSelectedKeyframe() {
+		if (!this.selectedKeyframe) return;
+		const node = this.findNode(this.selectedKeyframe.nodeId);
+		const track = node?.animation?.tracks?.[this.selectedKeyframe.property];
+		if (!track || !track.some((kf) => kf.id === this.selectedKeyframe?.id)) {
+			this.selectedKeyframe = null;
+		}
+	}
 
 	findNode(id: string, list: UINode[] = this.nodes): UINode | null {
 		for (const node of list) {
@@ -628,6 +639,7 @@ class EditorState {
 		) {
 			this.guiScale = parsed.guiScale as GuiScale;
 		}
+		this.sanitizeSelectedKeyframe();
 	}
 
 	undo() {
@@ -783,6 +795,7 @@ class EditorState {
 		if (!animation || hasAnimationTracks(animation)) return;
 		this.recordHistory(true);
 		animation.tracks = presetTracks(animation);
+		this.sanitizeSelectedKeyframe();
 		this.touch();
 	}
 
@@ -791,7 +804,8 @@ class EditorState {
 		nodeId: string,
 		property: AnimationProperty,
 		time: number,
-		value?: number
+		value?: number,
+		easing?: AnimationEasing
 	): string | null {
 		const animation = this.findNode(nodeId)?.animation;
 		if (!animation) return null;
@@ -802,8 +816,9 @@ class EditorState {
 		const tracks = animation.tracks ?? {};
 		animation.tracks = tracks;
 		const track = (tracks[property] ??= []);
+		const safeTime = Number.isFinite(time) ? time : 0;
 		const nextTime = Math.round(
-			Math.min(animation.duration, Math.max(0, time))
+			Math.min(animation.duration, Math.max(0, safeTime))
 		);
 		const existing = track.find(
 			(keyframe) => Math.abs(keyframe.time - nextTime) <= 1
@@ -811,6 +826,9 @@ class EditorState {
 		if (existing) {
 			if (value !== undefined) {
 				existing.value = clampAnimationValue(property, value);
+			}
+			if (easing !== undefined) {
+				existing.easing = easing;
 			}
 			this.touch();
 			return existing.id;
@@ -822,7 +840,7 @@ class EditorState {
 				property,
 				value ?? sampleAnimationProperty(animation, property, nextTime)
 			),
-			easing: animation.easing,
+			easing: easing ?? animation.easing,
 		};
 		track.push(keyframe);
 		track.sort((a, b) => a.time - b.time);
@@ -840,11 +858,15 @@ class EditorState {
 		const track = animation?.tracks?.[property];
 		const keyframe = track?.find((item) => item.id === keyframeId);
 		if (!animation || !track || !keyframe) return;
+		const safePatchTime =
+			patch.time !== undefined && Number.isFinite(patch.time)
+				? patch.time
+				: undefined;
 		const nextTime =
-			patch.time === undefined
+			safePatchTime === undefined
 				? keyframe.time
 				: Math.round(
-						Math.min(animation.duration, Math.max(0, patch.time))
+						Math.min(animation.duration, Math.max(0, safePatchTime))
 					);
 		const nextValue =
 			patch.value === undefined
@@ -887,6 +909,10 @@ class EditorState {
 		if (track.length === 0 && animation.tracks) {
 			delete animation.tracks[property];
 		}
+		if (this.selectedKeyframe?.id === keyframeId) {
+			this.selectedKeyframe = null;
+		}
+		this.sanitizeSelectedKeyframe();
 		this.touch();
 	}
 
@@ -902,10 +928,16 @@ class EditorState {
 		const keyframe = track?.find((item) => item.id === keyframeId);
 		if (!animation || !track || !keyframe) return null;
 		let targetTime = Math.min(animation.duration, keyframe.time + offsetMs);
-		if (targetTime === keyframe.time && keyframe.time > offsetMs) {
+		if (track.some((k) => Math.abs(k.time - targetTime) <= 1)) {
 			targetTime = Math.max(0, keyframe.time - offsetMs);
 		}
-		return this.addKeyframe(nodeId, property, targetTime, keyframe.value);
+		if (track.some((k) => Math.abs(k.time - targetTime) <= 1)) {
+			targetTime = Math.min(animation.duration, Math.round(keyframe.time + offsetMs / 2));
+		}
+		if (track.some((k) => Math.abs(k.time - targetTime) <= 1)) {
+			targetTime = Math.max(0, Math.round(keyframe.time - offsetMs / 2));
+		}
+		return this.addKeyframe(nodeId, property, targetTime, keyframe.value, keyframe.easing);
 	}
 
 	/** Marks the start of a timeline drag so the whole gesture is one undo step. */
@@ -1304,6 +1336,7 @@ class EditorState {
 		if (!this.selectedId || !this.selectedIds.includes(this.selectedId)) {
 			this.selectedId = this.selectedIds[this.selectedIds.length - 1] ?? null;
 		}
+		this.sanitizeSelectedKeyframe();
 		if (record) this.touch();
 		return node;
 	}
@@ -1887,6 +1920,7 @@ class EditorState {
 		this.nodes = [];
 		this.selectedId = null;
 		this.selectedIds = [];
+		this.selectedKeyframe = null;
 		this.documentName = 'Untitled UI';
 		this.touch();
 	}

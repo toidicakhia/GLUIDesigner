@@ -250,4 +250,61 @@ describe('Editor Store Animation & Keyframes', () => {
 		// Clamped to animationDuration (1000 minimum)
 		expect(editor.playhead).toBe(1000);
 	});
+
+	it('duplicateKeyframe preserves custom easing and does not overwrite existing keyframes', () => {
+		const node = editor.addNodeSmart('panel');
+		const anim = createAnimation({ duration: 400 });
+		anim.tracks = {
+			scale: [
+				{ id: 'k1', time: 0, value: 1, easing: 'linear' },
+				{ id: 'k2', time: 100, value: 1.5, easing: 'easeOutElastic' },
+				{ id: 'k3', time: 200, value: 2, easing: 'linear' },
+			],
+		};
+		editor.findNode(node.id)!.animation = anim;
+
+		// Duplicating k2 should preserve its easeOutElastic easing
+		const dupId = editor.duplicateKeyframe(node.id, 'scale', 'k2', 50);
+		expect(dupId).not.toBeNull();
+		const updated = editor.findNode(node.id)!;
+		const dup = updated.animation?.tracks?.scale?.find((k) => k.id === dupId);
+		expect(dup?.easing).toBe('easeOutElastic');
+		expect(dup?.time).toBe(150);
+	});
+
+	it('sanitizes selectedKeyframe when keyframe or parent node is deleted or canvas reset', () => {
+		const node = editor.addNodeSmart('panel');
+		const anim = createAnimation({ duration: 300 });
+		anim.tracks = {
+			opacity: [
+				{ id: 'k1', time: 0, value: 0, easing: 'linear' },
+				{ id: 'k2', time: 300, value: 1, easing: 'linear' },
+			],
+		};
+		editor.findNode(node.id)!.animation = anim;
+		editor.selectedKeyframe = { nodeId: node.id, property: 'opacity', id: 'k2' };
+
+		// Removing the keyframe should clear selectedKeyframe
+		editor.removeKeyframe(node.id, 'opacity', 'k2');
+		expect(editor.selectedKeyframe).toBeNull();
+
+		// Re-assign selectedKeyframe to k1 and remove the node
+		editor.selectedKeyframe = { nodeId: node.id, property: 'opacity', id: 'k1' };
+		editor.removeNode(node.id);
+		expect(editor.selectedKeyframe).toBeNull();
+	});
+
+	it('guards addKeyframe and updateKeyframe against NaN times', () => {
+		const node = editor.addNodeSmart('panel');
+		editor.findNode(node.id)!.animation = createAnimation({ duration: 300 });
+
+		const kfId = editor.addKeyframe(node.id, 'rotation', NaN, 45);
+		expect(kfId).not.toBeNull();
+		const kf = editor.findNode(node.id)?.animation?.tracks?.rotation?.find((k) => k.id === kfId);
+		expect(Number.isFinite(kf?.time)).toBe(true);
+		expect(kf?.time).toBe(0);
+
+		editor.updateKeyframe(node.id, 'rotation', kfId!, { time: NaN });
+		expect(Number.isFinite(kf?.time)).toBe(true);
+	});
 });
