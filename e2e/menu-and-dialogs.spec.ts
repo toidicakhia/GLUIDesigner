@@ -1,0 +1,111 @@
+import { test, expect } from '@playwright/test';
+
+test.describe('Menu Bar, Command Palette & Modal Dialogs', () => {
+	test.beforeEach(async ({ page }) => {
+		await page.goto('/');
+		await page.waitForLoadState('networkidle');
+		await page.evaluate(() => {
+			localStorage.clear();
+			window.dispatchEvent(new CustomEvent('gl-ui:reset-canvas'));
+		});
+		await page.waitForTimeout(200);
+	});
+
+	test('opens and interacts with Export Modal across targets', async ({ page }) => {
+		// Open Export modal from OptionsBar / Top bar Export button
+		const exportBtn = page.getByRole('button', { name: 'Export' }).first();
+		await exportBtn.click();
+
+		const dialog = page.getByRole('dialog');
+		await expect(dialog).toBeVisible();
+		await expect(dialog.getByText('Export', { exact: true })).toBeVisible();
+
+		// Kotlin / NanoVG tab should be active by default
+		await expect(dialog.locator('button', { hasText: 'Kotlin / NanoVG' })).toHaveAttribute('aria-pressed', 'true');
+		await expect(dialog.locator('pre')).toContainText('class GeneratedScreen');
+
+		// Switch to Java / OpenGL tab
+		await dialog.locator('button', { hasText: 'Java / OpenGL' }).click();
+		await expect(dialog.locator('button', { hasText: 'Java / OpenGL' })).toHaveAttribute('aria-pressed', 'true');
+		await expect(dialog.locator('pre')).toContainText('class CustomGuiScreen');
+
+		// Switch to JSON tab
+		await dialog.locator('button', { hasText: 'JSON' }).click();
+		await expect(dialog.locator('button', { hasText: 'JSON' })).toHaveAttribute('aria-pressed', 'true');
+		await expect(dialog.locator('pre')).toContainText('"version": 3');
+
+		// Close dialog
+		await dialog.getByRole('button', { name: 'Close' }).click();
+		await expect(dialog).not.toBeVisible();
+	});
+
+	test('opens Command Palette, searches and triggers actions', async ({ page }) => {
+		// Open Command Palette via Tool Rail '+' button
+		const insertBtn = page.getByRole('button', { name: 'Insert component' });
+		await insertBtn.click();
+
+		const paletteDialog = page.getByRole('dialog');
+		await expect(paletteDialog).toBeVisible();
+
+		const searchInput = paletteDialog.getByRole('textbox', { name: 'Search commands' });
+		await expect(searchInput).toBeVisible();
+
+		// Type 'export'
+		await searchInput.fill('export');
+
+		// Find the export command option
+		const exportOption = paletteDialog.getByRole('option', { name: /Export code or PNG/ });
+		await expect(exportOption).toBeVisible();
+		await exportOption.click();
+
+		// Export modal should open as result
+		await expect(page.getByRole('dialog').getByText('Export', { exact: true })).toBeVisible();
+	});
+
+	test('opens and closes Keyboard Shortcuts dialog', async ({ page }) => {
+		// Open via Tool Rail shortcuts button
+		const shortcutsBtn = page.getByRole('button', { name: 'Keyboard shortcuts' });
+		await shortcutsBtn.click();
+
+		const dialog = page.getByRole('dialog');
+		await expect(dialog).toBeVisible();
+		await expect(dialog.getByText('Keyboard shortcuts')).toBeVisible();
+
+		// Check for shortcut sections
+		await expect(dialog.getByText('Canvas', { exact: true })).toBeVisible();
+		await expect(dialog.getByText('Editing', { exact: true })).toBeVisible();
+
+		// Close dialog
+		await dialog.getByRole('button', { name: 'Close' }).first().click();
+		await expect(dialog).not.toBeVisible();
+	});
+
+	test('opens Menu Bar dropdown and shows Clear Canvas confirmation dialog', async ({ page }) => {
+		// Draw a shape on canvas so canvas has elements to clear
+		await page.getByRole('button', { name: 'Rectangle tool' }).click();
+		const canvas = page.locator('canvas').first();
+		const box = (await canvas.boundingBox())!;
+		await page.mouse.move(box.x + 100, box.y + 100);
+		await page.mouse.down();
+		await page.mouse.move(box.x + 200, box.y + 200, { steps: 5 });
+		await page.mouse.up();
+
+		// Click File menu
+		const fileMenu = page.getByRole('button', { name: 'File', exact: true });
+		await fileMenu.click();
+
+		// Click 'Clear canvas…'
+		const clearItem = page.getByRole('menuitem', { name: /Clear canvas/ });
+		await expect(clearItem).toBeVisible();
+		await clearItem.click();
+
+		// Confirmation dialog should appear
+		const confirmDialog = page.getByRole('dialog');
+		await expect(confirmDialog).toBeVisible();
+		await expect(confirmDialog.getByText('Clear canvas?')).toBeVisible();
+
+		// Cancel
+		await confirmDialog.getByRole('button', { name: 'Cancel' }).click();
+		await expect(confirmDialog).not.toBeVisible();
+	});
+});

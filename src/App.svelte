@@ -138,14 +138,17 @@
 			}
 		};
 
+		const handleResetCanvas = () => editor.resetCanvas();
 		window.addEventListener('beforeunload', flushSession);
 		document.addEventListener('visibilitychange', flushWhenHidden);
 		window.addEventListener('keydown', handleKeyboard);
+		window.addEventListener('gl-ui:reset-canvas', handleResetCanvas);
 
 		return () => {
 			window.removeEventListener('beforeunload', flushSession);
 			document.removeEventListener('visibilitychange', flushWhenHidden);
 			window.removeEventListener('keydown', handleKeyboard);
+			window.removeEventListener('gl-ui:reset-canvas', handleResetCanvas);
 			if (saveTimer) clearTimeout(saveTimer);
 			if (feedbackTimer) clearTimeout(feedbackTimer);
 		};

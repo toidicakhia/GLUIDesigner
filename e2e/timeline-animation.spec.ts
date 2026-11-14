@@ -1,0 +1,248 @@
+import { test, expect } from '@playwright/test';
+
+test.describe('Animation & Keyframe Timeline E2E', () => {
+	test.beforeEach(async ({ page }) => {
+		// Clear local storage and session to avoid lingering state
+		await page.goto('/');
+		await page.evaluate(() => localStorage.clear());
+		await page.reload();
+		await page.waitForLoadState('networkidle');
+	});
+
+	test('toggles timeline panel from status bar and close button', async ({ page }) => {
+		// Initially timeline is closed
+		const timeline = page.getByRole('region', { name: 'Animation timeline' });
+		await expect(timeline).not.toBeVisible();
+
+		// Click toggle timeline button in StatusBar
+		const toggleBtn = page
+			.getByRole('contentinfo')
+			.getByRole('button', { name: 'Toggle animation timeline' });
+		await expect(toggleBtn).toBeVisible();
+		await toggleBtn.click();
+
+		// Timeline panel should now be visible
+		await expect(timeline).toBeVisible();
+
+		// Click close button inside timeline header
+		const closeBtn = timeline.getByRole('button', { name: 'Close timeline' });
+		await expect(closeBtn).toBeVisible();
+		await closeBtn.click();
+
+		// Timeline panel should be closed
+		await expect(timeline).not.toBeVisible();
+	});
+
+	test('animates a layer, expands tracks, edits and duplicates keyframes', async ({ page }) => {
+		// Open timeline from status bar
+		await page
+			.getByRole('contentinfo')
+			.getByRole('button', { name: 'Toggle animation timeline' })
+			.click();
+		const timeline = page.getByRole('region', { name: 'Animation timeline' });
+		await expect(timeline).toBeVisible();
+
+		// If no layer is animated yet, click 'Animate selected layer'
+		const animateBtn = timeline.getByRole('button', { name: 'Animate selected layer' });
+		if (await animateBtn.isVisible()) {
+			await animateBtn.click();
+		}
+
+		// A layer row should now exist in the timeline
+		const layerRow = timeline.locator('button[title]').first();
+		await expect(layerRow).toBeVisible();
+
+		// Expand property tracks
+		const expandBtn = timeline.getByRole('button', { name: 'Toggle property tracks' });
+		await expect(expandBtn).toBeVisible();
+		await expandBtn.click();
+
+		// Keyframe diamond buttons (excluding the 'add at playhead' action buttons)
+		const keyframeDiamonds = timeline.locator(
+			'button[aria-label*=" keyframe at "]:not([aria-label*="playhead"])'
+		);
+		await expect(keyframeDiamonds.first()).toBeVisible();
+		const initialCount = await keyframeDiamonds.count();
+		expect(initialCount).toBe(10); // 5 properties * 2 keyframes each for fade
+
+		// Click on first keyframe diamond to select it
+		await keyframeDiamonds.first().click();
+
+		// Keyframe inspector footer should be visible
+		const timeInput = timeline.getByRole('spinbutton', { name: 'Keyframe time' });
+		await expect(timeInput).toBeVisible();
+
+		const valueInput = timeline.getByRole('spinbutton', { name: 'Keyframe value' });
+		await expect(valueInput).toBeVisible();
+
+		const easingSelect = timeline.getByRole('combobox', { name: 'Keyframe easing' });
+		await expect(easingSelect).toBeVisible();
+
+		// Edit keyframe value
+		await valueInput.fill('75');
+		await valueInput.press('Enter');
+
+		// Change easing
+		await easingSelect.selectOption('easeInQuad');
+
+		// Duplicate keyframe using duplicate button in timeline footer
+		const duplicateBtn = timeline.locator('button[title*="Duplicate keyframe"]');
+		await expect(duplicateBtn).toBeVisible();
+		await duplicateBtn.click();
+
+		// Keyframe count should increase by 1
+		await expect(keyframeDiamonds).toHaveCount(initialCount + 1);
+
+		// Delete keyframe using delete button in timeline footer
+		const deleteBtn = timeline.locator('button[title*="Delete keyframe"]');
+		await expect(deleteBtn).toBeVisible();
+		await deleteBtn.click();
+
+		// Keyframe count should return to original
+		await expect(keyframeDiamonds).toHaveCount(initialCount);
+	});
+
+	test('playback controls, looping, speed and zoom', async ({ page }) => {
+		// Open timeline from status bar
+		await page
+			.getByRole('contentinfo')
+			.getByRole('button', { name: 'Toggle animation timeline' })
+			.click();
+		const timeline = page.getByRole('region', { name: 'Animation timeline' });
+		await expect(timeline).toBeVisible();
+
+		// Animate selected layer if empty
+		const animateBtn = timeline.getByRole('button', { name: 'Animate selected layer' });
+		if (await animateBtn.isVisible()) {
+			await animateBtn.click();
+		}
+
+		// Ensure paused before testing play button
+		const pauseBtnIfRunning = timeline.getByRole('button', { name: 'Pause animation', exact: true });
+		if (await pauseBtnIfRunning.isVisible()) {
+			await pauseBtnIfRunning.click();
+		}
+
+		// Test Play button inside timeline
+		const playBtn = timeline.getByRole('button', { name: 'Play animation', exact: true });
+		await expect(playBtn).toBeVisible();
+		await playBtn.click();
+
+		// Once playing, the button changes to Pause animation
+		const pauseBtn = timeline.getByRole('button', { name: 'Pause animation', exact: true });
+		await expect(pauseBtn).toBeVisible();
+
+		// Pause playback
+		await pauseBtn.click();
+		await expect(timeline.getByRole('button', { name: 'Play animation', exact: true })).toBeVisible();
+
+		// Test Loop toggle
+		const loopBtn = timeline.getByRole('button', { name: 'Loop playback' });
+		await expect(loopBtn).toBeVisible();
+		await loopBtn.click();
+		await expect(loopBtn).toHaveAttribute('aria-pressed', 'true');
+		await loopBtn.click();
+		await expect(loopBtn).toHaveAttribute('aria-pressed', 'false');
+
+		// Test Speed selection
+		const speedSelect = timeline.getByRole('combobox', { name: 'Playback speed' });
+		await expect(speedSelect).toBeVisible();
+		await speedSelect.selectOption('2');
+		await expect(speedSelect).toHaveValue('2');
+
+		// Test Zoom controls using specific zoom indicator span
+		const zoomIndicator = timeline.locator('span.w-7');
+		const zoomInBtn = timeline.getByRole('button', { name: 'Zoom in timeline' });
+		const zoomOutBtn = timeline.getByRole('button', { name: 'Zoom out timeline' });
+
+		await expect(zoomInBtn).toBeVisible();
+		await zoomInBtn.click();
+		await expect(zoomIndicator).toHaveText('1.5x');
+
+		await zoomOutBtn.click();
+		await expect(zoomIndicator).toHaveText('1x');
+	});
+
+	test('keyboard shortcuts: space to play/pause, arrows to seek', async ({ page }) => {
+		// Open timeline
+		await page
+			.getByRole('contentinfo')
+			.getByRole('button', { name: 'Toggle animation timeline' })
+			.click();
+		const timeline = page.getByRole('region', { name: 'Animation timeline' });
+		await expect(timeline).toBeVisible();
+
+		// Animate layer if empty
+		const animateBtn = timeline.getByRole('button', { name: 'Animate selected layer' });
+		if (await animateBtn.isVisible()) {
+			await animateBtn.click();
+		}
+
+		// Ensure in paused state first
+		const pauseBtnIfRunning = timeline.getByRole('button', { name: 'Pause animation', exact: true });
+		if (await pauseBtnIfRunning.isVisible()) {
+			await pauseBtnIfRunning.click();
+		}
+
+		// Reset playhead to 0s
+		const restartBtn = timeline.getByRole('button', { name: 'Restart animation' });
+		await restartBtn.click();
+		await page.waitForTimeout(50);
+		// Pause again if restart auto-started playback
+		const pauseBtnAfterRestart = timeline.getByRole('button', { name: 'Pause animation', exact: true });
+		if (await pauseBtnAfterRestart.isVisible()) {
+			await pauseBtnAfterRestart.click();
+		}
+
+		// Press Space to start playback
+		await page.keyboard.press('Space');
+		await expect(timeline.getByRole('button', { name: 'Pause animation', exact: true })).toBeVisible();
+
+		// Press Space to pause playback
+		await page.keyboard.press('Space');
+		await expect(timeline.getByRole('button', { name: 'Play animation', exact: true })).toBeVisible();
+
+		// Step forward with ArrowRight (50ms per step)
+		await page.keyboard.press('ArrowRight');
+		await page.keyboard.press('ArrowRight');
+
+		// Verify playhead text is advancing
+		const timeDisplay = timeline.locator('span.tabular-nums');
+		await expect(timeDisplay).not.toContainText('0.00s');
+	});
+
+	test('switches presets in RightSidebar and updates timeline tracks', async ({ page }) => {
+		// Open timeline
+		await page
+			.getByRole('contentinfo')
+			.getByRole('button', { name: 'Toggle animation timeline' })
+			.click();
+		const timeline = page.getByRole('region', { name: 'Animation timeline' });
+		await expect(timeline).toBeVisible();
+
+		// Animate layer
+		const animateBtn = timeline.getByRole('button', { name: 'Animate selected layer' });
+		if (await animateBtn.isVisible()) {
+			await animateBtn.click();
+		}
+
+		// Find preset dropdown in RightSidebar
+		const presetSelect = page.getByRole('combobox', { name: 'Animation preset' });
+		await expect(presetSelect).toBeVisible();
+		await expect(presetSelect).toHaveValue('fade');
+
+		// Change preset to 'spin'
+		await presetSelect.selectOption('spin');
+		await expect(presetSelect).toHaveValue('spin');
+
+		// Expand tracks in timeline
+		const expandBtn = timeline.getByRole('button', { name: 'Toggle property tracks' });
+		if (await expandBtn.isVisible()) {
+			await expandBtn.click();
+		}
+
+		// Spin preset creates a keyframe at 360° on Rotation track
+		const rotationKeyframe = timeline.locator('button[aria-label*="Rotation keyframe at 300ms"]');
+		await expect(rotationKeyframe).toBeVisible();
+	});
+});
