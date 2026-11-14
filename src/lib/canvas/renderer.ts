@@ -1731,31 +1731,7 @@ export class CanvasRenderer {
 					)
 				: null;
 
-			// Invert animation transform
-			if (anim) {
-				const cx = node.transform.x + node.transform.width / 2;
-				const cy = node.transform.y + node.transform.height / 2;
-
-				if (anim.rotate !== 0) {
-					const angle = (-anim.rotate * Math.PI) / 180;
-					const dx = x - cx;
-					const dy = y - cy;
-					x = cx + dx * Math.cos(angle) - dy * Math.sin(angle);
-					y = cy + dx * Math.sin(angle) + dy * Math.cos(angle);
-				}
-
-				if (anim.scale !== 1 && anim.scale !== 0) {
-					x = cx + (x - cx) / anim.scale;
-					y = cy + (y - cy) / anim.scale;
-				}
-
-				if (anim.dx !== 0 || anim.dy !== 0) {
-					x -= anim.dx;
-					y -= anim.dy;
-				}
-			}
-
-			// Invert base rotation
+			// Invert base rotation first
 			if (node.transform.rotation) {
 				const cx = node.transform.x + node.transform.width / 2;
 				const cy = node.transform.y + node.transform.height / 2;
@@ -1764,6 +1740,30 @@ export class CanvasRenderer {
 				const dy = y - cy;
 				x = cx + dx * Math.cos(angle) - dy * Math.sin(angle);
 				y = cy + dx * Math.sin(angle) + dy * Math.cos(angle);
+			}
+
+			// Invert animation transform
+			if (anim) {
+				if (anim.dx !== 0 || anim.dy !== 0) {
+					x -= anim.dx;
+					y -= anim.dy;
+				}
+
+				const cx = node.transform.x + node.transform.width / 2;
+				const cy = node.transform.y + node.transform.height / 2;
+
+				if (anim.scale !== 1 && anim.scale !== 0) {
+					x = cx + (x - cx) / anim.scale;
+					y = cy + (y - cy) / anim.scale;
+				}
+
+				if (anim.rotate !== 0) {
+					const angle = (-anim.rotate * Math.PI) / 180;
+					const dx = x - cx;
+					const dy = y - cy;
+					x = cx + dx * Math.cos(angle) - dy * Math.sin(angle);
+					y = cy + dx * Math.sin(angle) + dy * Math.cos(angle);
+				}
 			}
 
 			return { lx: x, ly: y };

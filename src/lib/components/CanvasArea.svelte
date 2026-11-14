@@ -564,6 +564,7 @@
 					if (item) {
 						dragKeyframeTarget = { nodeId: selected.id, property: 'scale', idScale: kf.id };
 						dragKeyframeStartValueX = item.value;
+						editor.beginAnimationGesture();
 					}
 				}
 			}
@@ -608,6 +609,7 @@
 						};
 						dragKeyframeStartValueX = kfX?.value ?? 0;
 						dragKeyframeStartValueY = kfY?.value ?? 0;
+						editor.beginAnimationGesture();
 					} else {
 						dragKeyframeTarget = null;
 					}
