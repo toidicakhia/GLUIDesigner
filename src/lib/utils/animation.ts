@@ -166,8 +166,88 @@ export function createAnimation(overrides: Partial<NodeAnimation> = {}): NodeAni
 		scale: 0.92,
 		...overrides,
 	};
-	if (!animation.tracks) animation.tracks = presetTracks(animation);
+	if (animation.keyframes && !animation.tracks) {
+		animation.tracks = keyframesToTracks(animation.keyframes);
+	} else if (!animation.tracks) {
+		animation.tracks = presetTracks(animation);
+	}
 	return animation;
+}
+
+export function createKeyframe(
+	time = 0,
+	values: Partial<Record<AnimationProperty, number>> = {},
+	easing: AnimationEasing = 'easeOutCubic'
+): AnimationKeyframe {
+	return {
+		id: createKeyframeId(),
+		time: Math.round(time),
+		value: values.opacity ?? 1,
+		easing,
+		x: values.x ?? 0,
+		y: values.y ?? 0,
+		scale: values.scale ?? 1,
+		rotation: values.rotation ?? 0,
+		opacity: values.opacity ?? 1,
+	};
+}
+
+export function tracksToKeyframes(tracks: AnimationTracks): AnimationKeyframe[] {
+	const timesSet = new Set<number>();
+	for (const prop of ANIMATION_PROPERTIES) {
+		const list = tracks[prop.value];
+		if (list) {
+			for (const k of list) {
+				if (Number.isFinite(k.time)) timesSet.add(k.time);
+			}
+		}
+	}
+	const times = [...timesSet].sort((a, b) => a - b);
+	return times.map((time) => {
+		const kf: AnimationKeyframe = {
+			id: createKeyframeId(),
+			time,
+			value: 0,
+			easing: 'easeOutCubic',
+			x: 0,
+			y: 0,
+			scale: 1,
+			rotation: 0,
+			opacity: 1,
+		};
+		for (const prop of ANIMATION_PROPERTIES) {
+			const list = tracks[prop.value];
+			const match = list?.find((k) => Math.abs(k.time - time) <= 1);
+			if (match) {
+				kf[prop.value] = match.value;
+				if (match.easing) kf.easing = match.easing;
+				if (prop.value === 'opacity' && match.id) kf.id = match.id;
+			}
+		}
+		return kf;
+	});
+}
+
+export function keyframesToTracks(keyframes: AnimationKeyframe[]): AnimationTracks {
+	const tracks: AnimationTracks = {};
+	for (const prop of ANIMATION_PROPERTIES) {
+		tracks[prop.value] = keyframes.map((kf) => ({
+			id: `${kf.id}-${prop.value}`,
+			time: kf.time,
+			value: kf[prop.value] ?? prop.identity,
+			easing: kf.easing ?? 'easeOutCubic',
+		}));
+	}
+	return tracks;
+}
+
+export function presetKeyframes(
+	animation: Pick<
+		NodeAnimation,
+		'preset' | 'trigger' | 'duration' | 'easing' | 'direction' | 'distance' | 'scale'
+	>
+): AnimationKeyframe[] {
+	return tracksToKeyframes(presetTracks(animation));
 }
 
 /**
@@ -273,16 +353,24 @@ export function presetTracks(
 }
 
 export function hasAnimationTracks(animation: NodeAnimation): boolean {
-	if (!animation.tracks) return false;
-	return ANIMATION_PROPERTIES.some((property) => (animation.tracks?.[property.value]?.length ?? 0) > 0);
+	if (animation.tracks) {
+		return ANIMATION_PROPERTIES.some((property) => (animation.tracks?.[property.value]?.length ?? 0) > 0);
+	}
+	if (animation.keyframes && animation.keyframes.length > 0) return true;
+	return false;
 }
 
 export function keyframeCount(animation: NodeAnimation): number {
-	if (!animation.tracks) return 0;
-	return ANIMATION_PROPERTIES.reduce(
-		(total, property) => total + (animation.tracks?.[property.value]?.length ?? 0),
-		0
-	);
+	if (animation.tracks) {
+		return ANIMATION_PROPERTIES.reduce(
+			(total, property) => total + (animation.tracks?.[property.value]?.length ?? 0),
+			0
+		);
+	}
+	if (animation.keyframes && animation.keyframes.length > 0) {
+		return animation.keyframes.length;
+	}
+	return 0;
 }
 
 export function applyAnimationPreset(
@@ -291,32 +379,51 @@ export function applyAnimationPreset(
 ): void {
 	animation.preset = preset;
 	if (animation.tracks) animation.tracks = presetTracks(animation);
+	if (animation.keyframes) animation.keyframes = presetKeyframes(animation);
 }
 
 export function clampKeyframeTimes(animation: NodeAnimation): void {
-	if (!animation.tracks) return;
 	const duration = Math.max(50, animation.duration);
-	for (const property of ANIMATION_PROPERTIES) {
-		const track = animation.tracks[property.value];
-		if (!track) continue;
-		for (const keyframe of track) {
-			keyframe.time = Math.round(clamp(keyframe.time, 0, duration));
-			keyframe.value = clampAnimationValue(property.value, keyframe.value);
+	if (animation.tracks) {
+		for (const property of ANIMATION_PROPERTIES) {
+			const track = animation.tracks[property.value];
+			if (!track) continue;
+			for (const keyframe of track) {
+				keyframe.time = Math.round(clamp(keyframe.time, 0, duration));
+				keyframe.value = clampAnimationValue(property.value, keyframe.value);
+			}
+			track.sort((a, b) => a.time - b.time);
+			for (let index = track.length - 1; index > 0; index--) {
+				if (track[index].time === track[index - 1].time) {
+					track.splice(index - 1, 1);
+				}
+			}
 		}
-		track.sort((a, b) => a.time - b.time);
-		for (let index = track.length - 1; index > 0; index--) {
-			if (track[index].time === track[index - 1].time) {
-				track.splice(index - 1, 1);
+	}
+	if (animation.keyframes && animation.keyframes.length > 0) {
+		for (const kf of animation.keyframes) {
+			kf.time = Math.round(clamp(kf.time, 0, duration));
+			if (kf.x !== undefined) kf.x = clampAnimationValue('x', kf.x);
+			if (kf.y !== undefined) kf.y = clampAnimationValue('y', kf.y);
+			if (kf.scale !== undefined) kf.scale = clampAnimationValue('scale', kf.scale);
+			if (kf.rotation !== undefined) kf.rotation = clampAnimationValue('rotation', kf.rotation);
+			if (kf.opacity !== undefined) kf.opacity = clampAnimationValue('opacity', kf.opacity);
+		}
+		animation.keyframes.sort((a, b) => a.time - b.time);
+		for (let index = animation.keyframes.length - 1; index > 0; index--) {
+			if (animation.keyframes[index].time === animation.keyframes[index - 1].time) {
+				animation.keyframes.splice(index - 1, 1);
 			}
 		}
 	}
 }
 
 function tracksMatchPreset(animation: NodeAnimation): boolean {
-	if (!animation.tracks) return false;
+	if (!animation.keyframes && !animation.tracks) return false;
 	const expected = presetTracks(animation);
+	const actualTracks = animation.tracks ?? (animation.keyframes ? keyframesToTracks(animation.keyframes) : {});
 	for (const property of ANIMATION_PROPERTIES) {
-		const actual = animation.tracks[property.value] ?? [];
+		const actual = actualTracks[property.value] ?? [];
 		const wanted = expected[property.value] ?? [];
 		if (actual.length !== wanted.length) return false;
 		for (let index = 0; index < actual.length; index++) {
@@ -406,9 +513,57 @@ export function sanitizeAnimation(raw: unknown): NodeAnimation | undefined {
 		distance: clamp(finiteOr(raw.distance, base.distance), 0, 2000),
 		scale: clamp(finiteOr(raw.scale, base.scale), 0.05, 4),
 	};
-	const tracks = sanitizeAnimationTracks(raw.tracks, duration);
-	if (tracks) animation.tracks = tracks;
+	const keyframes = sanitizeAnimationKeyframes(raw.keyframes, duration);
+	if (keyframes && keyframes.length > 0) {
+		animation.keyframes = keyframes;
+		animation.tracks = keyframesToTracks(keyframes);
+	} else {
+		const tracks = sanitizeAnimationTracks(raw.tracks, duration);
+		if (tracks) {
+			animation.tracks = tracks;
+			animation.keyframes = tracksToKeyframes(tracks);
+		}
+	}
 	return animation;
+}
+
+function sanitizeAnimationKeyframes(
+	raw: unknown,
+	duration: number
+): AnimationKeyframe[] | undefined {
+	if (!Array.isArray(raw)) return undefined;
+	const seenTimes = new Set<number>();
+	const keyframes: AnimationKeyframe[] = [];
+	for (const item of raw.slice(0, 200)) {
+		if (!isRecord(item)) continue;
+		const time = Math.round(
+			clamp(finiteOr(item.time, 0), 0, Math.max(50, duration))
+		);
+		if (seenTimes.has(time)) continue;
+		seenTimes.add(time);
+		const easing = String(item.easing ?? '');
+		keyframes.push({
+			id:
+				typeof item.id === 'string' && item.id.length > 0
+					? item.id.slice(0, 64)
+					: createKeyframeId(),
+			time,
+			value: finiteOr(item.value, 0),
+			easing: EASING_NAMES.has(easing)
+				? (easing as AnimationEasing)
+				: 'easeOutCubic',
+			x: clampAnimationValue('x', finiteOr(item.x, 0)),
+			y: clampAnimationValue('y', finiteOr(item.y, 0)),
+			scale: clampAnimationValue('scale', finiteOr(item.scale, 1)),
+			rotation: clampAnimationValue('rotation', finiteOr(item.rotation, 0)),
+			opacity: clampAnimationValue('opacity', finiteOr(item.opacity, 1)),
+		});
+	}
+	if (keyframes.length > 0) {
+		keyframes.sort((a, b) => a.time - b.time);
+		return keyframes;
+	}
+	return undefined;
 }
 
 function sanitizeAnimationTracks(
@@ -485,19 +640,25 @@ function keyframeTransform(
 		elapsed <= 0
 			? 0
 			: loop
-				? elapsed % duration
+				? ((elapsed % duration) + duration) % duration
 				: Math.min(elapsed, duration);
+
+	const tracks =
+		animation.tracks ??
+		(animation.keyframes ? keyframesToTracks(animation.keyframes) : undefined);
 	const transform: AnimationTransform = { ...IDENTITY };
-	const opacity = sampleTrackValue(animation.tracks?.opacity, local, duration, loop);
-	if (opacity !== null) transform.alpha = clamp(opacity, 0, 1);
-	transform.dx =
-		sampleTrackValue(animation.tracks?.x, local, duration, loop) ?? 0;
-	transform.dy =
-		sampleTrackValue(animation.tracks?.y, local, duration, loop) ?? 0;
-	transform.scale =
-		sampleTrackValue(animation.tracks?.scale, local, duration, loop) ?? 1;
-	transform.rotate =
-		sampleTrackValue(animation.tracks?.rotation, local, duration, loop) ?? 0;
+	if (tracks) {
+		const opacity = sampleTrackValue(tracks.opacity, local, duration, loop);
+		if (opacity !== null) transform.alpha = clamp(opacity, 0, 1);
+		transform.dx =
+			sampleTrackValue(tracks.x, local, duration, loop) ?? 0;
+		transform.dy =
+			sampleTrackValue(tracks.y, local, duration, loop) ?? 0;
+		transform.scale =
+			sampleTrackValue(tracks.scale, local, duration, loop) ?? 1;
+		transform.rotate =
+			sampleTrackValue(tracks.rotation, local, duration, loop) ?? 0;
+	}
 	return transform;
 }
 

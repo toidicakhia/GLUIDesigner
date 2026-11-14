@@ -21,6 +21,10 @@ import {
 	ANIMATION_PROPERTIES,
 	animationProperty,
 	applyAnimationPreset,
+	createKeyframe,
+	tracksToKeyframes,
+	keyframesToTracks,
+	presetKeyframes,
 } from '../src/lib/utils/animation';
 import type { NodeAnimation, AnimationProperty, AnimationKeyframe } from '../src/lib/types/schema';
 
@@ -489,5 +493,137 @@ describe('Sanitize Animation', () => {
 		expect(sanitized.tracks?.opacity?.[0].time).toBe(0); // clamped from -50
 		expect(sanitized.tracks?.opacity?.[0].value).toBe(1); // clamped from 5
 		expect(sanitized.tracks?.opacity?.[1].time).toBe(50); // clamped to duration 50
+	});
+
+	it('sanitizes unified keyframes list and maps to tracks', () => {
+		const sanitized = sanitizeAnimation({
+			duration: 400,
+			keyframes: [
+				{ time: -10, x: 200, opacity: 2, easing: 'linear' },
+				{ time: 200, x: 50, opacity: 0.5, easing: 'easeOutQuad' },
+				{ time: 200, x: 60, opacity: 0.6 }, // duplicate timestamp
+				{ time: 800, x: 0, opacity: 0 },
+			],
+		})!;
+
+		expect(sanitized).toBeDefined();
+		expect(sanitized.keyframes?.length).toBe(3); // -10 clamped to 0, 200 deduplicated, 800 clamped to 400
+		expect(sanitized.keyframes?.[0].time).toBe(0);
+		expect(sanitized.keyframes?.[0].opacity).toBe(1); // clamped to 1
+		expect(sanitized.keyframes?.[1].time).toBe(200);
+		expect(sanitized.keyframes?.[1].x).toBe(50);
+		expect(sanitized.keyframes?.[2].time).toBe(400);
+
+		// Verified tracks synchronization
+		expect(sanitized.tracks).toBeDefined();
+		expect(sanitized.tracks?.x?.length).toBe(3);
+		expect(sanitized.tracks?.x?.[1].value).toBe(50);
+	});
+});
+
+describe('Unified Keyframes & Conversion (Cách 2)', () => {
+	it('creates unified keyframe with default and custom values', () => {
+		const kf = createKeyframe(120, { x: 40, opacity: 0.8 }, 'easeInQuad');
+		expect(kf.time).toBe(120);
+		expect(kf.x).toBe(40);
+		expect(kf.y).toBe(0);
+		expect(kf.scale).toBe(1);
+		expect(kf.rotation).toBe(0);
+		expect(kf.opacity).toBe(0.8);
+		expect(kf.easing).toBe('easeInQuad');
+		expect(kf.id).toBeDefined();
+	});
+
+	it('converts tracks to unified keyframes and back', () => {
+		const anim = createAnimation({ preset: 'fade', duration: 300 });
+		const keyframes = tracksToKeyframes(anim.tracks!);
+
+		expect(keyframes.length).toBe(2);
+		expect(keyframes[0].time).toBe(0);
+		expect(keyframes[0].opacity).toBe(0);
+		expect(keyframes[1].time).toBe(300);
+		expect(keyframes[1].opacity).toBe(1);
+
+		const roundtripTracks = keyframesToTracks(keyframes);
+		expect(roundtripTracks.opacity?.length).toBe(2);
+		expect(roundtripTracks.opacity?.[0].value).toBe(0);
+		expect(roundtripTracks.opacity?.[1].value).toBe(1);
+		expect(roundtripTracks.scale?.length).toBe(2);
+		expect(roundtripTracks.scale?.[0].value).toBe(1);
+	});
+
+	it('generates presetKeyframes correctly', () => {
+		const anim = createAnimation({ preset: 'slide', direction: 'up', distance: 30, duration: 200 });
+		const keyframes = presetKeyframes(anim);
+
+		expect(keyframes.length).toBe(2);
+		expect(keyframes[0].y).toBe(30);
+		expect(keyframes[1].y).toBe(0);
+	});
+
+	it('supports animation playback and transform resolution when defined via keyframes', () => {
+		const anim: NodeAnimation = {
+			enabled: true,
+			preset: 'fade',
+			trigger: 'enter',
+			duration: 200,
+			delay: 0,
+			easing: 'linear',
+			direction: 'up',
+			distance: 24,
+			scale: 1,
+			keyframes: [
+				createKeyframe(0, { x: 0, y: 10, scale: 1, rotation: 0, opacity: 0 }, 'linear'),
+				createKeyframe(200, { x: 100, y: 50, scale: 2, rotation: 180, opacity: 1 }, 'linear'),
+			],
+		};
+
+		expect(hasAnimationTracks(anim)).toBe(true);
+		expect(keyframeCount(anim)).toBe(2);
+
+		const t0 = animationTransform(anim, 0, true);
+		expect(t0.dx).toBeCloseTo(0);
+		expect(t0.dy).toBeCloseTo(10);
+		expect(t0.alpha).toBeCloseTo(0);
+
+		const tMid = animationTransform(anim, 100, true);
+		expect(tMid.dx).toBeCloseTo(50);
+		expect(tMid.dy).toBeCloseTo(30);
+		expect(tMid.scale).toBeCloseTo(1.5);
+		expect(tMid.rotate).toBeCloseTo(90);
+		expect(tMid.alpha).toBeCloseTo(0.5);
+
+		const tEnd = animationTransform(anim, 200, true);
+		expect(tEnd.dx).toBeCloseTo(100);
+		expect(tEnd.dy).toBeCloseTo(50);
+		expect(tEnd.scale).toBeCloseTo(2);
+		expect(tEnd.rotate).toBeCloseTo(180);
+		expect(tEnd.alpha).toBeCloseTo(1);
+	});
+
+	it('clamps keyframes times and removes duplicates on keyframes list', () => {
+		const anim: NodeAnimation = {
+			enabled: true,
+			preset: 'fade',
+			trigger: 'enter',
+			duration: 150,
+			delay: 0,
+			easing: 'linear',
+			direction: 'up',
+			distance: 24,
+			scale: 1,
+			keyframes: [
+				createKeyframe(200, { x: 50 }), // beyond duration 150
+				createKeyframe(80, { x: 20 }),
+				createKeyframe(80, { x: 30 }),  // duplicate time
+				createKeyframe(-10, { x: 5 }),  // below 0
+			],
+		};
+
+		clampKeyframeTimes(anim);
+		expect(anim.keyframes!.length).toBe(3);
+		expect(anim.keyframes![0].time).toBe(0);
+		expect(anim.keyframes![1].time).toBe(80);
+		expect(anim.keyframes![2].time).toBe(150);
 	});
 });

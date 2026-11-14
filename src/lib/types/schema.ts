@@ -294,6 +294,12 @@ export interface AnimationKeyframe {
 	value: number;
 	/** Easing used on the segment that ends at this keyframe. */
 	easing: AnimationEasing;
+	/** Unified property values at this keyframe (optional when used in unified keyframe mode) */
+	x?: number;
+	y?: number;
+	scale?: number;
+	rotation?: number;
+	opacity?: number;
 }
 
 export type AnimationTracks = Partial<Record<AnimationProperty, AnimationKeyframe[]>>;
@@ -314,8 +320,12 @@ export interface NodeAnimation {
 	/** Starting or peak scale for scale/pulse. */
 	scale: number;
 	/**
-	 * Per-property keyframes. When present, they take precedence over the
-	 * preset fields above. Missing properties fall back to their identity value.
+	 * Unified keyframes. When present, each keyframe defines all transform
+	 * and opacity properties simultaneously at that timestamp.
+	 */
+	keyframes?: AnimationKeyframe[];
+	/**
+	 * Per-property keyframes (legacy). Automatically migrated to unified keyframes.
 	 */
 	tracks?: AnimationTracks;
 }
