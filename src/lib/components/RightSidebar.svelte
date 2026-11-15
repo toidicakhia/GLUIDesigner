@@ -35,6 +35,7 @@
 	import InspectorSection from '$lib/components/inspector/InspectorSection.svelte';
 	import BackgroundSection from '$lib/components/inspector/BackgroundSection.svelte';
 	import ColorField from '$lib/components/inspector/ColorField.svelte';
+	import { fontManager, BUILT_IN_FONTS, CURATED_SYSTEM_FONTS } from '$lib/stores/fonts.svelte';
 	import {
 		AlignCenterHorizontal,
 		AlignCenterVertical,
@@ -52,9 +53,12 @@
 		Component as ComponentIcon,
 		Copy,
 		Download,
+		FileUp,
 		Group,
 		ImagePlus,
+		Laptop,
 		LayoutGrid,
+		Loader2,
 		Lock,
 		Move,
 		Paintbrush,
@@ -72,6 +76,7 @@
 		Ungroup,
 		Unlock,
 		Upload,
+		X,
 	} from '@lucide/svelte';
 
 	let imageInput = $state<HTMLInputElement | null>(null);
@@ -265,6 +270,35 @@
 	}
 
 	const MAX_IMAGE_FILE_BYTES = 750_000;
+
+	let fontFileInput = $state<HTMLInputElement | null>(null);
+	let customFontInputMode = $state(false);
+
+	async function handleFontFileUpload(event: Event) {
+		const input = event.currentTarget as HTMLInputElement;
+		const file = input.files?.[0];
+		if (!file) return;
+		try {
+			const fontName = await fontManager.loadFontFile(file);
+			update((node) => {
+				if (node.textProps) node.textProps.fontFamily = fontName;
+			});
+		} catch (err: unknown) {
+			fontManager.statusMessage = (err as Error)?.message || 'Lỗi khi tải font';
+			fontManager.statusType = 'error';
+		} finally {
+			input.value = '';
+		}
+	}
+
+	function handleCustomFontSubmit(value: string) {
+		const clean = value.replace(/["\\;{}<>]/g, '').trim();
+		if (!clean) return;
+		fontManager.addCustomFontName(clean);
+		update((node) => {
+			if (node.textProps) node.textProps.fontFamily = clean;
+		});
+	}
 
 	function fileToDataUrl(file: File): Promise<string> {
 		return new Promise((resolve, reject) => {
@@ -3183,56 +3217,209 @@
 							</div>
 						</div>
 
-						<div class="grid grid-cols-2 gap-2">
-							<label class="space-y-1">
-								<span class="block text-[10px] text-muted-foreground">Font</span>
+						<div class="space-y-1.5">
+							<div class="flex items-center justify-between">
+								<span class="text-[10px] font-medium text-muted-foreground">Font gia đình</span>
+								<button
+									type="button"
+									class="text-[10px] text-muted-foreground hover:text-foreground underline underline-offset-2 transition-colors"
+									onclick={() => {
+										customFontInputMode = !customFontInputMode;
+									}}
+								>
+									{customFontInputMode ? 'Chọn danh sách' : 'Nhập tên khác...'}
+								</button>
+							</div>
+
+							{#if customFontInputMode}
+								<div class="flex items-center gap-1.5">
+									<Input
+										type="text"
+										value={selected.textProps.fontFamily}
+										list="font-family-datalist"
+										placeholder="Ví dụ: Arial, Segoe UI, Roboto..."
+										onchange={(e) => handleCustomFontSubmit(e.currentTarget.value)}
+										class="h-8 font-mono text-xs"
+										aria-label="Tên font tùy chỉnh"
+									/>
+									<datalist id="font-family-datalist">
+										{#each fontManager.allFontNames as f}
+											<option value={f}></option>
+										{/each}
+									</datalist>
+								</div>
+							{:else}
 								<div class="relative">
 									<select
 										value={selected.textProps.fontFamily}
 										onchange={(e) => {
-											const value = e.currentTarget.value as 'Inter' | 'Minecraftia' | 'JetBrains Mono';
+											const val = e.currentTarget.value;
+											if (val === '__custom_prompt__') {
+												customFontInputMode = true;
+												return;
+											}
 											update((node) => {
-												if (node.textProps) node.textProps.fontFamily = value;
+												if (node.textProps) node.textProps.fontFamily = val;
 											});
 										}}
-										class="select-field"
+										class="select-field pr-7 text-xs"
 										aria-label="Font family"
 									>
-										<option value="Inter">Inter</option>
-										<option value="Minecraftia">Minecraftia</option>
-										<option value="JetBrains Mono">JetBrains Mono</option>
+										<optgroup label="Font mặc định">
+											{#each BUILT_IN_FONTS as font}
+												<option value={font}>{font}</option>
+											{/each}
+										</optgroup>
+
+										{#if fontManager.fileFonts.length > 0}
+											<optgroup label="Font từ file máy tính ({fontManager.fileFonts.length})">
+												{#each fontManager.fileFonts as f}
+													<option value={f.name}>{f.name}</option>
+												{/each}
+											</optgroup>
+										{/if}
+
+										{#if fontManager.scannedLocalFonts.length > 0}
+											<optgroup label="Font trên máy tính ({fontManager.scannedLocalFonts.length})">
+												{#each fontManager.scannedLocalFonts as font}
+													<option value={font}>{font}</option>
+												{/each}
+											</optgroup>
+										{/if}
+
+										{#if fontManager.customNames.length > 0}
+											<optgroup label="Font tùy chỉnh đã dùng">
+												{#each fontManager.customNames as font}
+													<option value={font}>{font}</option>
+												{/each}
+											</optgroup>
+										{/if}
+
+										<optgroup label="Font hệ thống phổ biến">
+											{#each CURATED_SYSTEM_FONTS as font}
+												<option value={font}>{font}</option>
+											{/each}
+										</optgroup>
+
+										<option value="__custom_prompt__">+ Nhập tên font khác...</option>
 									</select>
 									<ChevronDown class="pointer-events-none absolute right-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
 								</div>
-							</label>
+							{/if}
 
-							<label class="space-y-1">
-								<span class="block text-[10px] text-muted-foreground">Size</span>
-								<Input
-									type="number"
-									min="6"
-									max="120"
-									value={selected.textProps.fontSize}
-									onchange={(e) => {
-										const value = Math.min(
-											120,
-											Math.max(6, parseInt(e.currentTarget.value) || 12)
-										);
-										update((node) => {
-											if (node.textProps) node.textProps.fontSize = value;
-										});
-									}}
-									class="h-8 font-mono text-xs tabular-nums"
-									aria-label="Font size"
+							<!-- Hàng nút thao tác font máy tính & tải file -->
+							<div class="flex items-center gap-1.5 pt-0.5">
+								<button
+									type="button"
+									onclick={() => fontManager.scanLocalFonts()}
+									disabled={fontManager.isScanning}
+									class="flex-1 flex items-center justify-center gap-1.5 h-7 rounded-md border border-border bg-muted/60 hover:bg-muted text-[10px] font-medium text-foreground transition-colors disabled:opacity-50"
+									title="Quét danh sách font cài sẵn trên máy tính của bạn (hỗ trợ Chrome/Edge/Chromium)"
+								>
+									{#if fontManager.isScanning}
+										<Loader2 class="size-3 animate-spin text-muted-foreground" />
+										<span>Đang quét...</span>
+									{:else}
+										<Laptop class="size-3 text-muted-foreground" />
+										<span>{fontManager.localFontCount > 0 ? `Đã quét (${fontManager.localFontCount})` : 'Quét font máy'}</span>
+									{/if}
+								</button>
+
+								<input
+									type="file"
+									bind:this={fontFileInput}
+									accept=".ttf,.otf,.woff,.woff2"
+									class="hidden"
+									onchange={handleFontFileUpload}
 								/>
-							</label>
+								<button
+									type="button"
+									onclick={() => fontFileInput?.click()}
+									class="flex-1 flex items-center justify-center gap-1.5 h-7 rounded-md border border-border bg-muted/60 hover:bg-muted text-[10px] font-medium text-foreground transition-colors"
+									title="Tải font file (.ttf, .otf, .woff, .woff2) từ máy tính - lưu vào trình duyệt"
+								>
+									<FileUp class="size-3 text-muted-foreground" />
+									<span>Thêm file font</span>
+								</button>
+							</div>
+
+							{#if fontManager.fileFonts.length > 0}
+								<div class="space-y-1 pt-0.5">
+									<span class="block text-[9px] text-muted-foreground">Font file đã nạp ({fontManager.fileFonts.length}):</span>
+									<div class="flex flex-wrap gap-1">
+										{#each fontManager.fileFonts as f (f.name)}
+											<div class="inline-flex items-center gap-1 rounded-md bg-secondary/80 px-1.5 py-0.5 text-[10px] font-mono border border-border">
+												<button
+													type="button"
+													class="hover:underline {selected.textProps.fontFamily === f.name ? 'font-bold text-primary' : 'text-foreground'}"
+													onclick={() =>
+														update((node) => {
+															if (node.textProps) node.textProps.fontFamily = f.name;
+														})}
+												>
+													{f.name}
+												</button>
+												<button
+													type="button"
+													class="text-muted-foreground hover:text-destructive"
+													onclick={() => fontManager.removeFontFile(f.name)}
+													title="Xóa font file này khỏi bộ nhớ"
+												>
+													<Trash2 class="size-2.5" />
+												</button>
+											</div>
+										{/each}
+									</div>
+								</div>
+							{/if}
+
+							{#if fontManager.statusMessage}
+								<div class="flex items-center justify-between gap-1.5 rounded-md px-2 py-1 text-[10px] {
+									fontManager.statusType === 'error'
+										? 'bg-destructive/10 text-destructive border border-destructive/20'
+										: fontManager.statusType === 'success'
+										? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20'
+										: 'bg-muted text-muted-foreground border border-border'
+								}">
+									<span class="truncate">{fontManager.statusMessage}</span>
+									<button
+										type="button"
+										onclick={() => fontManager.clearStatus()}
+										class="text-muted-foreground hover:text-foreground shrink-0"
+										aria-label="Đóng thông báo"
+									>
+										<X class="size-3" />
+									</button>
+								</div>
+							{/if}
+
+							{#if selected.textProps.fontFamily === 'Minecraftia'}
+								<p class="text-[10px] leading-relaxed text-muted-foreground">
+									Uses your installed Minecraftia font, with Silkscreen as the web fallback.
+								</p>
+							{/if}
 						</div>
 
-						{#if selected.textProps.fontFamily === 'Minecraftia'}
-							<p class="text-[10px] leading-relaxed text-muted-foreground">
-								Uses your installed Minecraftia font, with Silkscreen as the web fallback.
-							</p>
-						{/if}
+						<label class="space-y-1">
+							<span class="block text-[10px] text-muted-foreground">Size</span>
+							<Input
+								type="number"
+								min="6"
+								max="120"
+								value={selected.textProps.fontSize}
+								onchange={(e) => {
+									const value = Math.min(
+										120,
+										Math.max(6, parseInt(e.currentTarget.value) || 12)
+									);
+									update((node) => {
+										if (node.textProps) node.textProps.fontSize = value;
+									});
+								}}
+								class="h-8 font-mono text-xs tabular-nums"
+								aria-label="Font size"
+							/>
+						</label>
 
 						<div class="grid grid-cols-2 gap-2">
 							<div class="space-y-1">

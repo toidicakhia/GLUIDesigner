@@ -17,6 +17,7 @@
 	import CommandPalette from '$lib/components/CommandPalette.svelte';
 	import { editor } from '$lib/stores/editor.svelte';
 	import { theme } from '$lib/stores/theme.svelte';
+	import { fontManager } from '$lib/stores/fonts.svelte';
 	import { Sliders, TriangleAlert, X } from '@lucide/svelte';
 
 	let isExportOpen = $state(false);
@@ -84,6 +85,7 @@
 
 	onMount(() => {
 		theme.init();
+		fontManager.init();
 		editor.restoreSession();
 		editor.detectBackup();
 		editor.detectFailedSession();

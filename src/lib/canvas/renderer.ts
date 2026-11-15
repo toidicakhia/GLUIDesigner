@@ -1502,10 +1502,19 @@ export class CanvasRenderer {
 		ctx.restore();
 	}
 
-	private fontStack(fontFamily: TextProps['fontFamily']): string {
-		if (fontFamily === 'Minecraftia') return '"Minecraftia", "Silkscreen", monospace';
-		if (fontFamily === 'JetBrains Mono') return '"JetBrains Mono", monospace';
-		return 'Inter, sans-serif';
+	private fontStack(fontFamily: string): string {
+		const font = (fontFamily || '').trim();
+		if (!font || font === 'Inter') return '"Inter", sans-serif';
+		if (font === 'Minecraftia') return '"Minecraftia", "Silkscreen", monospace';
+		if (font === 'JetBrains Mono') return '"JetBrains Mono", monospace';
+		const clean = font.replace(/["\\]/g, '').trim();
+		if (/mono|code|consolas|courier/i.test(clean)) {
+			return `"${clean}", monospace`;
+		}
+		if (/serif/i.test(clean) && !/sans/i.test(clean)) {
+			return `"${clean}", serif`;
+		}
+		return `"${clean}", sans-serif`;
 	}
 
 	private runFont(run: McTextRun, textProps: TextProps): string {

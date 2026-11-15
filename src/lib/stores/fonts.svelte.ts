@@ -1,0 +1,342 @@
+import { editor } from './editor.svelte';
+
+export interface FileFont {
+	name: string;
+	fileName: string;
+	format?: string;
+}
+
+const STORAGE_KEY_SCANNED = 'gl-ui-fonts-scanned';
+const STORAGE_KEY_CUSTOM = 'gl-ui-fonts-custom-names';
+const DB_NAME = 'gl-ui-fonts-db';
+const DB_VERSION = 1;
+const STORE_NAME = 'fonts';
+
+/** Curated list of common system fonts pre-installed on Windows, macOS, and Linux. */
+export const CURATED_SYSTEM_FONTS = [
+	// Sans-Serif
+	'Arial',
+	'Arial Black',
+	'Calibri',
+	'Candara',
+	'Corbel',
+	'DejaVu Sans',
+	'Franklin Gothic Medium',
+	'Helvetica',
+	'Helvetica Neue',
+	'Impact',
+	'Lucida Sans Unicode',
+	'Montserrat',
+	'Open Sans',
+	'Poppins',
+	'Roboto',
+	'San Francisco',
+	'Segoe UI',
+	'Segoe UI Variable',
+	'Tahoma',
+	'Trebuchet MS',
+	'Ubuntu',
+	'Verdana',
+
+	// Monospace
+	'Cascadia Code',
+	'Consolas',
+	'Courier New',
+	'DejaVu Sans Mono',
+	'Fira Code',
+	'Liberation Mono',
+	'Lucida Console',
+	'Menlo',
+	'Monaco',
+	'Source Code Pro',
+
+	// Serif
+	'Cambria',
+	'Constantia',
+	'Georgia',
+	'Garamond',
+	'Palatino Linotype',
+	'Times New Roman'
+] as const;
+
+export const BUILT_IN_FONTS = ['Inter', 'Minecraftia', 'JetBrains Mono'] as const;
+
+function openFontDb(): Promise<IDBDatabase> {
+	return new Promise((resolve, reject) => {
+		if (typeof indexedDB === 'undefined') {
+			return reject(new Error('IndexedDB not available'));
+		}
+		const request = indexedDB.open(DB_NAME, DB_VERSION);
+		request.onupgradeneeded = () => {
+			const db = request.result;
+			if (!db.objectStoreNames.contains(STORE_NAME)) {
+				db.createObjectStore(STORE_NAME, { keyPath: 'name' });
+			}
+		};
+		request.onsuccess = () => resolve(request.result);
+		request.onerror = () => reject(request.error);
+	});
+}
+
+async function saveFontFileToDb(name: string, fileName: string, buffer: ArrayBuffer): Promise<void> {
+	try {
+		const db = await openFontDb();
+		await new Promise<void>((resolve, reject) => {
+			const tx = db.transaction(STORE_NAME, 'readwrite');
+			const store = tx.objectStore(STORE_NAME);
+			const req = store.put({ name, fileName, data: buffer, addedAt: Date.now() });
+			req.onsuccess = () => resolve();
+			req.onerror = () => reject(req.error);
+		});
+	} catch (e) {
+		console.warn('Could not cache font in IndexedDB:', e);
+	}
+}
+
+async function loadAllFontFilesFromDb(): Promise<Array<{ name: string; fileName: string; data: ArrayBuffer }>> {
+	try {
+		const db = await openFontDb();
+		return new Promise((resolve, reject) => {
+			const tx = db.transaction(STORE_NAME, 'readonly');
+			const store = tx.objectStore(STORE_NAME);
+			const req = store.getAll();
+			req.onsuccess = () => resolve(req.result || []);
+			req.onerror = () => reject(req.error);
+		});
+	} catch {
+		return [];
+	}
+}
+
+async function deleteFontFileFromDb(name: string): Promise<void> {
+	try {
+		const db = await openFontDb();
+		await new Promise<void>((resolve, reject) => {
+			const tx = db.transaction(STORE_NAME, 'readwrite');
+			const store = tx.objectStore(STORE_NAME);
+			const req = store.delete(name);
+			req.onsuccess = () => resolve();
+			req.onerror = () => reject(req.error);
+		});
+	} catch (e) {
+		console.warn('Could not delete font from IndexedDB:', e);
+	}
+}
+
+class FontManagerState {
+	/** Scanned local fonts discovered via Local Font Access API */
+	scannedLocalFonts = $state<string[]>([]);
+	/** Fonts loaded from file (.ttf, .otf, .woff, .woff2) */
+	fileFonts = $state<FileFont[]>([]);
+	/** User-entered custom font names */
+	customNames = $state<string[]>([]);
+
+	isScanning = $state(false);
+	statusMessage = $state<string | null>(null);
+	statusType = $state<'info' | 'success' | 'error'>('info');
+
+	private isInitialized = false;
+
+	/** Whether the browser supports the Local Font Access API */
+	get isLocalFontAccessSupported(): boolean {
+		return typeof window !== 'undefined' && 'queryLocalFonts' in window;
+	}
+
+	/** Total count of local fonts discovered on machine */
+	get localFontCount(): number {
+		return this.scannedLocalFonts.length;
+	}
+
+	/** Total count of custom font files loaded */
+	get fileFontCount(): number {
+		return this.fileFonts.length;
+	}
+
+	/** All unique available font names sorted and deduplicated */
+	get allFontNames(): string[] {
+		const set = new Set<string>();
+		for (const f of BUILT_IN_FONTS) set.add(f);
+		for (const f of this.fileFonts) set.add(f.name);
+		for (const f of this.customNames) set.add(f);
+		for (const f of this.scannedLocalFonts) set.add(f);
+		for (const f of CURATED_SYSTEM_FONTS) set.add(f);
+		return Array.from(set);
+	}
+
+	async init() {
+		if (this.isInitialized) return;
+		this.isInitialized = true;
+
+		// 1. Load scanned local fonts from localStorage
+		if (typeof localStorage !== 'undefined') {
+			try {
+				const savedScanned = localStorage.getItem(STORAGE_KEY_SCANNED);
+				if (savedScanned) {
+					const parsed = JSON.parse(savedScanned);
+					if (Array.isArray(parsed)) {
+						this.scannedLocalFonts = parsed.filter((item): item is string => typeof item === 'string');
+					}
+				}
+				const savedCustom = localStorage.getItem(STORAGE_KEY_CUSTOM);
+				if (savedCustom) {
+					const parsed = JSON.parse(savedCustom);
+					if (Array.isArray(parsed)) {
+						this.customNames = parsed.filter((item): item is string => typeof item === 'string');
+					}
+				}
+			} catch {
+				// Ignore storage read errors
+			}
+		}
+
+		// 2. Rehydrate font files from IndexedDB
+		if (typeof document !== 'undefined' && 'fonts' in document) {
+			try {
+				const cachedFonts = await loadAllFontFilesFromDb();
+				const loadedFiles: FileFont[] = [];
+				for (const item of cachedFonts) {
+					try {
+						const fontFace = new FontFace(item.name, item.data);
+						await fontFace.load();
+						document.fonts.add(fontFace);
+						loadedFiles.push({ name: item.name, fileName: item.fileName });
+					} catch (e) {
+						console.warn(`Failed to rehydrate font ${item.name}:`, e);
+					}
+				}
+				this.fileFonts = loadedFiles;
+			} catch (e) {
+				console.warn('Failed to load cached fonts from IndexedDB:', e);
+			}
+		}
+	}
+
+	/**
+	 * Queries local fonts installed on the user's computer using the Local Font Access API.
+	 */
+	async scanLocalFonts(): Promise<{ success: boolean; count: number; error?: string }> {
+		if (!this.isLocalFontAccessSupported) {
+			this.statusMessage = 'Trình duyệt không hỗ trợ API quét font tự động. Bạn có thể nhập tên font máy hoặc tải file .ttf/.otf.';
+			this.statusType = 'info';
+			return { success: false, count: 0, error: 'Not supported' };
+		}
+
+		this.isScanning = true;
+		this.statusMessage = 'Đang quét font trên máy tính...';
+		this.statusType = 'info';
+
+		try {
+			// Query fonts with browser permission
+			const fonts: Array<{ family: string }> = await (window as unknown as { queryLocalFonts: () => Promise<Array<{ family: string }>> }).queryLocalFonts();
+			const families = new Set<string>();
+
+			for (const f of fonts) {
+				if (f.family && typeof f.family === 'string') {
+					const clean = f.family.trim();
+					if (clean) families.add(clean);
+				}
+			}
+
+			const sorted = Array.from(families).sort((a, b) => a.localeCompare(b));
+			this.scannedLocalFonts = sorted;
+
+			if (typeof localStorage !== 'undefined') {
+				try {
+					localStorage.setItem(STORAGE_KEY_SCANNED, JSON.stringify(sorted));
+				} catch {
+					// Ignore storage quota
+				}
+			}
+
+			this.statusMessage = `Đã tìm thấy và kết nối ${sorted.length} font trên máy tính!`;
+			this.statusType = 'success';
+			editor.touch();
+			return { success: true, count: sorted.length };
+		} catch (err: unknown) {
+			const error = err as Error;
+			const isAbort = error?.name === 'AbortError' || error?.name === 'NotAllowedError';
+			this.statusMessage = isAbort
+				? 'Bạn đã từ chối hoặc đóng quyền truy cập font trên máy.'
+				: `Lỗi quét font: ${error?.message || 'Không thể truy cập font máy'}`;
+			this.statusType = 'error';
+			return { success: false, count: 0, error: error?.message };
+		} finally {
+			this.isScanning = false;
+		}
+	}
+
+	/**
+	 * Loads a font file (.ttf, .otf, .woff, .woff2) into the document and caches it.
+	 */
+	async loadFontFile(file: File, customName?: string): Promise<string> {
+		if (!file) throw new Error('No file provided');
+
+		// 25MB safety limit
+		if (file.size > 25 * 1024 * 1024) {
+			throw new Error('File font quá lớn (tối đa 25MB)');
+		}
+
+		// Extract font name from file name or use customName
+		const baseName = customName?.trim() || file.name.replace(/\.[^/.]+$/, '').trim();
+		const fontName = baseName.replace(/["\\;{}<>]/g, '').trim() || 'CustomFont';
+
+		const buffer = await file.arrayBuffer();
+
+		if (typeof document !== 'undefined' && 'fonts' in document) {
+			const fontFace = new FontFace(fontName, buffer);
+			const loadedFace = await fontFace.load();
+			document.fonts.add(loadedFace);
+		}
+
+		// Save to IndexedDB
+		await saveFontFileToDb(fontName, file.name, buffer);
+
+		// Add to fileFonts state if not already there
+		const existingIndex = this.fileFonts.findIndex((f) => f.name.toLowerCase() === fontName.toLowerCase());
+		if (existingIndex >= 0) {
+			this.fileFonts[existingIndex] = { name: fontName, fileName: file.name };
+		} else {
+			this.fileFonts = [...this.fileFonts, { name: fontName, fileName: file.name }];
+		}
+
+		this.statusMessage = `Đã tải thành công font "${fontName}"!`;
+		this.statusType = 'success';
+		editor.touch();
+		return fontName;
+	}
+
+	/**
+	 * Removes a previously loaded font file.
+	 */
+	async removeFontFile(fontName: string): Promise<void> {
+		this.fileFonts = this.fileFonts.filter((f) => f.name !== fontName);
+		await deleteFontFileFromDb(fontName);
+		this.statusMessage = `Đã xóa font "${fontName}".`;
+		this.statusType = 'info';
+		editor.touch();
+	}
+
+	/**
+	 * Records a user-typed custom font name (e.g. installed local font name).
+	 */
+	addCustomFontName(name: string) {
+		const clean = name.replace(/["\\;{}<>]/g, '').trim();
+		if (!clean || BUILT_IN_FONTS.includes(clean as unknown as typeof BUILT_IN_FONTS[number])) return;
+		if (!this.customNames.includes(clean)) {
+			this.customNames = [clean, ...this.customNames].slice(0, 50);
+			if (typeof localStorage !== 'undefined') {
+				try {
+					localStorage.setItem(STORAGE_KEY_CUSTOM, JSON.stringify(this.customNames));
+				} catch {
+					// Ignore
+				}
+			}
+		}
+	}
+
+	clearStatus() {
+		this.statusMessage = null;
+	}
+}
+
+export const fontManager = new FontManagerState();

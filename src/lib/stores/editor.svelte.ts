@@ -575,7 +575,7 @@ class EditorState {
 		this.lastHistoryKey = '';
 	}
 
-	private touch() {
+	touch() {
 		this.revision++;
 		this.unsavedChanges = true;
 	}

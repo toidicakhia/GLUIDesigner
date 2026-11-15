@@ -111,7 +111,7 @@ export interface NodeStyle {
 export interface TextProps {
 	content: string;
 	fontSize: number;
-	fontFamily: 'Inter' | 'Minecraftia' | 'JetBrains Mono';
+	fontFamily: string;
 	fontWeight: 'normal' | 'bold';
 	textColor: string;
 	textAlign: 'left' | 'center' | 'right';

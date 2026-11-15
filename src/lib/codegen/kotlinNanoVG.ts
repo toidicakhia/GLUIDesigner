@@ -311,7 +311,8 @@ function animationLines(
 }
 
 function fontRef(fontFamily: string, fontSize: number, bold: boolean): string {
-	const font = fontFamily === 'JetBrains Mono' ? 'CONSOLAS' : 'NUNITO';
+	const isMono = /mono|consolas|code|courier/i.test(fontFamily);
+	const font = isMono ? 'CONSOLAS' : 'NUNITO';
 	const style = bold ? 'Style.BOLD' : 'Style.REGULAR';
 	return `NanoVGFonts.${font}[${f(fontSize)}, ${style}]`;
 }

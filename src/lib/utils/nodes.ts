@@ -169,7 +169,13 @@ function mergeProps<T extends object>(base: T | undefined, raw: unknown): T | un
 	return out as T;
 }
 
-const FONT_FAMILIES = ['Inter', 'Minecraftia', 'JetBrains Mono'];
+export function sanitizeFontFamily(raw: unknown): string {
+	if (typeof raw !== 'string') return 'Inter';
+	const trimmed = raw.trim().slice(0, 100);
+	const sanitized = trimmed.replace(/["\\;{}<>]/g, '').trim();
+	return sanitized || 'Inter';
+}
+
 const TEXT_ALIGNS = ['left', 'center', 'right'];
 const IMAGE_FITS: ImageProps['fit'][] = ['stretch', 'contain', 'cover'];
 
@@ -240,7 +246,7 @@ function sanitizeProps(node: UINode): UINode {
 			if (!p) return node;
 			p.content = String(p.content ?? '').slice(0, MAX_TEXT_LENGTH);
 			p.fontSize = clampNumber(p.fontSize, 14, 6, 120);
-			p.fontFamily = FONT_FAMILIES.includes(p.fontFamily) ? p.fontFamily : 'Inter';
+			p.fontFamily = sanitizeFontFamily(p.fontFamily);
 			p.fontWeight = p.fontWeight === 'bold' ? 'bold' : 'normal';
 			p.textAlign = TEXT_ALIGNS.includes(p.textAlign)
 				? p.textAlign
