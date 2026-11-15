@@ -208,12 +208,18 @@ export class CanvasRenderer {
 				viewport.selectedIds ?? (selectedId ? [selectedId] : []);
 			for (const id of selectedIds) {
 				if (id === selectedId) continue;
-				const node = this.findVisibleNode(id, nodes);
-				if (node) this.renderSelectionOutline(node, viewport.zoom, palette, animCtx);
+				const path = this.findVisibleNodePath(id, nodes);
+				if (path) {
+					const node = path[path.length - 1];
+					const ancestors = path.slice(0, -1);
+					this.renderSelectionOutline(node, viewport.zoom, palette, animCtx, ancestors);
+				}
 			}
-			const selected = selectedId ? this.findVisibleNode(selectedId, nodes) : null;
-			if (selected) {
-				this.renderGizmo(selected, viewport.zoom, palette, animCtx);
+			const selectedPath = selectedId ? this.findVisibleNodePath(selectedId, nodes) : null;
+			if (selectedPath) {
+				const selected = selectedPath[selectedPath.length - 1];
+				const ancestors = selectedPath.slice(0, -1);
+				this.renderGizmo(selected, viewport.zoom, palette, animCtx, ancestors);
 			}
 		}
 
@@ -242,12 +248,7 @@ export class CanvasRenderer {
 		ctx.restore();
 	}
 
-	private renderSelectionOutline(
-		node: UINode,
-		zoom: number,
-		palette: CanvasPalette,
-		animation?: AnimationContext
-	) {
+	private applyNodeTransform(node: UINode, animation?: AnimationContext) {
 		const { ctx } = this;
 		const { x, y, width, height, rotation } = node.transform;
 		const anim: AnimationTransform | null = node.animation
@@ -258,7 +259,6 @@ export class CanvasRenderer {
 				)
 			: null;
 
-		ctx.save();
 		if (rotation) {
 			const cx = x + width / 2;
 			const cy = y + height / 2;
@@ -266,6 +266,7 @@ export class CanvasRenderer {
 			ctx.rotate((rotation * Math.PI) / 180);
 			ctx.translate(-cx, -cy);
 		}
+
 		if (anim) {
 			if (anim.dx !== 0 || anim.dy !== 0) {
 				ctx.translate(anim.dx, anim.dy);
@@ -285,6 +286,23 @@ export class CanvasRenderer {
 				ctx.translate(-cx, -cy);
 			}
 		}
+	}
+
+	private renderSelectionOutline(
+		node: UINode,
+		zoom: number,
+		palette: CanvasPalette,
+		animation?: AnimationContext,
+		ancestors: UINode[] = []
+	) {
+		const { ctx } = this;
+		const { x, y, width, height } = node.transform;
+
+		ctx.save();
+		for (const ancestor of ancestors) {
+			this.applyNodeTransform(ancestor, animation);
+		}
+		this.applyNodeTransform(node, animation);
 		ctx.strokeStyle = palette.selection;
 		ctx.lineWidth = 1 / zoom;
 		ctx.strokeRect(x - 1, y - 1, width + 2, height + 2);
@@ -420,33 +438,7 @@ export class CanvasRenderer {
 		ctx.save();
 		ctx.globalAlpha = alpha;
 
-		if (node.transform.rotation) {
-			const cx = x + width / 2;
-			const cy = y + height / 2;
-			ctx.translate(cx, cy);
-			ctx.rotate((node.transform.rotation * Math.PI) / 180);
-			ctx.translate(-cx, -cy);
-		}
-
-		if (anim) {
-			if (anim.dx !== 0 || anim.dy !== 0) {
-				ctx.translate(anim.dx, anim.dy);
-			}
-			if (anim.scale !== 1) {
-				const cx = x + width / 2;
-				const cy = y + height / 2;
-				ctx.translate(cx, cy);
-				ctx.scale(anim.scale, anim.scale);
-				ctx.translate(-cx, -cy);
-			}
-			if (anim.rotate !== 0) {
-				const cx = x + width / 2;
-				const cy = y + height / 2;
-				ctx.translate(cx, cy);
-				ctx.rotate((anim.rotate * Math.PI) / 180);
-				ctx.translate(-cx, -cy);
-			}
-		}
+		this.applyNodeTransform(node, animation);
 
 		const blur = style.blur;
 		if (blur?.enabled && blur.radius > 0) {
@@ -1680,52 +1672,28 @@ export class CanvasRenderer {
 		node: UINode,
 		zoom: number,
 		palette: CanvasPalette,
-		animation?: AnimationContext
+		animation?: AnimationContext,
+		ancestors: UINode[] = []
 	) {
 		const { ctx } = this;
-		const { x, y, width, height, rotation } = node.transform;
+		const { x, y, width, height } = node.transform;
 		const pad = 1;
-		const anim: AnimationTransform | null = node.animation
-			? animationTransform(
-					node.animation,
-					animation?.timeMs ?? 0,
-					animation?.active ?? false
-				)
-			: null;
 
 		ctx.save();
-		if (rotation) {
-			const cx = x + width / 2;
-			const cy = y + height / 2;
-			ctx.translate(cx, cy);
-			ctx.rotate((rotation * Math.PI) / 180);
-			ctx.translate(-cx, -cy);
+		for (const ancestor of ancestors) {
+			this.applyNodeTransform(ancestor, animation);
 		}
-		if (anim) {
-			if (anim.dx !== 0 || anim.dy !== 0) {
-				ctx.translate(anim.dx, anim.dy);
-			}
-			if (anim.scale !== 1) {
-				const cx = x + width / 2;
-				const cy = y + height / 2;
-				ctx.translate(cx, cy);
-				ctx.scale(anim.scale, anim.scale);
-				ctx.translate(-cx, -cy);
-			}
-			if (anim.rotate !== 0) {
-				const cx = x + width / 2;
-				const cy = y + height / 2;
-				ctx.translate(cx, cy);
-				ctx.rotate((anim.rotate * Math.PI) / 180);
-				ctx.translate(-cx, -cy);
-			}
-		}
+		this.applyNodeTransform(node, animation);
 
 		ctx.strokeStyle = palette.selection;
 		ctx.lineWidth = 1.5 / zoom;
 		ctx.strokeRect(x - pad, y - pad, width + pad * 2, height + pad * 2);
 
-		if (!node.locked) {
+		const hasRotation =
+			Boolean(node.transform.rotation) ||
+			ancestors.some((a) => Boolean(a.transform.rotation));
+
+		if (!node.locked && !hasRotation) {
 			const handles: { type: HandleType; cx: number; cy: number }[] = [
 				{ type: 'tl', cx: x, cy: y },
 				{ type: 't', cx: x + width / 2, cy: y },
@@ -1837,43 +1805,57 @@ export class CanvasRenderer {
 		if (
 			selectedNode &&
 			selectedNode.visible &&
-			!selectedNode.locked &&
-			!selectedNode.transform.rotation
+			!selectedNode.locked
 		) {
-			const { lx, ly } = toLocalCoords(selectedNode, worldX, worldY);
-			const { x, y, width, height } = selectedNode.transform;
-			const small = Math.min(width, height) * zoom < 18;
-			const hs = Math.min(
-				(HANDLE_SIZE + 4) / zoom,
-				Math.max(6 / zoom, Math.min(width, height) * 0.45)
-			);
+			const selectedPath = this.findVisibleNodePath(selectedNode.id, nodes);
+			const ancestors = selectedPath ? selectedPath.slice(0, -1) : [];
+			const hasRotation =
+				Boolean(selectedNode.transform.rotation) ||
+				ancestors.some((a) => Boolean(a.transform.rotation));
 
-			const handles: { type: HandleType; cx: number; cy: number }[] = small
-				? [
-						{ type: 'tl', cx: x, cy: y },
-						{ type: 'tr', cx: x + width, cy: y },
-						{ type: 'br', cx: x + width, cy: y + height },
-						{ type: 'bl', cx: x, cy: y + height },
-					]
-				: [
-						{ type: 'tl', cx: x, cy: y },
-						{ type: 't', cx: x + width / 2, cy: y },
-						{ type: 'tr', cx: x + width, cy: y },
-						{ type: 'r', cx: x + width, cy: y + height / 2 },
-						{ type: 'br', cx: x + width, cy: y + height },
-						{ type: 'b', cx: x + width / 2, cy: y + height },
-						{ type: 'bl', cx: x, cy: y + height },
-						{ type: 'l', cx: x, cy: y + height / 2 },
-					];
+			if (!hasRotation) {
+				let curX = worldX;
+				let curY = worldY;
+				for (const ancestor of ancestors) {
+					const local = toLocalCoords(ancestor, curX, curY);
+					curX = local.lx;
+					curY = local.ly;
+				}
+				const { lx, ly } = toLocalCoords(selectedNode, curX, curY);
+				const { x, y, width, height } = selectedNode.transform;
+				const small = Math.min(width, height) * zoom < 18;
+				const hs = Math.min(
+					(HANDLE_SIZE + 4) / zoom,
+					Math.max(6 / zoom, Math.min(width, height) * 0.45)
+				);
 
-			for (const handle of handles) {
-				if (
-					lx >= handle.cx - hs / 2 &&
-					lx <= handle.cx + hs / 2 &&
-					ly >= handle.cy - hs / 2 &&
-					ly <= handle.cy + hs / 2
-				) {
-					return { node: selectedNode, handle: handle.type };
+				const handles: { type: HandleType; cx: number; cy: number }[] = small
+					? [
+							{ type: 'tl', cx: x, cy: y },
+							{ type: 'tr', cx: x + width, cy: y },
+							{ type: 'br', cx: x + width, cy: y + height },
+							{ type: 'bl', cx: x, cy: y + height },
+						]
+					: [
+							{ type: 'tl', cx: x, cy: y },
+							{ type: 't', cx: x + width / 2, cy: y },
+							{ type: 'tr', cx: x + width, cy: y },
+							{ type: 'r', cx: x + width, cy: y + height / 2 },
+							{ type: 'br', cx: x + width, cy: y + height },
+							{ type: 'b', cx: x + width / 2, cy: y + height },
+							{ type: 'bl', cx: x, cy: y + height },
+							{ type: 'l', cx: x, cy: y + height / 2 },
+						];
+
+				for (const handle of handles) {
+					if (
+						lx >= handle.cx - hs / 2 &&
+						lx <= handle.cx + hs / 2 &&
+						ly >= handle.cy - hs / 2 &&
+						ly <= handle.cy + hs / 2
+					) {
+						return { node: selectedNode, handle: handle.type };
+					}
 				}
 			}
 		}
@@ -1911,13 +1893,24 @@ export class CanvasRenderer {
 		return { node: null, handle: null };
 	}
 
-	private findVisibleNode(id: string, list: UINode[]): UINode | null {
+	findVisibleNodePath(
+		targetId: string,
+		list: UINode[],
+		path: UINode[] = []
+	): UINode[] | null {
 		for (const node of list) {
 			if (!node.visible) continue;
-			if (node.id === id) return node;
-			const found = this.findVisibleNode(id, node.children);
-			if (found) return found;
+			if (node.id === targetId) return [...path, node];
+			if (node.children.length > 0) {
+				const found = this.findVisibleNodePath(targetId, node.children, [...path, node]);
+				if (found) return found;
+			}
 		}
 		return null;
+	}
+
+	private findVisibleNode(id: string, list: UINode[]): UINode | null {
+		const path = this.findVisibleNodePath(id, list);
+		return path ? path[path.length - 1] : null;
 	}
 }

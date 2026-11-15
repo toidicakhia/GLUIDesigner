@@ -67,4 +67,61 @@ describe('Canvas Image Cache & Export (imageCache.ts, exportImage.ts)', () => {
 		const hitHandle = renderer.hitTest([node], node, 250, 150, 1, { timeMs: 500, active: true });
 		expect(hitHandle.handle).toBe('tl');
 	});
+
+	it('hitTest accurately detects elements and handles under ancestor animation transform', () => {
+		const mockCtx = {} as CanvasRenderingContext2D;
+		const renderer = new CanvasRenderer(mockCtx);
+
+		const parent = createNode('frame');
+		parent.transform = { x: 50, y: 50, width: 300, height: 200, rotation: 0 };
+		parent.animation = createAnimation();
+		parent.animation.duration = 500;
+		parent.animation.tracks = {
+			x: [
+				{ id: 'kf-px1', time: 0, value: 0, easing: 'linear' },
+				{ id: 'kf-px2', time: 500, value: 60, easing: 'linear' },
+			],
+			y: [
+				{ id: 'kf-py1', time: 0, value: 0, easing: 'linear' },
+				{ id: 'kf-py2', time: 500, value: 40, easing: 'linear' },
+			],
+		};
+
+		const child = createNode('rect');
+		child.transform = { x: 100, y: 100, width: 80, height: 40, rotation: 0 };
+		parent.children = [child];
+
+		// At time 500: parent moved by dx=60, dy=40
+		// Child was at (100..180, 100..140), now visually rendered at (160..240, 140..180)
+		const missOld = renderer.hitTest([parent], null, 140, 120, 1, { timeMs: 500, active: true });
+		expect(missOld.node?.id).not.toBe(child.id);
+
+		// Shifted position (180, 150) should hit child
+		const hitChild = renderer.hitTest([parent], null, 180, 150, 1, { timeMs: 500, active: true });
+		expect(hitChild.node?.id).toBe(child.id);
+
+		// Handle hit test for child: top-left handle at (160, 140)
+		const hitHandle = renderer.hitTest([parent], child, 160, 140, 1, { timeMs: 500, active: true });
+		expect(hitHandle.handle).toBe('tl');
+
+		// Handle hit test for child: bottom-right handle at (240, 180)
+		const hitHandleBr = renderer.hitTest([parent], child, 240, 180, 1, { timeMs: 500, active: true });
+		expect(hitHandleBr.handle).toBe('br');
+	});
+
+	it('hides handles and detects hit properly when ancestor has rotation', () => {
+		const mockCtx = {} as CanvasRenderingContext2D;
+		const renderer = new CanvasRenderer(mockCtx);
+
+		const parent = createNode('frame');
+		parent.transform = { x: 100, y: 100, width: 200, height: 200, rotation: 45 };
+
+		const child = createNode('rect');
+		child.transform = { x: 150, y: 150, width: 60, height: 40, rotation: 0 };
+		parent.children = [child];
+
+		// Handle check should return null because rotated ancestors cannot be reliably resized yet
+		const hitHandle = renderer.hitTest([parent], child, 150, 150, 1);
+		expect(hitHandle.handle).toBeNull();
+	});
 });
