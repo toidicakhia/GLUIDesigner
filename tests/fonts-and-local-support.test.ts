@@ -104,6 +104,34 @@ describe('Local Fonts & Custom Font Family Support', () => {
 			fontManager.clearStatus();
 			expect(fontManager.statusMessage).toBeNull();
 		});
+
+		it('strictly eliminates duplicate fonts across groups', () => {
+			// Simulate scanned local fonts that overlap with built-in fonts and system fonts
+			fontManager.scannedLocalFonts = ['Inter', 'inter', 'Arial', '@Arial', 'JetBrains Mono', 'Segoe UI', 'Comic Sans'];
+
+			// 1. displayLocalFonts excludes built-in fonts (Inter, JetBrains Mono) and vertical @ fonts
+			const local = fontManager.displayLocalFonts;
+			expect(local).not.toContain('Inter');
+			expect(local).not.toContain('inter');
+			expect(local).not.toContain('JetBrains Mono');
+			expect(local).not.toContain('@Arial');
+			expect(local).toContain('Arial');
+			expect(local).toContain('Segoe UI');
+			expect(local).toContain('Comic Sans');
+
+			// 2. displayPopularFonts is empty when local fonts are scanned, preventing duplicate Arial/Segoe UI
+			expect(fontManager.displayPopularFonts.length).toBe(0);
+
+			// 3. allFontNames has each font exactly once regardless of casing
+			const all = fontManager.allFontNames;
+			const arialCount = all.filter((f) => f.toLowerCase() === 'arial').length;
+			expect(arialCount).toBe(1);
+			const interCount = all.filter((f) => f.toLowerCase() === 'inter').length;
+			expect(interCount).toBe(1);
+
+			// Clean up scannedLocalFonts for subsequent tests
+			fontManager.scannedLocalFonts = [];
+		});
 	});
 
 	describe('Node Normalization with Custom Fonts', () => {

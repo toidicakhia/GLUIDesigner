@@ -149,18 +149,120 @@ class FontManagerState {
 
 	/** Total count of custom font files loaded */
 	get fileFontCount(): number {
-		return this.fileFonts.length;
+		return this.displayFileFonts.length;
 	}
 
-	/** All unique available font names sorted and deduplicated */
+	/**
+	 * Scanned local fonts deduplicated against built-in fonts and uploaded font files.
+	 */
+	get displayLocalFonts(): string[] {
+		const seen = new Set<string>();
+		for (const f of BUILT_IN_FONTS) seen.add(f.toLowerCase());
+		for (const f of this.fileFonts) seen.add(f.name.toLowerCase());
+
+		const result: string[] = [];
+		for (const font of this.scannedLocalFonts) {
+			const clean = font.trim();
+			if (!clean || clean.startsWith('@')) continue;
+			const key = clean.toLowerCase();
+			if (!seen.has(key)) {
+				seen.add(key);
+				result.push(clean);
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * Recent custom fonts deduplicated against built-in, uploaded, and scanned local fonts.
+	 */
+	get displayCustomFonts(): string[] {
+		const seen = new Set<string>();
+		for (const f of BUILT_IN_FONTS) seen.add(f.toLowerCase());
+		for (const f of this.fileFonts) seen.add(f.name.toLowerCase());
+		for (const f of this.scannedLocalFonts) seen.add(f.toLowerCase());
+
+		const result: string[] = [];
+		for (const font of this.customNames) {
+			const clean = font.trim();
+			if (!clean || clean.startsWith('@')) continue;
+			const key = clean.toLowerCase();
+			if (!seen.has(key)) {
+				seen.add(key);
+				result.push(clean);
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * Popular system fonts deduplicated against built-in, uploaded, scanned local, and custom fonts.
+	 * Only shown when local fonts have NOT been scanned yet to avoid duplicate identical font names.
+	 */
+	get displayPopularFonts(): string[] {
+		if (this.scannedLocalFonts.length > 0) {
+			return [];
+		}
+
+		const seen = new Set<string>();
+		for (const f of BUILT_IN_FONTS) seen.add(f.toLowerCase());
+		for (const f of this.fileFonts) seen.add(f.name.toLowerCase());
+		for (const f of this.customNames) seen.add(f.toLowerCase());
+
+		const result: string[] = [];
+		for (const font of CURATED_SYSTEM_FONTS) {
+			const clean = font.trim();
+			if (!clean || clean.startsWith('@')) continue;
+			const key = clean.toLowerCase();
+			if (!seen.has(key)) {
+				seen.add(key);
+				result.push(clean);
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * Uploaded font files deduplicated against built-in fonts.
+	 */
+	get displayFileFonts(): FileFont[] {
+		const seen = new Set<string>();
+		for (const f of BUILT_IN_FONTS) seen.add(f.toLowerCase());
+
+		const result: FileFont[] = [];
+		for (const f of this.fileFonts) {
+			const clean = f.name.trim();
+			if (!clean || clean.startsWith('@')) continue;
+			const key = clean.toLowerCase();
+			if (!seen.has(key)) {
+				seen.add(key);
+				result.push(f);
+			}
+		}
+		return result;
+	}
+
+	/** All unique available font names sorted and deduplicated case-insensitively */
 	get allFontNames(): string[] {
-		const set = new Set<string>();
-		for (const f of BUILT_IN_FONTS) set.add(f);
-		for (const f of this.fileFonts) set.add(f.name);
-		for (const f of this.customNames) set.add(f);
-		for (const f of this.scannedLocalFonts) set.add(f);
-		for (const f of CURATED_SYSTEM_FONTS) set.add(f);
-		return Array.from(set);
+		const map = new Map<string, string>();
+		const add = (name: string) => {
+			const clean = name.trim();
+			if (!clean || clean.startsWith('@')) return;
+			const key = clean.toLowerCase();
+			if (!map.has(key)) {
+				map.set(key, clean);
+			}
+		};
+
+		for (const f of BUILT_IN_FONTS) add(f);
+		for (const f of this.fileFonts) add(f.name);
+		for (const f of this.scannedLocalFonts) add(f);
+		for (const f of this.customNames) add(f);
+		if (this.scannedLocalFonts.length === 0) {
+			for (const f of CURATED_SYSTEM_FONTS) add(f);
+		}
+
+		return Array.from(map.values());
 	}
 
 	async init() {
@@ -297,16 +399,21 @@ class FontManagerState {
 		try {
 			// Query fonts with browser permission
 			const fonts: Array<{ family: string }> = await (window as unknown as { queryLocalFonts: () => Promise<Array<{ family: string }>> }).queryLocalFonts();
-			const families = new Set<string>();
+			const familyMap = new Map<string, string>();
 
 			for (const f of fonts) {
 				if (f.family && typeof f.family === 'string') {
 					const clean = f.family.trim();
-					if (clean) families.add(clean);
+					// Skip vertical writing variants starting with @
+					if (!clean || clean.startsWith('@')) continue;
+					const key = clean.toLowerCase();
+					if (!familyMap.has(key)) {
+						familyMap.set(key, clean);
+					}
 				}
 			}
 
-			const sorted = Array.from(families).sort((a, b) => a.localeCompare(b));
+			const sorted = Array.from(familyMap.values()).sort((a, b) => a.localeCompare(b));
 			this.scannedLocalFonts = sorted;
 
 			if (typeof localStorage !== 'undefined') {
@@ -394,9 +501,16 @@ class FontManagerState {
 	 */
 	addCustomFontName(name: string) {
 		const clean = name.replace(/["\\;{}<>]/g, '').trim();
-		if (!clean || BUILT_IN_FONTS.includes(clean as unknown as typeof BUILT_IN_FONTS[number])) return;
-		if (!this.customNames.includes(clean)) {
-			this.customNames = [clean, ...this.customNames].slice(0, 50);
+		if (!clean || clean.startsWith('@')) return;
+		const lower = clean.toLowerCase();
+
+		// Do not add if already present in built-in fonts, scanned local fonts, or uploaded file fonts
+		if (BUILT_IN_FONTS.some((f) => f.toLowerCase() === lower)) return;
+		if (this.scannedLocalFonts.some((f) => f.toLowerCase() === lower)) return;
+		if (this.fileFonts.some((f) => f.name.toLowerCase() === lower)) return;
+
+		if (!this.customNames.some((f) => f.toLowerCase() === lower)) {
+			this.customNames = [clean, ...this.customNames.filter((f) => f.toLowerCase() !== lower)].slice(0, 50);
 			if (typeof localStorage !== 'undefined') {
 				try {
 					localStorage.setItem(STORAGE_KEY_CUSTOM, JSON.stringify(this.customNames));

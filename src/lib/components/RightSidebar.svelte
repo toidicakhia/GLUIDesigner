@@ -300,6 +300,12 @@
 		});
 	}
 
+	function isCustomOrUnknownFont(fontFamily: string): boolean {
+		if (!fontFamily) return false;
+		const lower = fontFamily.trim().toLowerCase();
+		return !fontManager.allFontNames.some((f) => f.toLowerCase() === lower);
+	}
+
 	function fileToDataUrl(file: File): Promise<string> {
 		return new Promise((resolve, reject) => {
 			const reader = new FileReader();
@@ -3270,41 +3276,49 @@
 										class="select-field pr-7 text-xs"
 										aria-label="Font family"
 									>
+										{#if isCustomOrUnknownFont(selected.textProps.fontFamily)}
+											<optgroup label="Current Font">
+												<option value={selected.textProps.fontFamily}>{selected.textProps.fontFamily}</option>
+											</optgroup>
+										{/if}
+
 										<optgroup label="Default Fonts">
 											{#each BUILT_IN_FONTS as font}
 												<option value={font}>{font}</option>
 											{/each}
 										</optgroup>
 
-										{#if fontManager.fileFonts.length > 0}
-											<optgroup label="Uploaded Font Files ({fontManager.fileFonts.length})">
-												{#each fontManager.fileFonts as f}
+										{#if fontManager.displayFileFonts.length > 0}
+											<optgroup label="Uploaded Font Files ({fontManager.displayFileFonts.length})">
+												{#each fontManager.displayFileFonts as f}
 													<option value={f.name}>{f.name}</option>
 												{/each}
 											</optgroup>
 										{/if}
 
-										{#if fontManager.scannedLocalFonts.length > 0}
-											<optgroup label="System / Local Fonts ({fontManager.scannedLocalFonts.length})">
-												{#each fontManager.scannedLocalFonts as font}
+										{#if fontManager.displayLocalFonts.length > 0}
+											<optgroup label="System / Local Fonts ({fontManager.displayLocalFonts.length})">
+												{#each fontManager.displayLocalFonts as font}
 													<option value={font}>{font}</option>
 												{/each}
 											</optgroup>
 										{/if}
 
-										{#if fontManager.customNames.length > 0}
+										{#if fontManager.displayCustomFonts.length > 0}
 											<optgroup label="Recent Custom Fonts">
-												{#each fontManager.customNames as font}
+												{#each fontManager.displayCustomFonts as font}
 													<option value={font}>{font}</option>
 												{/each}
 											</optgroup>
 										{/if}
 
-										<optgroup label="Popular System Fonts">
-											{#each CURATED_SYSTEM_FONTS as font}
-												<option value={font}>{font}</option>
-											{/each}
-										</optgroup>
+										{#if fontManager.displayPopularFonts.length > 0}
+											<optgroup label="Popular System Fonts">
+												{#each fontManager.displayPopularFonts as font}
+													<option value={font}>{font}</option>
+												{/each}
+											</optgroup>
+										{/if}
 
 										<option value="__custom_prompt__">+ Enter custom font name...</option>
 									</select>
