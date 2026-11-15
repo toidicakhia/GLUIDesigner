@@ -421,7 +421,7 @@
 >
 	<div class="flex min-w-0 items-center gap-1">
 		<div
-			class="mr-1 grid size-4 shrink-0 place-items-center rounded-[2px] bg-ps-accent text-[9px] font-bold leading-none text-ps-accent-foreground"
+			class="mr-1 grid size-4 shrink-0 place-items-center rounded-md bg-ps-accent text-[9px] font-bold leading-none text-ps-accent-foreground"
 			aria-hidden="true"
 		>
 			G
@@ -442,7 +442,7 @@
 							onpointerenter={() => handleMenuHover(menu.id)}
 							variant="ghost"
 							size="sm"
-							class="h-5 rounded-[2px] px-1.5 text-[11px] font-normal text-ps-text/90 hover:bg-ps-hover hover:text-ps-text data-[state=open]:bg-ps-active data-[state=open]:text-ps-text"
+							class="h-5 rounded-md px-1.5 text-[11px] font-normal text-ps-text/90 hover:bg-ps-hover hover:text-ps-text data-[state=open]:bg-ps-active data-[state=open]:text-ps-text"
 						>
 							{menu.label}
 						</Button>
@@ -518,6 +518,6 @@
 		{:else if editor.lastSavedAt}
 			<span class="hidden md:inline">Saved</span>
 		{/if}
-		<span class="rounded-[2px] border border-ps-border px-1 py-px font-medium">1.8.9</span>
+		<span class="rounded-md border border-ps-border px-1.5 py-px font-medium">1.8.9</span>
 	</div>
 </header>

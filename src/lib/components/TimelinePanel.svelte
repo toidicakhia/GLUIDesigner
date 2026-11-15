@@ -544,10 +544,10 @@
 	>
 		<Clock class="size-3.5 text-ps-muted" />
 		<span class="text-[11px] font-medium">Timeline</span>
-		<span class="rounded-[2px] bg-ps-field px-1 py-0.5 font-mono text-[9px] text-ps-muted">
+		<span class="rounded-md bg-ps-field px-1.5 py-0.5 font-mono text-[9px] text-ps-muted">
 			{rows.length} {rows.length === 1 ? 'layer' : 'layers'}
 		</span>
-		<span class="rounded-[2px] bg-ps-field px-1 py-0.5 font-mono text-[9px] text-ps-muted">
+		<span class="rounded-md bg-ps-field px-1.5 py-0.5 font-mono text-[9px] text-ps-muted">
 			{totalKeyframes} keys
 		</span>
 
@@ -555,7 +555,7 @@
 
 		<button
 			type="button"
-			class="flex size-6 items-center justify-center rounded-[2px] text-ps-text transition-colors hover:bg-ps-hover"
+			class="flex size-6 items-center justify-center rounded-md text-ps-text transition-colors hover:bg-ps-hover"
 			onclick={() => editor.toggleAnimations()}
 			title={editor.animationPreview ? 'Pause animation' : 'Play animation'}
 			aria-label={editor.animationPreview ? 'Pause animation' : 'Play animation'}
@@ -569,7 +569,7 @@
 		</button>
 		<button
 			type="button"
-			class="flex size-6 items-center justify-center rounded-[2px] text-ps-muted transition-colors hover:bg-ps-hover hover:text-ps-text"
+			class="flex size-6 items-center justify-center rounded-md text-ps-muted transition-colors hover:bg-ps-hover hover:text-ps-text"
 			onclick={() => editor.restartAnimations()}
 			title="Restart from 0s"
 			aria-label="Restart animation"
@@ -578,7 +578,7 @@
 		</button>
 		<button
 			type="button"
-			class="flex size-6 items-center justify-center rounded-[2px] text-ps-muted transition-colors hover:bg-ps-hover hover:text-ps-text"
+			class="flex size-6 items-center justify-center rounded-md text-ps-muted transition-colors hover:bg-ps-hover hover:text-ps-text"
 			onclick={() => jumpToKeyframe('prev')}
 			title="Jump to previous keyframe"
 			aria-label="Previous keyframe"
@@ -587,7 +587,7 @@
 		</button>
 		<button
 			type="button"
-			class="flex size-6 items-center justify-center rounded-[2px] text-ps-muted transition-colors hover:bg-ps-hover hover:text-ps-text"
+			class="flex size-6 items-center justify-center rounded-md text-ps-muted transition-colors hover:bg-ps-hover hover:text-ps-text"
 			onclick={() => jumpToKeyframe('next')}
 			title="Jump to next keyframe"
 			aria-label="Next keyframe"
@@ -596,7 +596,7 @@
 		</button>
 		<button
 			type="button"
-			class="flex size-6 items-center justify-center rounded-[2px] transition-colors hover:bg-ps-hover {editor.loopPlayback
+			class="flex size-6 items-center justify-center rounded-md transition-colors hover:bg-ps-hover {editor.loopPlayback
 				? 'bg-ps-active text-ps-text'
 				: 'text-ps-muted hover:text-ps-text'}"
 			onclick={() => (editor.loopPlayback = !editor.loopPlayback)}
@@ -616,7 +616,7 @@
 			<!-- Snapping toggle -->
 			<button
 				type="button"
-				class="flex h-5 items-center gap-1 rounded-[2px] border border-ps-border px-1.5 text-[10px] transition-colors {snapToTicks
+				class="flex h-5 items-center gap-1 rounded-md border border-ps-border px-1.5 text-[10px] transition-colors {snapToTicks
 					? 'bg-ps-active text-ps-text'
 					: 'bg-ps-field text-ps-muted hover:bg-ps-hover hover:text-ps-text'}"
 				onclick={() => (snapToTicks = !snapToTicks)}
@@ -629,7 +629,7 @@
 			</button>
 
 			<!-- Zoom Controls -->
-			<div class="flex items-center rounded-[2px] border border-ps-border bg-ps-field">
+			<div class="flex items-center rounded-md border border-ps-border bg-ps-field">
 				<button
 					type="button"
 					class="flex size-5 items-center justify-center text-ps-muted transition-colors hover:bg-ps-hover hover:text-ps-text disabled:opacity-30"
@@ -662,7 +662,7 @@
 				<select
 					value={String(editor.animationSpeed)}
 					onchange={(e) => (editor.animationSpeed = Number(e.currentTarget.value))}
-					class="h-5 rounded-[2px] border border-ps-border bg-ps-field px-1 font-mono text-[10px] text-ps-text"
+					class="h-5 rounded-md border border-ps-border bg-ps-field px-1 font-mono text-[10px] text-ps-text"
 					aria-label="Playback speed"
 				>
 					<option value="0.5">0.5x</option>
@@ -678,7 +678,7 @@
 				<select
 					value={String(staggerStep)}
 					onchange={(e) => (staggerStep = Number(e.currentTarget.value))}
-					class="h-5 rounded-[2px] border border-ps-border bg-ps-field px-1 font-mono text-[10px] text-ps-text"
+					class="h-5 rounded-md border border-ps-border bg-ps-field px-1 font-mono text-[10px] text-ps-text"
 					aria-label="Stagger step"
 				>
 					<option value="50">50ms</option>
@@ -689,7 +689,7 @@
 			</label>
 			<button
 				type="button"
-				class="h-5 rounded-[2px] border border-ps-border bg-ps-field px-1.5 text-[10px] text-ps-text transition-colors hover:bg-ps-hover disabled:opacity-40"
+				class="h-5 rounded-md border border-ps-border bg-ps-field px-1.5 text-[10px] text-ps-text transition-colors hover:bg-ps-hover disabled:opacity-40"
 				onclick={() => editor.staggerAnimations(staggerStep)}
 				disabled={rows.length < 2}
 				title="Delay all animated layers (or a multi-selection) in sequence"
@@ -698,7 +698,7 @@
 			</button>
 			<button
 				type="button"
-				class="h-5 rounded-[2px] border border-ps-border bg-ps-field px-1.5 text-[10px] text-ps-text transition-colors hover:bg-ps-hover disabled:opacity-40"
+				class="h-5 rounded-md border border-ps-border bg-ps-field px-1.5 text-[10px] text-ps-text transition-colors hover:bg-ps-hover disabled:opacity-40"
 				onclick={() => editor.alignAnimationStarts()}
 				disabled={rows.length === 0}
 				title="Start all animations (or a multi-selection) at 0ms"
@@ -710,7 +710,7 @@
 
 			<button
 				type="button"
-				class="flex size-6 items-center justify-center rounded-[2px] text-ps-muted transition-colors hover:bg-ps-hover hover:text-ps-text"
+				class="flex size-6 items-center justify-center rounded-md text-ps-muted transition-colors hover:bg-ps-hover hover:text-ps-text"
 				onclick={() => editor.toggleTimeline()}
 				title="Close timeline"
 				aria-label="Close timeline"
@@ -746,7 +746,7 @@
 						>
 							<button
 								type="button"
-								class="flex size-5 shrink-0 items-center justify-center rounded-[2px] text-ps-muted transition-colors hover:bg-ps-hover hover:text-ps-text disabled:opacity-30"
+								class="flex size-5 shrink-0 items-center justify-center rounded-md text-ps-muted transition-colors hover:bg-ps-hover hover:text-ps-text disabled:opacity-30"
 								onclick={() => toggleExpanded(entry.node.id)}
 								disabled={!keyframed}
 								title={keyframed ? 'Toggle property tracks' : 'Convert the preset to keyframes first'}
@@ -768,7 +768,7 @@
 							{#if animation && !keyframed}
 								<button
 									type="button"
-									class="flex size-5 shrink-0 items-center justify-center rounded-[2px] text-ps-muted transition-colors hover:bg-ps-hover hover:text-ps-text"
+									class="flex size-5 shrink-0 items-center justify-center rounded-md text-ps-muted transition-colors hover:bg-ps-hover hover:text-ps-text"
 									onclick={() => convertAndExpand(entry.node)}
 									title="Convert preset to keyframes"
 									aria-label="Convert preset to keyframes"
@@ -793,7 +793,7 @@
 							</span>
 							<button
 								type="button"
-								class="flex size-4 shrink-0 items-center justify-center rounded-[2px] text-ps-muted transition-colors hover:bg-ps-hover hover:text-ps-text"
+								class="flex size-4 shrink-0 items-center justify-center rounded-md text-ps-muted transition-colors hover:bg-ps-hover hover:text-ps-text"
 								onclick={() =>
 									addKeyframeAtPlayhead(
 										entry.node,
@@ -861,7 +861,7 @@
 							>
 								{#if animation}
 									<div
-										class="absolute top-1.5 h-4 overflow-hidden rounded-[2px] border border-ps-border bg-ps-field shadow-sm"
+										class="absolute top-1.5 h-4 overflow-hidden rounded-md border border-ps-border bg-ps-field shadow-sm"
 										style:left={`${(animation.delay / duration) * 100}%`}
 										style:width={`max(8px, ${(animation.duration / duration) * 100}%)`}
 										title={`${entry.node.name} · ${animation.preset} · ${animation.duration}ms`}
@@ -954,7 +954,7 @@
 							</span>
 							<button
 								type="button"
-								class="h-6 rounded-[2px] border border-ps-border bg-ps-field px-2 text-[10px] text-ps-text transition-colors hover:bg-ps-hover disabled:opacity-40"
+								class="h-6 rounded-md border border-ps-border bg-ps-field px-2 text-[10px] text-ps-text transition-colors hover:bg-ps-hover disabled:opacity-40"
 								onclick={animateSelection}
 								disabled={!editor.selectedNode}
 							>
@@ -996,7 +996,7 @@
 							selectedData.keyframe.id,
 							{ time: Number(e.currentTarget.value) }
 						)}
-					class="h-5 w-16 rounded-[2px] border border-ps-border bg-ps-field px-1 font-mono text-[10px] text-ps-text"
+					class="h-5 w-16 rounded-md border border-ps-border bg-ps-field px-1 font-mono text-[10px] text-ps-text"
 					aria-label="Keyframe time"
 				/>
 				<span>ms</span>
@@ -1062,7 +1062,7 @@
 								),
 							}
 						)}
-					class="h-5 w-14 rounded-[2px] border border-ps-border bg-ps-field px-1 font-mono text-[10px] text-ps-text"
+					class="h-5 w-14 rounded-md border border-ps-border bg-ps-field px-1 font-mono text-[10px] text-ps-text"
 					aria-label="Keyframe value"
 				/>
 				<span>{selectedData.option.unit}</span>
@@ -1078,7 +1078,7 @@
 							selectedData.keyframe.id,
 							{ easing: e.currentTarget.value as typeof selectedData.keyframe.easing }
 						)}
-					class="h-5 rounded-[2px] border border-ps-border bg-ps-field px-1 text-[10px] text-ps-text"
+					class="h-5 rounded-md border border-ps-border bg-ps-field px-1 text-[10px] text-ps-text"
 					aria-label="Keyframe easing"
 				>
 					{#each ANIMATION_EASINGS as option (option.value)}
@@ -1088,7 +1088,7 @@
 			</label>
 			<button
 				type="button"
-				class="flex h-5 items-center gap-1 rounded-[2px] border border-ps-border bg-ps-field px-1.5 text-[10px] text-ps-text transition-colors hover:bg-ps-hover"
+				class="flex h-5 items-center gap-1 rounded-md border border-ps-border bg-ps-field px-1.5 text-[10px] text-ps-text transition-colors hover:bg-ps-hover"
 				onclick={duplicateSelectedKeyframe}
 				title="Duplicate keyframe (Ctrl+D)"
 			>
@@ -1097,7 +1097,7 @@
 			</button>
 			<button
 				type="button"
-				class="flex h-5 items-center gap-1 rounded-[2px] border border-ps-border bg-ps-field px-1.5 text-[10px] text-ps-text transition-colors hover:bg-ps-hover disabled:opacity-40"
+				class="flex h-5 items-center gap-1 rounded-md border border-ps-border bg-ps-field px-1.5 text-[10px] text-ps-text transition-colors hover:bg-ps-hover disabled:opacity-40"
 				onclick={() => {
 					editor.removeKeyframe(
 						selectedData.node.id,

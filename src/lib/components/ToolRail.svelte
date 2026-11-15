@@ -34,7 +34,7 @@
 		];
 
 	const railClass =
-		'size-7 rounded-[2px] text-ps-muted hover:bg-ps-hover hover:text-ps-text';
+		'size-7 rounded-md text-ps-muted hover:bg-ps-hover hover:text-ps-text';
 
 	function railButton(active = false) {
 		return `${railClass} ${active ? 'bg-ps-active text-ps-text' : ''}`;

@@ -98,7 +98,7 @@
 	});
 
 	const iconClass =
-		'size-6 shrink-0 rounded-[2px] text-ps-muted hover:bg-ps-hover hover:text-ps-text disabled:opacity-35';
+		'size-6 shrink-0 rounded-md text-ps-muted hover:bg-ps-hover hover:text-ps-text disabled:opacity-35';
 
 	function iconButton(active = false, extra = '') {
 		return `${iconClass} ${active ? 'bg-ps-active text-ps-text' : ''} ${extra}`;
@@ -178,7 +178,7 @@
 				<Button
 					variant="ghost"
 					size="xs"
-					class="h-6 w-12 rounded-[2px] font-mono text-[11px] tabular-nums text-ps-text hover:bg-ps-hover"
+					class="h-6 w-12 rounded-md font-mono text-[11px] tabular-nums text-ps-text hover:bg-ps-hover"
 					onclick={() => window.dispatchEvent(new CustomEvent('gl-ui:zoom-reset'))}
 					title="Reset zoom to 100%"
 				>
@@ -206,7 +206,7 @@
 							type="number"
 							value={Math.round(selected.transform.x)}
 							onchange={(event) => updateX(event.currentTarget.value)}
-							class="h-6 w-12 rounded-[2px] border-ps-border bg-ps-field px-1 text-right font-mono text-[11px] text-ps-text focus-visible:border-ps-accent focus-visible:ring-1 focus-visible:ring-ps-accent/50"
+							class="h-6 w-12 rounded-md border-ps-border bg-ps-field px-1 text-right font-mono text-[11px] text-ps-text focus-visible:border-ps-accent focus-visible:ring-1 focus-visible:ring-ps-accent/50"
 							aria-label="X position"
 						/>
 					</label>
@@ -216,7 +216,7 @@
 							type="number"
 							value={Math.round(selected.transform.y)}
 							onchange={(event) => updateY(event.currentTarget.value)}
-							class="h-6 w-12 rounded-[2px] border-ps-border bg-ps-field px-1 text-right font-mono text-[11px] text-ps-text focus-visible:border-ps-accent focus-visible:ring-1 focus-visible:ring-ps-accent/50"
+							class="h-6 w-12 rounded-md border-ps-border bg-ps-field px-1 text-right font-mono text-[11px] text-ps-text focus-visible:border-ps-accent focus-visible:ring-1 focus-visible:ring-ps-accent/50"
 							aria-label="Y position"
 						/>
 					</label>
@@ -226,7 +226,7 @@
 							type="number"
 							value={Math.round(selected.transform.width)}
 							onchange={(event) => updateW(event.currentTarget.value)}
-							class="h-6 w-12 rounded-[2px] border-ps-border bg-ps-field px-1 text-right font-mono text-[11px] text-ps-text focus-visible:border-ps-accent focus-visible:ring-1 focus-visible:ring-ps-accent/50"
+							class="h-6 w-12 rounded-md border-ps-border bg-ps-field px-1 text-right font-mono text-[11px] text-ps-text focus-visible:border-ps-accent focus-visible:ring-1 focus-visible:ring-ps-accent/50"
 							aria-label="Width"
 						/>
 					</label>
@@ -236,7 +236,7 @@
 							type="number"
 							value={Math.round(selected.transform.height)}
 							onchange={(event) => updateH(event.currentTarget.value)}
-							class="h-6 w-12 rounded-[2px] border-ps-border bg-ps-field px-1 text-right font-mono text-[11px] text-ps-text focus-visible:border-ps-accent focus-visible:ring-1 focus-visible:ring-ps-accent/50"
+							class="h-6 w-12 rounded-md border-ps-border bg-ps-field px-1 text-right font-mono text-[11px] text-ps-text focus-visible:border-ps-accent focus-visible:ring-1 focus-visible:ring-ps-accent/50"
 							aria-label="Height"
 						/>
 					</label>
@@ -356,20 +356,20 @@
 			>
 				<Select.Trigger
 					size="sm"
-					class="h-6 w-[170px] justify-start gap-1.5 rounded-[2px] border-ps-border bg-ps-field px-1.5 py-0 text-[10px] text-ps-text hover:bg-ps-hover focus-visible:border-ps-accent focus-visible:ring-1 focus-visible:ring-ps-accent/50 data-[size=sm]:h-6 [&_svg]:size-3"
+					class="h-6 w-[170px] justify-start gap-1.5 rounded-md border-ps-border bg-ps-field px-1.5 py-0 text-[10px] text-ps-text hover:bg-ps-hover focus-visible:border-ps-accent focus-visible:ring-1 focus-visible:ring-ps-accent/50 data-[size=sm]:h-6 [&_svg]:size-3"
 					aria-label="Screen resolution"
 				>
 					<Monitor class="text-ps-muted" />
 					<Select.Value />
 				</Select.Trigger>
 				<Select.Content
-					class="min-w-[170px] rounded-[3px] border border-black/30 bg-ps-options text-ps-text shadow-[var(--ps-shadow)]"
+					class="min-w-[170px] rounded-lg border border-black/30 bg-ps-options text-ps-text shadow-[var(--ps-shadow)]"
 				>
 					{#if !RESOLUTION_PRESETS.some((preset) => preset.name === editor.resolution.name)}
 						<Select.Item
 							value={editor.resolution.name}
 							label={editor.resolution.name}
-							class="rounded-[2px] text-[11px] focus:bg-ps-accent focus:text-ps-accent-foreground data-highlighted:bg-ps-accent data-highlighted:text-ps-accent-foreground"
+							class="rounded-md text-[11px] focus:bg-ps-accent focus:text-ps-accent-foreground data-highlighted:bg-ps-accent data-highlighted:text-ps-accent-foreground"
 						>
 							{editor.resolution.name}
 						</Select.Item>
@@ -378,7 +378,7 @@
 						<Select.Item
 							value={preset.name}
 							label={preset.name}
-							class="rounded-[2px] text-[11px] focus:bg-ps-accent focus:text-ps-accent-foreground data-highlighted:bg-ps-accent data-highlighted:text-ps-accent-foreground"
+							class="rounded-md text-[11px] focus:bg-ps-accent focus:text-ps-accent-foreground data-highlighted:bg-ps-accent data-highlighted:text-ps-accent-foreground"
 						>
 							{preset.name}
 						</Select.Item>
@@ -388,7 +388,7 @@
 		</div>
 
 		<div
-			class="flex h-6 items-center gap-px rounded-[2px] border border-ps-border bg-ps-field p-px"
+			class="flex h-6 items-center gap-0.5 rounded-md border border-ps-border bg-ps-field p-0.5"
 			title="Minecraft GUI scale"
 		>
 			{#each [1, 2, 3, 4] as scale (scale)}
@@ -398,7 +398,7 @@
 					onclick={() => setGuiScale(scale as GuiScale)}
 					aria-pressed={editor.guiScale === scale}
 					title={`GUI scale ${scale}x`}
-					class="h-[18px] min-w-[20px] rounded-[1px] px-1 text-[10px] font-medium {editor.guiScale ===
+					class="h-[18px] min-w-[20px] rounded-sm px-1 text-[10px] font-medium {editor.guiScale ===
 					scale
 						? 'bg-ps-active text-ps-text'
 						: 'text-ps-muted hover:bg-ps-hover hover:text-ps-text'}"
@@ -412,7 +412,7 @@
 				onclick={() => setGuiScale('auto')}
 				aria-pressed={editor.guiScale === 'auto'}
 				title="Automatic GUI scale"
-				class="h-[18px] min-w-[24px] rounded-[1px] px-1 text-[10px] font-medium {editor.guiScale ===
+				class="h-[18px] min-w-[24px] rounded-sm px-1 text-[10px] font-medium {editor.guiScale ===
 				'auto'
 					? 'bg-ps-active text-ps-text'
 					: 'text-ps-muted hover:bg-ps-hover hover:text-ps-text'}"
@@ -438,7 +438,7 @@
 			variant="ghost"
 			size="xs"
 			onclick={onPreview}
-			class="h-6 gap-1 rounded-[2px] px-1.5 text-[11px] text-ps-text hover:bg-ps-hover"
+			class="h-6 gap-1 rounded-md px-1.5 text-[11px] text-ps-text hover:bg-ps-hover"
 			title="Preview (Ctrl+Shift+P)"
 		>
 			<Eye class="size-3.5" />
@@ -449,7 +449,7 @@
 			variant="ghost"
 			size="sm"
 			onclick={onSave}
-			class="h-6 gap-1 rounded-[2px] px-1.5 text-[11px] hover:bg-ps-hover {saveFailed
+			class="h-6 gap-1 rounded-md px-1.5 text-[11px] hover:bg-ps-hover {saveFailed
 				? 'text-destructive'
 				: 'text-ps-text'}"
 			title={saveFailed ? 'Session could not be saved' : 'Save session (Ctrl+S)'}
@@ -469,7 +469,7 @@
 		<Button
 			size="sm"
 			onclick={onExport}
-			class="h-6 gap-1 rounded-[2px] px-2 text-[11px] font-medium"
+			class="h-6 gap-1 rounded-md px-2 text-[11px] font-medium"
 			title="Export code, JSON or PNG (Ctrl+E)"
 		>
 			<Code2 class="size-3.5" />

@@ -33,6 +33,7 @@
 	import Slider from '$lib/components/ui/slider/slider.svelte';
 	import { Textarea } from '$lib/components/ui/textarea';
 	import InspectorSection from '$lib/components/inspector/InspectorSection.svelte';
+	import BackgroundSection from '$lib/components/inspector/BackgroundSection.svelte';
 	import ColorField from '$lib/components/inspector/ColorField.svelte';
 	import {
 		AlignCenterHorizontal,
@@ -56,7 +57,6 @@
 		LayoutGrid,
 		Lock,
 		Move,
-		MousePointer2,
 		Paintbrush,
 		Pause,
 		Play,
@@ -257,7 +257,7 @@
 	}
 
 	function segmentedClass(isActive: boolean): string {
-		return `h-6 rounded-[5px] px-1 text-[11px] font-medium transition-colors ${
+		return `h-6 rounded-md px-1 text-[11px] font-medium transition-colors ${
 			isActive
 				? 'bg-background text-foreground shadow-xs dark:bg-input/70'
 				: 'text-muted-foreground hover:text-foreground'
@@ -640,16 +640,15 @@
 					</InspectorSection>
 				</div>
 			{:else if !selected}
-				<div class="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
-					<div class="flex size-9 items-center justify-center rounded-lg border border-border bg-card">
-						<MousePointer2 class="size-4 text-muted-foreground" />
-					</div>
-					<div>
-						<p class="text-xs font-medium text-foreground">No selection</p>
+				<div class="flex h-full flex-col">
+					<section class="border-b border-border px-4 py-3">
+						<p class="text-xs font-medium text-foreground">Document</p>
 						<p class="mt-1 text-[11px] leading-relaxed text-muted-foreground">
-							Select an element on the canvas or from the layers panel to edit its properties.
+							Nothing is selected. Adjust the canvas background below, or select an
+							element to edit its properties.
 						</p>
-					</div>
+					</section>
+					<BackgroundSection />
 				</div>
 			{:else}
 				<!-- Identity -->
@@ -980,7 +979,7 @@
 								<button
 									onclick={() => setFillType(type as 'solid' | 'gradient' | 'none')}
 									aria-pressed={selected.style.fillType === type}
-									class="h-6 rounded-[5px] text-[11px] font-medium capitalize transition-colors {selected.style.fillType ===
+									class="h-6 rounded-md text-[11px] font-medium capitalize transition-colors {selected.style.fillType ===
 									type
 										? 'bg-background text-foreground shadow-xs dark:bg-input/70'
 										: 'text-muted-foreground hover:text-foreground'}"
@@ -1034,7 +1033,7 @@
 														node.style.gradient.type = gradientType as 'linear' | 'radial';
 												})}
 											aria-pressed={selected.style.gradient.type === gradientType}
-											class="h-6 rounded-[5px] text-[11px] font-medium capitalize transition-colors {selected.style.gradient.type ===
+											class="h-6 rounded-md text-[11px] font-medium capitalize transition-colors {selected.style.gradient.type ===
 											gradientType
 												? 'bg-background text-foreground shadow-xs dark:bg-input/70'
 												: 'text-muted-foreground hover:text-foreground'}"
@@ -1249,6 +1248,52 @@
 										/>
 									</label>
 								</div>
+							</div>
+						{/if}
+					</div>
+
+					<!-- Blur -->
+					<div class="space-y-2">
+						<div class="flex items-center justify-between">
+							<span class="text-[11px] font-medium text-muted-foreground">Blur</span>
+							<Switch
+								checked={selected.style.blur?.enabled ?? false}
+								aria-label="Layer blur"
+								onCheckedChange={(checked) =>
+									update((node) => {
+										if (!node.style.blur) {
+											node.style.blur = { enabled: checked, radius: 8 };
+										} else {
+											node.style.blur.enabled = checked;
+										}
+									})}
+							/>
+						</div>
+
+						{#if selected.style.blur?.enabled}
+							<div class="space-y-2 rounded-md border border-border bg-card p-2.5">
+								<div class="flex items-center justify-between text-[10px] text-muted-foreground">
+									<span class="font-medium">Radius</span>
+									<span class="font-mono tabular-nums">
+										{selected.style.blur.radius}px
+									</span>
+								</div>
+								<Slider
+									type="single"
+									min={0}
+									max={64}
+									step={1}
+									value={selected.style.blur.radius}
+									onValueChange={(value) =>
+										update((node) => {
+											if (node.style.blur) node.style.blur.radius = value;
+										})}
+									aria-label="Layer blur radius"
+								/>
+								<p class="text-[10px] leading-relaxed text-muted-foreground/70">
+									Blurs the element and its children on the canvas. Code export
+									lists this effect as unsupported.
+								</p>
 							</div>
 						{/if}
 					</div>
@@ -1622,7 +1667,7 @@
 
 								{#if hasAnimationTracks(animation)}
 									<div
-										class="flex items-center justify-between gap-2 rounded-[2px] bg-muted px-1.5 py-1"
+										class="flex items-center justify-between gap-2 rounded-md bg-muted px-1.5 py-1"
 									>
 										<span class="text-[10px] text-muted-foreground">
 											Keyframed preset · {keyframeCount(animation)} keys

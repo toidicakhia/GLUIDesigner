@@ -1,13 +1,14 @@
 import { describe, it, expect, beforeEach } from 'bun:test';
 import { editor } from '../src/lib/stores/editor.svelte';
 import { createNode } from '../src/lib/utils/nodeFactory';
-import { RESOLUTION_PRESETS } from '../src/lib/types/schema';
+import { RESOLUTION_PRESETS, DEFAULT_DOCUMENT_BACKGROUND } from '../src/lib/types/schema';
 
 describe('Editor Store Core State & Operations', () => {
 	beforeEach(() => {
 		editor.nodes = [];
 		editor.clearSelection();
 		editor.exitPreview();
+		editor.background = { ...DEFAULT_DOCUMENT_BACKGROUND };
 	});
 
 	describe('Document Lifecycle & Resolution', () => {
@@ -38,6 +39,31 @@ describe('Editor Store Core State & Operations', () => {
 
 			editor.setGuiScale(4);
 			expect(editor.guiScale).toBe(4);
+		});
+
+		it('updates, exports, reloads and undoes the document background', () => {
+			editor.updateBackground((background) => {
+				background.fillType = 'solid';
+				background.fillColor = '#112233';
+			});
+			expect(editor.background).toEqual({ fillType: 'solid', fillColor: '#112233' });
+
+			const exported = editor.exportDocument();
+			expect(exported.background).toEqual({ fillType: 'solid', fillColor: '#112233' });
+
+			editor.endHistoryGesture();
+			editor.updateBackground((background) => {
+				background.fillType = 'none';
+			});
+			expect(editor.background.fillType).toBe('none');
+
+			editor.undo();
+			expect(editor.background).toEqual({ fillType: 'solid', fillColor: '#112233' });
+
+			editor.background = { ...DEFAULT_DOCUMENT_BACKGROUND };
+			editor.nodes = [];
+			editor.loadDocument(exported);
+			expect(editor.background).toEqual({ fillType: 'solid', fillColor: '#112233' });
 		});
 	});
 

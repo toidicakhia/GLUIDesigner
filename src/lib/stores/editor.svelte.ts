@@ -1,7 +1,9 @@
 import {
 	DOCUMENT_VERSION,
+	DEFAULT_DOCUMENT_BACKGROUND,
 	scaledResolution,
 	type EditorTool,
+	type DocumentBackground,
 	type GLUIDocument,
 	type GuiScale,
 	type AnimationEasing,
@@ -29,6 +31,7 @@ import {
 	normalizeNodes,
 	normalizeSingleNode,
 	regenerateNodeIds,
+	sanitizeBackground,
 } from '../utils/nodes';
 
 const SESSION_KEY = 'gl-ui-session';
@@ -49,6 +52,7 @@ interface SessionSnapshot {
 	panY: number;
 	guiScale: GuiScale;
 	resolution: ResolutionPreset;
+	background?: DocumentBackground;
 	showGrid: boolean;
 	snapToGrid: boolean;
 	smartGuides: boolean;
@@ -82,6 +86,8 @@ class EditorState {
 		width: 1920,
 		height: 1080,
 	});
+	/** Document-level canvas background, drawn behind every node. */
+	background = $state<DocumentBackground>({ ...DEFAULT_DOCUMENT_BACKGROUND });
 	showGrid = $state(true);
 	snapToGrid = $state(true);
 	smartGuides = $state(true);
@@ -206,6 +212,7 @@ class EditorState {
 			panY: this.panY,
 			guiScale: this.guiScale,
 			resolution: this.resolution,
+			background: this.background,
 			showGrid: this.showGrid,
 			snapToGrid: this.snapToGrid,
 			smartGuides: this.smartGuides,
@@ -427,6 +434,7 @@ class EditorState {
 		this.nodes = document.nodes;
 		this.resolution = document.resolution;
 		this.guiScale = document.guiScale;
+		this.background = document.background ?? { ...DEFAULT_DOCUMENT_BACKGROUND };
 		this.documentName = document.name ?? 'Untitled UI';
 		this.selectedId = this.nodes[0]?.id ?? null;
 		this.selectedIds = this.selectedId ? [this.selectedId] : [];
@@ -580,6 +588,7 @@ class EditorState {
 			documentName: this.documentName,
 			resolution: { ...this.resolution },
 			guiScale: this.guiScale,
+			background: JSON.parse(JSON.stringify(this.background)) as DocumentBackground,
 		});
 	}
 
@@ -591,6 +600,7 @@ class EditorState {
 			documentName?: unknown;
 			resolution?: unknown;
 			guiScale?: unknown;
+			background?: unknown;
 		};
 		const nodes = Array.isArray(parsed.nodes) ? (parsed.nodes as UINode[]) : [];
 		this.nodes = nodes;
@@ -639,6 +649,7 @@ class EditorState {
 		) {
 			this.guiScale = parsed.guiScale as GuiScale;
 		}
+		this.background = sanitizeBackground(parsed.background);
 		this.sanitizeSelectedKeyframe();
 	}
 
@@ -1922,6 +1933,7 @@ class EditorState {
 		this.selectedIds = [];
 		this.selectedKeyframe = null;
 		this.documentName = 'Untitled UI';
+		this.background = { ...DEFAULT_DOCUMENT_BACKGROUND };
 		this.touch();
 	}
 
@@ -1932,6 +1944,7 @@ class EditorState {
 			savedAt: Date.now(),
 			resolution: { ...this.resolution },
 			guiScale: this.guiScale,
+			background: JSON.parse(JSON.stringify(this.background)) as DocumentBackground,
 			nodes: JSON.parse(JSON.stringify(this.nodes)) as UINode[],
 		};
 	}
@@ -1955,6 +1968,13 @@ class EditorState {
 			const current = node.transform.rotation ?? 0;
 			node.transform.rotation = (((current + delta) % 360) + 360) % 360;
 		}
+		this.touch();
+	}
+
+	/** Updates the document background; continuous edits coalesce into one undo step. */
+	updateBackground(mutator: (background: DocumentBackground) => void) {
+		this.recordHistory(false, 'background');
+		mutator(this.background);
 		this.touch();
 	}
 

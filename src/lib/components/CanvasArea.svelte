@@ -125,6 +125,7 @@
 			showScreenFrame: !editor.previewMode,
 			showGrid: editor.showGrid && !editor.previewMode,
 			gridSize: editor.gridSize,
+			background: editor.background,
 			theme: theme.current,
 			showSelection: !editor.animationPreview && !editor.previewMode,
 			selectedIds: editor.selectedIds,
@@ -1386,13 +1387,13 @@
 	{/if}
 
 	<div
-		class="absolute bottom-3 right-3 z-30 flex select-none items-center gap-0.5 rounded-md border border-ps-border bg-ps-panel/90 p-0.5 text-ps-text shadow-[var(--ps-shadow)] backdrop-blur-sm"
+		class="absolute bottom-3 right-3 z-30 flex select-none items-center gap-0.5 rounded-lg border border-ps-border bg-ps-panel/90 p-0.5 text-ps-text shadow-[var(--ps-shadow)] backdrop-blur-sm"
 		role="group"
 		aria-label="Zoom controls"
 	>
 		<button
 			type="button"
-			class="flex size-6 items-center justify-center rounded-[2px] text-ps-muted transition-colors hover:bg-ps-hover hover:text-ps-text"
+			class="flex size-6 items-center justify-center rounded-md text-ps-muted transition-colors hover:bg-ps-hover hover:text-ps-text"
 			onmousedown={preventMouseFocus}
 			onclick={() => zoomTo(editor.zoom / 1.2)}
 			title="Zoom out (Ctrl+-)"
@@ -1402,7 +1403,7 @@
 		</button>
 		<button
 			type="button"
-			class="h-6 min-w-12 rounded-[2px] px-1 font-mono text-[11px] tabular-nums text-ps-text transition-colors hover:bg-ps-hover"
+			class="h-6 min-w-12 rounded-md px-1 font-mono text-[11px] tabular-nums text-ps-text transition-colors hover:bg-ps-hover"
 			onmousedown={preventMouseFocus}
 			onclick={() => zoomTo(1)}
 			title="Reset zoom to 100% (Ctrl+0)"
@@ -1411,7 +1412,7 @@
 		</button>
 		<button
 			type="button"
-			class="flex size-6 items-center justify-center rounded-[2px] text-ps-muted transition-colors hover:bg-ps-hover hover:text-ps-text"
+			class="flex size-6 items-center justify-center rounded-md text-ps-muted transition-colors hover:bg-ps-hover hover:text-ps-text"
 			onmousedown={preventMouseFocus}
 			onclick={() => zoomTo(editor.zoom * 1.2)}
 			title="Zoom in (Ctrl+=)"
@@ -1422,7 +1423,7 @@
 		<span class="mx-0.5 h-3 w-px bg-ps-border"></span>
 		<button
 			type="button"
-			class="flex size-6 items-center justify-center rounded-[2px] text-ps-muted transition-colors hover:bg-ps-hover hover:text-ps-text"
+			class="flex size-6 items-center justify-center rounded-md text-ps-muted transition-colors hover:bg-ps-hover hover:text-ps-text"
 			onmousedown={preventMouseFocus}
 			onclick={fitView}
 			title="Fit on screen"

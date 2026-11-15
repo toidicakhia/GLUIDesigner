@@ -147,7 +147,7 @@
 					tabindex="-1"
 					aria-selected={isSelected}
 					aria-label={node.name}
-					class="group/layer relative flex items-center rounded-[2px] border transition-colors {isSelected
+					class="group/layer relative flex items-center rounded-md border transition-colors {isSelected
 						? 'border-ps-border bg-ps-active text-ps-text'
 						: 'border-transparent text-ps-text hover:bg-ps-hover/70'} {dropClass(node)}"
 				>
@@ -156,7 +156,7 @@
 						disabled={!hasChildren}
 						aria-label={isExpanded ? 'Collapse layer' : 'Expand layer'}
 						aria-expanded={hasChildren ? isExpanded : undefined}
-						class="flex size-5 shrink-0 items-center justify-center rounded-[2px] text-ps-muted transition-colors hover:text-ps-text disabled:opacity-30"
+						class="flex size-5 shrink-0 items-center justify-center rounded-md text-ps-muted transition-colors hover:text-ps-text disabled:opacity-30"
 					>
 						{#if hasChildren}
 							<ChevronRight
@@ -176,7 +176,7 @@
 											bind:value={renameValue}
 											onkeydown={handleRenameKey}
 											onblur={commitRename}
-											class="h-5 min-w-0 flex-1 rounded-[2px] border border-ps-accent bg-ps-field px-1 text-[11px] text-ps-text outline-none"
+											class="h-5 min-w-0 flex-1 rounded-md border border-ps-accent bg-ps-field px-1 text-[11px] text-ps-text outline-none"
 											aria-label="Layer name"
 										/>
 									</div>
@@ -195,7 +195,7 @@
 									}}
 									title="Double-click to rename"
 							data-layer-select
-							class="flex min-h-6 w-full min-w-0 items-center gap-1.5 rounded-[2px] py-0.5 text-left"
+							class="flex min-h-6 w-full min-w-0 items-center gap-1.5 rounded-md py-0.5 text-left"
 						>
 							<NodeIcon
 								type={node.type}
@@ -221,10 +221,10 @@
 								{/if}
 							</div>
 
-					<div class="pointer-events-none absolute right-1 top-1/2 flex -translate-y-1/2 items-center rounded-[2px] bg-ps-active px-0.5 opacity-0 shadow-xs transition-opacity group-hover/layer:pointer-events-auto group-hover/layer:opacity-100 group-focus-within/layer:pointer-events-auto group-focus-within/layer:opacity-100">
+					<div class="pointer-events-none absolute right-1 top-1/2 flex -translate-y-1/2 items-center rounded-md bg-ps-active px-0.5 opacity-0 shadow-xs transition-opacity group-hover/layer:pointer-events-auto group-hover/layer:opacity-100 group-focus-within/layer:pointer-events-auto group-focus-within/layer:opacity-100">
 						<button
 							onclick={() => editor.updateNode(node.id, (target) => (target.visible = !target.visible))}
-							class="flex size-4 items-center justify-center rounded-[2px] text-ps-muted transition-colors hover:bg-ps-field hover:text-ps-text"
+							class="flex size-4 items-center justify-center rounded-md text-ps-muted transition-colors hover:bg-ps-field hover:text-ps-text"
 							title={node.visible ? 'Hide layer' : 'Show layer'}
 							aria-label={node.visible ? 'Hide layer' : 'Show layer'}
 						>
@@ -237,7 +237,7 @@
 
 						<button
 							onclick={() => editor.updateNode(node.id, (target) => (target.locked = !target.locked))}
-							class="flex size-4 items-center justify-center rounded-[2px] text-ps-muted transition-colors hover:bg-ps-field hover:text-ps-text"
+							class="flex size-4 items-center justify-center rounded-md text-ps-muted transition-colors hover:bg-ps-field hover:text-ps-text"
 							title={node.locked ? 'Unlock layer' : 'Lock layer'}
 							aria-label={node.locked ? 'Unlock layer' : 'Lock layer'}
 						>
@@ -250,7 +250,7 @@
 
 						<button
 							onclick={() => editor.duplicateNode(node.id)}
-							class="flex size-4 items-center justify-center rounded-[2px] text-ps-muted transition-colors hover:bg-ps-field hover:text-ps-text"
+							class="flex size-4 items-center justify-center rounded-md text-ps-muted transition-colors hover:bg-ps-field hover:text-ps-text"
 							title="Duplicate layer"
 							aria-label="Duplicate layer"
 						>
@@ -259,7 +259,7 @@
 
 						<button
 							onclick={() => editor.removeNode(node.id)}
-							class="flex size-4 items-center justify-center rounded-[2px] text-ps-muted transition-colors hover:bg-ps-field hover:text-destructive"
+							class="flex size-4 items-center justify-center rounded-md text-ps-muted transition-colors hover:bg-ps-field hover:text-destructive"
 							title="Delete layer"
 							aria-label="Delete layer"
 						>

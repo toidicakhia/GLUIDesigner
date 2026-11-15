@@ -12,7 +12,7 @@
 	class="flex h-[29px] shrink-0 select-none items-end border-b border-ps-border bg-ps-tabbar pl-1.5"
 >
 	<div
-		class="flex h-[25px] max-w-[60%] items-center gap-1.5 rounded-t-[3px] border border-b-0 border-ps-border bg-ps-panel px-2.5 text-[11px] text-ps-text"
+		class="flex h-[25px] max-w-[60%] items-center gap-1.5 rounded-t-md border border-b-0 border-ps-border bg-ps-panel px-2.5 text-[11px] text-ps-text"
 		title={editor.documentName}
 	>
 		<FileCode2 class="size-3 shrink-0 text-ps-muted" />
@@ -31,7 +31,7 @@
 		<Button
 			variant="ghost"
 			size="icon-xs"
-			class="size-5 rounded-[2px] text-ps-muted hover:bg-ps-hover hover:text-ps-text"
+			class="size-5 rounded-md text-ps-muted hover:bg-ps-hover hover:text-ps-text"
 			onclick={fitView}
 			title="Fit on screen"
 			aria-label="Fit on screen"

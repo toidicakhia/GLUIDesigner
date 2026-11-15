@@ -25,6 +25,8 @@
   - 4 independent rounded corner radii (`TL`, `TR`, `BR`, `BL`), clamped safely to the node bounds.
   - Linear and radial gradients with real angle handling on non-square nodes.
   - Drop shadows with blur, spread and offsets, plus per-node opacity.
+  - Per-element **Layer blur** with a live radius preview (flagged as preview-only in code export).
+  - Document **background** fills (none, solid or gradient) edited from the empty-selection inspector, saved with the document and included in PNG exports.
   - Minecraft typography engine supporting section formatting codes (`§a`, `§c`, `§l`, `§o`, `§n`, `§m`, `§r`, …), multiline text and drop shadows.
 - **Textures, SVGs & Clipping**:
   - Image/texture nodes with embedded assets, `stretch` / `contain` / `cover` fitting, tint, optional nearest-neighbour scaling and a Minecraft resource path for code export.
@@ -68,7 +70,7 @@
 - **Documents**:
   - **Import** versioned JSON documents (or legacy node arrays) from a file, drop zone or paste box.
   - **Export** the full document JSON, with screen resolution and GUI scale included.
-  - **Export PNG** of the transparent, pixel-accurate screen at 2× scaled resolution.
+  - **Export PNG** of the pixel-accurate screen at 2× scaled resolution (transparent unless a document background is set).
 - **Runtime Interaction Codegen**:
   - Generated Java extends `GuiScreen` and overrides click, drag, release, wheel and key handlers; Kotlin emits a render hook plus the same handler methods.
   - Every control gets a public state field (checked/value/text/key/index) used by the draw code, so toggling a switch or dragging a slider changes the exported UI at runtime.

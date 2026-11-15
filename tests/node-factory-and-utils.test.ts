@@ -3,7 +3,9 @@ import { createNode, createNodeId } from '../src/lib/utils/nodeFactory';
 import {
 	isHexColor,
 	normalizeColor,
+	normalizeDocument,
 	normalizeNode,
+	sanitizeBackground,
 	isRecord,
 } from '../src/lib/utils/nodes';
 import { fitImageRect } from '../src/lib/utils/imageFit';
@@ -156,6 +158,70 @@ describe('Node Utilities & Normalization (nodes.ts)', () => {
 		const normalized = normalizeNode(raw, ctx)!;
 		expect(normalized.id).not.toBe('existing-id');
 		expect(ctx.ids.has(normalized.id)).toBe(true);
+	});
+
+	it('sanitizes layer blur values', () => {
+		const ctx = { ids: new Set<string>(), count: 0 };
+		const normalized = normalizeNode(
+			{
+				type: 'panel',
+				style: {
+					blur: { enabled: true, radius: 999 },
+				},
+			},
+			ctx
+		)!;
+		expect(normalized.style.blur).toEqual({ enabled: true, radius: 200 });
+
+		const invalid = normalizeNode(
+			{ type: 'panel', style: { blur: { enabled: false, radius: 'wide' } } },
+			{ ids: new Set<string>(), count: 0 }
+		)!;
+		expect(invalid.style.blur).toEqual({ enabled: false, radius: 8 });
+	});
+
+	it('sanitizes document background fills', () => {
+		expect(sanitizeBackground(undefined)).toEqual({
+			fillType: 'none',
+			fillColor: '#00000000',
+		});
+
+		const gradient = sanitizeBackground({
+			fillType: 'gradient',
+			fillColor: '#fff',
+			gradient: {
+				type: 'radial',
+				startColor: '#f00',
+				endColor: '#00f',
+				angle: 720,
+			},
+		});
+		expect(gradient.fillType).toBe('gradient');
+		expect(gradient.fillColor).toBe('#ffffff');
+		expect(gradient.gradient).toEqual({
+			type: 'radial',
+			startColor: '#ff0000',
+			endColor: '#0000ff',
+			angle: 360,
+		});
+
+		const solid = sanitizeBackground({ fillType: 'solid', fillColor: 'not-a-color' });
+		expect(solid).toEqual({ fillType: 'solid', fillColor: '#00000000' });
+	});
+
+	it('normalizes a document background alongside its nodes', () => {
+		const result = normalizeDocument({
+			resolution: { width: 854, height: 480 },
+			guiScale: 2,
+			background: { fillType: 'solid', fillColor: '#123456' },
+			nodes: [],
+		});
+		expect(result.ok).toBe(true);
+		if (!result.ok) return;
+		expect(result.document.background).toEqual({
+			fillType: 'solid',
+			fillColor: '#123456',
+		});
 	});
 });
 

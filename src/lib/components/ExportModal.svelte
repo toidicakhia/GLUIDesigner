@@ -63,7 +63,7 @@
 		pngUrl = '';
 		pngError = null;
 		pngPending = true;
-		void renderScreenPng(nodes, screen.width, screen.height, 2)
+		void renderScreenPng(nodes, screen.width, screen.height, 2, editor.background)
 			.then((url) => {
 				if (cancelled) return;
 				pngUrl = url;
@@ -133,8 +133,8 @@
 				Export
 			</Dialog.Title>
 			<Dialog.Description class="text-xs text-muted-foreground">
-				Copy or download Minecraft 1.8.9 code, the document JSON, or a transparent PNG of the
-				screen. Code targets list their known approximations before you export.
+				Copy or download Minecraft 1.8.9 code, the document JSON, or a PNG of the screen.
+				Code targets list their known approximations before you export.
 			</Dialog.Description>
 		</Dialog.Header>
 
@@ -149,7 +149,7 @@
 					<button
 						onclick={() => (exportFormat = format.id as ExportFormat)}
 						aria-pressed={exportFormat === format.id}
-						class="h-7 rounded-[5px] px-2.5 text-[11px] font-medium transition-colors {exportFormat ===
+						class="h-7 rounded-md px-2.5 text-[11px] font-medium transition-colors {exportFormat ===
 						format.id
 							? 'bg-background text-foreground shadow-xs dark:bg-input/70'
 							: 'text-muted-foreground hover:text-foreground'}"
@@ -188,6 +188,13 @@
 			</div>
 		{/if}
 
+		{#if !isImage && exportFormat !== 'json' && editor.background.fillType !== 'none'}
+			<div class="shrink-0 border-b border-border bg-muted/40 px-5 py-2 text-[11px] leading-relaxed text-muted-foreground">
+				The document background is included in PNG and JSON exports; generated code draws
+				only the layers.
+			</div>
+		{/if}
+
 		{#if isImage}
 			<div class="checkerboard flex min-h-0 flex-1 items-center justify-center overflow-auto p-5">
 				{#if pngUrl}
@@ -219,7 +226,7 @@
 				{totalNodes === 1 ? 'element' : 'elements'} ·
 				{editor.scaledResolution.width}×{editor.scaledResolution.height} GUI pixels
 				{#if isImage}
-					· transparent 2× PNG
+					· {editor.background.fillType === 'none' ? 'transparent' : 'with background'} 2× PNG
 				{/if}
 			</span>
 

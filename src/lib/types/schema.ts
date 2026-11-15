@@ -100,6 +100,11 @@ export interface NodeStyle {
 		offsetX: number;
 		offsetY: number;
 	};
+	/** Layer blur applied to this node and its children. */
+	blur?: {
+		enabled: boolean;
+		radius: number;
+	};
 	opacity: number;
 }
 
@@ -454,12 +459,29 @@ export function effectiveGuiScale(
 
 export const DOCUMENT_VERSION = 3;
 
+export interface DocumentBackground {
+	fillType: 'none' | 'solid' | 'gradient';
+	fillColor: string;
+	gradient?: {
+		type: 'linear' | 'radial';
+		startColor: string;
+		endColor: string;
+		angle?: number;
+	};
+}
+
+export const DEFAULT_DOCUMENT_BACKGROUND: DocumentBackground = {
+	fillType: 'none',
+	fillColor: '#00000000',
+};
+
 export interface GLUIDocument {
 	version: number;
 	name?: string;
 	savedAt?: number;
 	resolution: ResolutionPreset;
 	guiScale: GuiScale;
+	background?: DocumentBackground;
 	nodes: UINode[];
 }
 

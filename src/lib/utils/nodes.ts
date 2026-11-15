@@ -1,7 +1,9 @@
 import {
 	DOCUMENT_VERSION,
+	DEFAULT_DOCUMENT_BACKGROUND,
 	NODE_TYPES,
 	RESOLUTION_PRESETS,
+	type DocumentBackground,
 	type GLUIDocument,
 	type GuiScale,
 	type ImageProps,
@@ -104,6 +106,14 @@ function sanitizeShadow(raw: unknown, base: NodeStyle['shadow']): NodeStyle['sha
 	};
 }
 
+function sanitizeBlur(raw: unknown, base: NodeStyle['blur']): NodeStyle['blur'] {
+	if (!isRecord(raw)) return base ? { ...base } : undefined;
+	return {
+		enabled: booleanOr(raw.enabled, base?.enabled ?? true),
+		radius: clampNumber(raw.radius, base?.radius ?? 8, 0, 200),
+	};
+}
+
 function sanitizeStyle(raw: unknown, base: NodeStyle): NodeStyle {
 	const source = isRecord(raw) ? raw : {};
 	const fillType =
@@ -134,6 +144,9 @@ function sanitizeStyle(raw: unknown, base: NodeStyle): NodeStyle {
 
 	const shadow = sanitizeShadow(source.shadow, base.shadow);
 	if (shadow) next.shadow = shadow;
+
+	const blur = sanitizeBlur(source.blur, base.blur);
+	if (blur) next.blur = blur;
 
 	return next;
 }
@@ -606,6 +619,27 @@ function sanitizeGuiScale(raw: unknown): GuiScale {
 	return 2;
 }
 
+export function sanitizeBackground(raw: unknown): DocumentBackground {
+	if (!isRecord(raw)) return { ...DEFAULT_DOCUMENT_BACKGROUND };
+
+	const fillType =
+		raw.fillType === 'solid' || raw.fillType === 'gradient' || raw.fillType === 'none'
+			? raw.fillType
+			: DEFAULT_DOCUMENT_BACKGROUND.fillType;
+	const fillColor = normalizeColor(raw.fillColor, DEFAULT_DOCUMENT_BACKGROUND.fillColor);
+
+	const background: DocumentBackground = { fillType, fillColor };
+	if (fillType === 'gradient') {
+		background.gradient = sanitizeGradient(raw.gradient, {
+			type: 'linear',
+			startColor: fillColor,
+			endColor: '#00000000',
+			angle: 90,
+		});
+	}
+	return background;
+}
+
 /** Accepts either a full document or a bare node array (legacy JSON export). */
 export function normalizeDocument(
 	raw: unknown,
@@ -639,6 +673,7 @@ export function normalizeDocument(
 				: undefined,
 		resolution: sanitizeResolution(source.resolution),
 		guiScale: sanitizeGuiScale(source.guiScale),
+		background: sanitizeBackground(source.background),
 		nodes,
 	};
 

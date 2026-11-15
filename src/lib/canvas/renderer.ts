@@ -1,6 +1,7 @@
 import {
 	MC_COLOR_CODES,
 	scaledResolution,
+	type DocumentBackground,
 	type GuiScale,
 	type NodeStyle,
 	type TextProps,
@@ -30,6 +31,7 @@ export interface CanvasViewport {
 	showScreenFrame?: boolean;
 	showGrid: boolean;
 	gridSize?: number;
+	background?: DocumentBackground;
 	theme: CanvasTheme;
 	showSelection?: boolean;
 	guides?: { x: number | null; y: number | null };
@@ -168,6 +170,8 @@ export class CanvasRenderer {
 			ctx.strokeRect(0, 0, screen.width, screen.height);
 		}
 
+		this.drawDocumentBackground(viewport.background, screen.width, screen.height);
+
 		if (viewport.showGrid) {
 			this.drawGrid(
 				screen.width,
@@ -291,14 +295,51 @@ export class CanvasRenderer {
 	 * Renders only the UI content, without workspace, screen frame, grid or
 	 * selection, using a 1:1 Minecraft coordinate space. Used for PNG export.
 	 */
-	renderScreenImage(nodes: UINode[], pixelRatio = 1) {
+	renderScreenImage(nodes: UINode[], pixelRatio = 1, background?: DocumentBackground) {
 		const { ctx } = this;
 		const canvas = ctx.canvas;
 		ctx.save();
 		ctx.setTransform(1, 0, 0, 1, 0, 0);
 		ctx.clearRect(0, 0, canvas.width, canvas.height);
 		ctx.scale(pixelRatio, pixelRatio);
+		this.drawDocumentBackground(background, canvas.width / pixelRatio, canvas.height / pixelRatio);
 		for (const node of nodes) this.renderNode(node, 1);
+		ctx.restore();
+	}
+
+	private drawDocumentBackground(
+		background: DocumentBackground | undefined,
+		width: number,
+		height: number
+	) {
+		if (!background || background.fillType === 'none' || width <= 0 || height <= 0) return;
+		const { ctx } = this;
+
+		ctx.save();
+		if (background.fillType === 'gradient' && background.gradient) {
+			const gradient = background.gradient;
+			let grad: CanvasGradient;
+			if (gradient.type === 'radial') {
+				const cx = width / 2;
+				const cy = height / 2;
+				grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.max(width, height) / 2);
+			} else {
+				const rad = ((gradient.angle ?? 90) * Math.PI) / 180;
+				const cx = width / 2;
+				const cy = height / 2;
+				const half =
+					(Math.abs(width * Math.cos(rad)) + Math.abs(height * Math.sin(rad))) / 2;
+				const dx = Math.cos(rad) * half;
+				const dy = Math.sin(rad) * half;
+				grad = ctx.createLinearGradient(cx - dx, cy - dy, cx + dx, cy + dy);
+			}
+			grad.addColorStop(0, safeColor(gradient.startColor, '#ffffff'));
+			grad.addColorStop(1, safeColor(gradient.endColor, '#000000'));
+			ctx.fillStyle = grad;
+		} else {
+			ctx.fillStyle = safeColor(background.fillColor, '#000000');
+		}
+		ctx.fillRect(0, 0, width, height);
 		ctx.restore();
 	}
 
@@ -405,6 +446,18 @@ export class CanvasRenderer {
 				ctx.rotate((anim.rotate * Math.PI) / 180);
 				ctx.translate(-cx, -cy);
 			}
+		}
+
+		const blur = style.blur;
+		if (blur?.enabled && blur.radius > 0) {
+			// Canvas filter lengths are device pixels and ignore the CTM, so scale
+			// the GUI-space radius to keep the effect stable while zooming/exporting.
+			const matrix = ctx.getTransform();
+			const scale = Math.max(
+				Math.hypot(matrix.a, matrix.b),
+				Math.hypot(matrix.c, matrix.d)
+			);
+			ctx.filter = `blur(${(blur.radius * Math.max(0.01, scale)).toFixed(2)}px)`;
 		}
 
 		if (!drawsOwnBase && style.fillType !== 'none' && width > 0 && height > 0) {

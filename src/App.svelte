@@ -7,6 +7,7 @@
 	import LeftSidebar from '$lib/components/LeftSidebar.svelte';
 	import CanvasArea from '$lib/components/CanvasArea.svelte';
 	import RightSidebar from '$lib/components/RightSidebar.svelte';
+	import BackgroundSection from '$lib/components/inspector/BackgroundSection.svelte';
 	import StatusBar from '$lib/components/StatusBar.svelte';
 	import TimelinePanel from '$lib/components/TimelinePanel.svelte';
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
@@ -16,7 +17,7 @@
 	import CommandPalette from '$lib/components/CommandPalette.svelte';
 	import { editor } from '$lib/stores/editor.svelte';
 	import { theme } from '$lib/stores/theme.svelte';
-	import { MousePointer2, Sliders, TriangleAlert, X } from '@lucide/svelte';
+	import { Sliders, TriangleAlert, X } from '@lucide/svelte';
 
 	let isExportOpen = $state(false);
 	let isImportOpen = $state(false);
@@ -244,13 +245,15 @@
 								<Sliders class="size-3 shrink-0 text-ps-muted" />
 								<span class="text-[11px] font-medium text-ps-text">Properties</span>
 							</div>
-							<div class="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center">
-								<MousePointer2 class="size-5 text-ps-muted" />
-								<p class="text-[11px] font-medium text-ps-text">No layer selected</p>
-								<p class="max-w-[220px] text-[10px] leading-relaxed text-ps-muted">
-									Select a layer on the canvas or in the Layers panel to edit its position,
-									appearance and component options.
-								</p>
+							<div class="min-h-0 flex-1 overflow-y-auto">
+								<section class="border-b border-ps-border px-4 py-3">
+									<p class="text-[11px] font-medium text-ps-text">Document</p>
+									<p class="mt-1 text-[10px] leading-relaxed text-ps-muted">
+										Nothing is selected. Adjust the canvas background below, or select
+										a layer to edit its position, appearance and component options.
+									</p>
+								</section>
+								<BackgroundSection />
 							</div>
 						{/if}
 					</div>
@@ -267,7 +270,7 @@
 {#if editor.previewMode}
 	<div class="pointer-events-none fixed inset-x-0 top-0 z-[60] flex justify-end p-3">
 		<div
-			class="pointer-events-auto flex items-center gap-2 rounded-md border border-ps-border bg-ps-panel/85 px-2 py-1 text-[10px] text-ps-muted shadow-[var(--ps-shadow)] backdrop-blur-sm"
+			class="pointer-events-auto flex items-center gap-2 rounded-lg border border-ps-border bg-ps-panel/85 px-2 py-1 text-[10px] text-ps-muted shadow-[var(--ps-shadow)] backdrop-blur-sm"
 		>
 			<span class="font-medium text-ps-text">Preview</span>
 			<span class="h-3 w-px bg-ps-border"></span>
@@ -275,7 +278,7 @@
 			<button
 				type="button"
 				onclick={() => editor.exitPreview()}
-				class="rounded-[2px] border border-ps-border bg-ps-field px-1.5 py-0.5 font-medium text-ps-text transition-colors hover:bg-ps-hover"
+				class="rounded-md border border-ps-border bg-ps-field px-1.5 py-0.5 font-medium text-ps-text transition-colors hover:bg-ps-hover"
 			>
 				Exit <kbd class="font-mono text-ps-muted">Esc</kbd>
 			</button>
@@ -306,7 +309,7 @@
 	>
 		{#if editor.saveError}
 			<div
-				class="flex items-start gap-2.5 rounded-[3px] border border-destructive/40 bg-popover px-3 py-2 text-xs text-popover-foreground shadow-lg"
+				class="flex items-start gap-2.5 rounded-lg border border-destructive/40 bg-popover px-3 py-2 text-xs text-popover-foreground shadow-lg"
 				role="alert"
 			>
 				<TriangleAlert class="mt-0.5 size-3.5 shrink-0 text-destructive" />
@@ -314,14 +317,14 @@
 				<button
 					type="button"
 					onclick={downloadDocument}
-					class="shrink-0 rounded-[2px] bg-secondary px-2 py-1 text-[11px] font-medium text-secondary-foreground transition-colors hover:bg-accent"
+					class="shrink-0 rounded-md bg-secondary px-2 py-1 text-[11px] font-medium text-secondary-foreground transition-colors hover:bg-accent"
 				>
 					Download JSON
 				</button>
 				<button
 					type="button"
 					onclick={() => (editor.saveError = null)}
-					class="ml-0.5 flex size-5 shrink-0 items-center justify-center rounded-[2px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+					class="ml-0.5 flex size-5 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
 					aria-label="Dismiss save error"
 				>
 					<X class="size-3" />
@@ -330,7 +333,7 @@
 		{/if}
 		{#if editor.sessionWarning}
 			<div
-				class="flex items-start gap-2.5 rounded-[3px] border border-border bg-popover px-3 py-2 text-xs text-popover-foreground shadow-lg"
+				class="flex items-start gap-2.5 rounded-lg border border-border bg-popover px-3 py-2 text-xs text-popover-foreground shadow-lg"
 				role="status"
 			>
 				<TriangleAlert class="mt-0.5 size-3.5 shrink-0 text-foreground" />
@@ -339,7 +342,7 @@
 					<button
 						type="button"
 						onclick={restoreBackup}
-						class="shrink-0 rounded-[2px] bg-secondary px-2 py-1 text-[11px] font-medium text-secondary-foreground transition-colors hover:bg-accent"
+						class="shrink-0 rounded-md bg-secondary px-2 py-1 text-[11px] font-medium text-secondary-foreground transition-colors hover:bg-accent"
 					>
 						Restore backup
 					</button>
@@ -348,7 +351,7 @@
 					<button
 						type="button"
 						onclick={downloadFailedSession}
-						class="shrink-0 rounded-[2px] bg-secondary px-2 py-1 text-[11px] font-medium text-secondary-foreground transition-colors hover:bg-accent"
+						class="shrink-0 rounded-md bg-secondary px-2 py-1 text-[11px] font-medium text-secondary-foreground transition-colors hover:bg-accent"
 					>
 						Download failed copy
 					</button>
@@ -356,7 +359,7 @@
 				<button
 					type="button"
 					onclick={() => (editor.sessionWarning = null)}
-					class="ml-0.5 flex size-5 shrink-0 items-center justify-center rounded-[2px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+					class="ml-0.5 flex size-5 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
 					aria-label="Dismiss session warning"
 				>
 					<X class="size-3" />

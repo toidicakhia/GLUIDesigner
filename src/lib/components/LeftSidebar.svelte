@@ -116,7 +116,7 @@
 							variant="ghost"
 							size="icon-xs"
 							onclick={expandAll}
-							class="size-5 rounded-[2px] text-ps-muted hover:bg-ps-hover hover:text-ps-text"
+							class="size-5 rounded-md text-ps-muted hover:bg-ps-hover hover:text-ps-text"
 							title="Expand all layers"
 							aria-label="Expand all layers"
 						>
@@ -126,7 +126,7 @@
 							variant="ghost"
 							size="icon-xs"
 							onclick={collapseAll}
-							class="size-5 rounded-[2px] text-ps-muted hover:bg-ps-hover hover:text-ps-text"
+							class="size-5 rounded-md text-ps-muted hover:bg-ps-hover hover:text-ps-text"
 							title="Collapse all layers"
 							aria-label="Collapse all layers"
 						>
@@ -137,7 +137,7 @@
 
 				{#if editor.nodes.length === 0}
 					<div
-						class="flex flex-col items-center gap-2 rounded-[2px] border border-dashed border-ps-border px-4 py-8 text-center"
+						class="flex flex-col items-center gap-2 rounded-lg border border-dashed border-ps-border px-4 py-8 text-center"
 					>
 						<Layers class="size-5 text-ps-muted" />
 						<div>
@@ -178,10 +178,10 @@
 								<button
 									type="button"
 									onclick={() => addElement(type)}
-									class="group flex w-full items-center gap-2 rounded-[2px] border border-transparent px-1.5 py-1.5 text-left transition-colors hover:border-ps-border hover:bg-ps-hover focus-visible:border-ps-accent focus-visible:outline-none"
+									class="group flex w-full items-center gap-2 rounded-md border border-transparent px-1.5 py-1.5 text-left transition-colors hover:border-ps-border hover:bg-ps-hover focus-visible:border-ps-accent focus-visible:outline-none"
 								>
 									<div
-										class="flex size-6 shrink-0 items-center justify-center rounded-[2px] border border-ps-border bg-ps-field text-ps-muted transition-colors group-hover:text-ps-text"
+										class="flex size-6 shrink-0 items-center justify-center rounded-md border border-ps-border bg-ps-field text-ps-muted transition-colors group-hover:text-ps-text"
 									>
 										<NodeIcon {type} class="size-3.5" />
 									</div>
@@ -203,7 +203,7 @@
 				{/each}
 
 				<div class="space-y-2 border-t border-ps-border pt-3">
-					<div class="flex items-start gap-2 rounded-[2px] border border-ps-border bg-ps-panel-header p-2.5">
+					<div class="flex items-start gap-2 rounded-lg border border-ps-border bg-ps-panel-header p-2.5">
 						<Info class="mt-0.5 size-3 shrink-0 text-ps-muted" />
 						<p class="text-[10px] leading-relaxed text-ps-muted">
 							Drag elements on the canvas. Nudge by 1px with
@@ -228,7 +228,7 @@
 				<div class="space-y-1.5">
 					{#each PRESET_TEMPLATES as template (template.id)}
 						<div
-							class="space-y-2 rounded-[2px] border border-ps-border bg-ps-panel-header p-2.5 transition-colors hover:border-ps-muted/50"
+							class="space-y-2 rounded-lg border border-ps-border bg-ps-panel-header p-2.5 transition-colors hover:border-ps-muted/50"
 						>
 							<div class="flex items-start justify-between gap-2">
 								<span class="text-[11px] font-medium leading-4 text-ps-text">
@@ -236,7 +236,7 @@
 								</span>
 								<Badge
 									variant="outline"
-									class="h-4 shrink-0 rounded-[2px] border-ps-border px-1 text-[9px] text-ps-muted"
+									class="h-4 shrink-0 rounded-md border-ps-border px-1 text-[9px] text-ps-muted"
 								>
 									{template.category}
 								</Badge>
@@ -248,7 +248,7 @@
 								variant="outline"
 								size="sm"
 								onclick={() => editor.addTemplate(template.id)}
-								class="h-6 w-full rounded-[2px] border-ps-border bg-ps-field text-[10px] text-ps-text hover:bg-ps-hover"
+								class="h-6 w-full rounded-md border-ps-border bg-ps-field text-[10px] text-ps-text hover:bg-ps-hover"
 							>
 								Add to canvas
 							</Button>

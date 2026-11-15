@@ -3,7 +3,7 @@
 @custom-variant dark (&:is(.dark *));
 
 :root {
-  --radius: 0.25rem;
+  --radius: 0.5rem;
 
   color-scheme: light;
 
@@ -195,12 +195,12 @@
 
   .color-input::-webkit-color-swatch {
     border: 0;
-    border-radius: calc(var(--radius) - 7px);
+    border-radius: calc(var(--radius) - 4px);
   }
 
   .color-input::-moz-color-swatch {
     border: 0;
-    border-radius: calc(var(--radius) - 7px);
+    border-radius: calc(var(--radius) - 4px);
   }
 
   .code-surface {
@@ -237,11 +237,11 @@
   }
 
   .ps-menu-surface {
-    @apply min-w-[224px] rounded-[3px] bg-ps-options p-1 text-[11px] text-ps-text shadow-[var(--ps-shadow)];
+    @apply min-w-[224px] rounded-lg bg-ps-options p-1 text-[11px] text-ps-text shadow-[var(--ps-shadow)];
   }
 
   .ps-menu-item {
-    @apply flex h-6 w-full items-center gap-2 rounded-[2px] px-2 text-left text-[11px] text-ps-text;
+    @apply flex h-6 w-full items-center gap-2 rounded-md px-2 text-left text-[11px] text-ps-text;
   }
 
   .ps-menu-shortcut {

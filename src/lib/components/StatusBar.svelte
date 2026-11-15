@@ -16,7 +16,7 @@
 	const totalNodes = $derived(countNodesDeep(editor.nodes));
 	const selectedCount = $derived(editor.selectedIds.length);
 	const iconClass =
-		'size-5 rounded-[2px] text-ps-muted hover:bg-ps-hover hover:text-ps-text';
+		'size-5 rounded-md text-ps-muted hover:bg-ps-hover hover:text-ps-text';
 
 	const toolLabel = $derived.by(() => {
 		if (editor.activeTool === 'hand') return 'Hand';
@@ -79,7 +79,7 @@
 			variant="ghost"
 			size="xs"
 			onclick={resetZoom}
-			class="h-5 min-w-11 rounded-[2px] px-1 font-mono text-[10px] tabular-nums text-ps-text hover:bg-ps-hover"
+			class="h-5 min-w-11 rounded-md px-1 font-mono text-[10px] tabular-nums text-ps-text hover:bg-ps-hover"
 			title="Reset zoom to 100% (Ctrl+0)"
 		>
 			{Math.round(editor.zoom * 100)}%
@@ -111,7 +111,7 @@
 	<div class="flex shrink-0 items-center gap-1 font-mono tabular-nums" title="Minecraft scaled resolution">
 		<span class="text-ps-text">{editor.scaledResolution.width} × {editor.scaledResolution.height}</span>
 		<span class="hidden sm:inline">px</span>
-		<span class="rounded-[2px] bg-ps-panel px-1 text-[9px] text-ps-muted">
+		<span class="rounded-md bg-ps-panel px-1 text-[9px] text-ps-muted">
 			{editor.guiScale === 'auto' ? 'Auto' : `${editor.guiScale}x`}
 		</span>
 	</div>
@@ -143,17 +143,17 @@
 			>
 				<Select.Trigger
 					size="sm"
-					class="h-4 gap-0.5 rounded-[2px] border-ps-border bg-ps-field px-1 py-0 text-[10px] text-ps-text hover:bg-ps-hover focus-visible:border-ps-accent focus-visible:ring-1 focus-visible:ring-ps-accent/50 data-[size=sm]:h-4 [&_svg]:size-2.5"
+					class="h-4 gap-0.5 rounded-md border-ps-border bg-ps-field px-1 py-0 text-[10px] text-ps-text hover:bg-ps-hover focus-visible:border-ps-accent focus-visible:ring-1 focus-visible:ring-ps-accent/50 data-[size=sm]:h-4 [&_svg]:size-2.5"
 					aria-label="Grid size"
 				>
 					<Select.Value />
 				</Select.Trigger>
-				<Select.Content class="min-w-[60px] rounded-[3px] bg-ps-options text-ps-text">
+				<Select.Content class="min-w-[60px] rounded-lg bg-ps-options text-ps-text">
 					{#each [5, 10, 20, 40] as size}
 						<Select.Item
 							value={String(size)}
 							label={String(size)}
-							class="rounded-[2px] text-[11px] focus:bg-ps-accent focus:text-ps-accent-foreground data-highlighted:bg-ps-accent data-highlighted:text-ps-accent-foreground"
+							class="rounded-md text-[11px] focus:bg-ps-accent focus:text-ps-accent-foreground data-highlighted:bg-ps-accent data-highlighted:text-ps-accent-foreground"
 						>
 							{size}
 						</Select.Item>
@@ -165,7 +165,7 @@
 		<Button
 			variant="ghost"
 			size="icon-xs"
-			class="size-5 rounded-[2px] {editor.timelineOpen
+			class="size-5 rounded-md {editor.timelineOpen
 				? 'bg-ps-active text-ps-text'
 				: 'text-ps-muted hover:bg-ps-hover hover:text-ps-text'}"
 			onclick={() => editor.toggleTimeline()}
@@ -185,7 +185,7 @@
 		<Button
 			variant="ghost"
 			size="icon-xs"
-			class="size-5 rounded-[2px] {editor.animationPreview
+			class="size-5 rounded-md {editor.animationPreview
 				? 'bg-ps-active text-ps-text'
 				: 'text-ps-muted hover:bg-ps-hover hover:text-ps-text'}"
 			onclick={() => editor.toggleAnimations()}

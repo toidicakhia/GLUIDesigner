@@ -108,6 +108,9 @@ function imagePathLosses(node: UINode, losses: Set<string>) {
 function kotlinLosses(node: UINode, alpha: number): string[] {
 	const losses = new Set<string>();
 	if (rotationOf(node) !== 0) losses.add('rotation is not emitted');
+	if (node.style.blur?.enabled && node.style.blur.radius > 0) {
+		losses.add('layer blur is preview-only');
+	}
 	if (node.clipContent && node.style.radius.some((value) => value > 0)) {
 		losses.add('rounded clipping becomes a rectangular scissor');
 	}
@@ -235,6 +238,9 @@ function kotlinLosses(node: UINode, alpha: number): string[] {
 function vanillaLosses(node: UINode): string[] {
 	const losses = new Set<string>();
 	if (rotationOf(node) !== 0) losses.add('rotation is not emitted');
+	if (node.style.blur?.enabled && node.style.blur.radius > 0) {
+		losses.add('layer blur is preview-only');
+	}
 	if (node.animation?.enabled) {
 		losses.add('animation is not emitted (use the Kotlin/NanoVG target)');
 	}
