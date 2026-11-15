@@ -90,6 +90,13 @@ describe('Local Fonts & Custom Font Family Support', () => {
 			expect(typeof fontManager.isLocalFontAccessSupported).toBe('boolean');
 		});
 
+		it('handles scanLocalFonts silent option without error popups when unsupported', async () => {
+			fontManager.clearStatus();
+			const result = await fontManager.scanLocalFonts({ silent: true });
+			expect(result.success).toBe(false);
+			expect(fontManager.statusMessage).toBeNull();
+		});
+
 		it('clears status messages properly', () => {
 			fontManager.statusMessage = 'Test error';
 			fontManager.statusType = 'error';

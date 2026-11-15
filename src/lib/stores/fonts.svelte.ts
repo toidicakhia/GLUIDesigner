@@ -209,21 +209,90 @@ class FontManagerState {
 				console.warn('Failed to load cached fonts from IndexedDB:', e);
 			}
 		}
+
+		// 3. Automatically discover & scan local machine fonts
+		this.setupAutoScan();
+	}
+
+	private hasAutoScanned = false;
+
+	/**
+	 * Silently triggers auto-scan if local font access is supported.
+	 */
+	async autoScan() {
+		if (!this.isLocalFontAccessSupported) return;
+		return this.scanLocalFonts({ silent: true, auto: true });
+	}
+
+	/**
+	 * Automatically discovers local fonts in the background if permission is granted,
+	 * or registers a one-time user interaction listener to trigger queryLocalFonts.
+	 */
+	async setupAutoScan() {
+		if (!this.isLocalFontAccessSupported || typeof window === 'undefined') return;
+
+		// 1. If permission is already granted, scan immediately in the background
+		if (typeof navigator !== 'undefined' && navigator.permissions?.query) {
+			try {
+				const perm = await navigator.permissions.query({ name: 'local-fonts' as PermissionName });
+				if (perm.state === 'granted') {
+					this.hasAutoScanned = true;
+					await this.scanLocalFonts({ silent: true, auto: true });
+				}
+				perm.onchange = () => {
+					if (perm.state === 'granted') {
+						this.scanLocalFonts({ silent: true, auto: true });
+					}
+				};
+			} catch {
+				// Permission query for 'local-fonts' might not be available in all browsers
+			}
+		}
+
+		// 2. Direct attempt (succeeds without gesture if already allowed)
+		if (!this.hasAutoScanned && this.scannedLocalFonts.length === 0) {
+			try {
+				const res = await this.scanLocalFonts({ silent: true, auto: true });
+				if (res.success) {
+					this.hasAutoScanned = true;
+					return;
+				}
+			} catch {
+				// Needs user gesture if permission not yet requested
+			}
+		}
+
+		// 3. One-time gesture listener on first interaction (click or keydown)
+		const onFirstGesture = async () => {
+			window.removeEventListener('click', onFirstGesture);
+			window.removeEventListener('keydown', onFirstGesture);
+			if (!this.hasAutoScanned && this.scannedLocalFonts.length === 0) {
+				this.hasAutoScanned = true;
+				await this.scanLocalFonts({ silent: true, auto: true });
+			}
+		};
+
+		window.addEventListener('click', onFirstGesture, { once: true });
+		window.addEventListener('keydown', onFirstGesture, { once: true });
 	}
 
 	/**
 	 * Queries local fonts installed on the user's computer using the Local Font Access API.
 	 */
-	async scanLocalFonts(): Promise<{ success: boolean; count: number; error?: string }> {
+	async scanLocalFonts(options: { silent?: boolean; auto?: boolean } = {}): Promise<{ success: boolean; count: number; error?: string }> {
 		if (!this.isLocalFontAccessSupported) {
-			this.statusMessage = 'Trình duyệt không hỗ trợ API quét font tự động. Bạn có thể nhập tên font máy hoặc tải file .ttf/.otf.';
-			this.statusType = 'info';
+			if (!options.silent) {
+				this.statusMessage = 'Local Font Access API is not supported in this browser. You can still type local font names or upload .ttf/.otf files.';
+				this.statusType = 'info';
+			}
 			return { success: false, count: 0, error: 'Not supported' };
 		}
 
 		this.isScanning = true;
-		this.statusMessage = 'Đang quét font trên máy tính...';
-		this.statusType = 'info';
+		if (!options.silent) {
+			this.statusMessage = 'Scanning local system fonts...';
+			this.statusType = 'info';
+		}
 
 		try {
 			// Query fonts with browser permission
@@ -248,17 +317,21 @@ class FontManagerState {
 				}
 			}
 
-			this.statusMessage = `Đã tìm thấy và kết nối ${sorted.length} font trên máy tính!`;
-			this.statusType = 'success';
+			if (!options.silent) {
+				this.statusMessage = `Connected ${sorted.length} local system fonts!`;
+				this.statusType = 'success';
+			}
 			editor.touch();
 			return { success: true, count: sorted.length };
 		} catch (err: unknown) {
 			const error = err as Error;
 			const isAbort = error?.name === 'AbortError' || error?.name === 'NotAllowedError';
-			this.statusMessage = isAbort
-				? 'Bạn đã từ chối hoặc đóng quyền truy cập font trên máy.'
-				: `Lỗi quét font: ${error?.message || 'Không thể truy cập font máy'}`;
-			this.statusType = 'error';
+			if (!options.silent) {
+				this.statusMessage = isAbort
+					? 'Local font access permission was denied or dismissed.'
+					: `Failed to scan local fonts: ${error?.message || 'Could not access system fonts'}`;
+				this.statusType = 'error';
+			}
 			return { success: false, count: 0, error: error?.message };
 		} finally {
 			this.isScanning = false;
@@ -273,7 +346,7 @@ class FontManagerState {
 
 		// 25MB safety limit
 		if (file.size > 25 * 1024 * 1024) {
-			throw new Error('File font quá lớn (tối đa 25MB)');
+			throw new Error('Font file is too large (maximum 25MB)');
 		}
 
 		// Extract font name from file name or use customName
@@ -299,7 +372,7 @@ class FontManagerState {
 			this.fileFonts = [...this.fileFonts, { name: fontName, fileName: file.name }];
 		}
 
-		this.statusMessage = `Đã tải thành công font "${fontName}"!`;
+		this.statusMessage = `Successfully loaded font "${fontName}"!`;
 		this.statusType = 'success';
 		editor.touch();
 		return fontName;
@@ -311,7 +384,7 @@ class FontManagerState {
 	async removeFontFile(fontName: string): Promise<void> {
 		this.fileFonts = this.fileFonts.filter((f) => f.name !== fontName);
 		await deleteFontFileFromDb(fontName);
-		this.statusMessage = `Đã xóa font "${fontName}".`;
+		this.statusMessage = `Removed font "${fontName}".`;
 		this.statusType = 'info';
 		editor.touch();
 	}

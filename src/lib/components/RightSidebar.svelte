@@ -284,7 +284,7 @@
 				if (node.textProps) node.textProps.fontFamily = fontName;
 			});
 		} catch (err: unknown) {
-			fontManager.statusMessage = (err as Error)?.message || 'Lỗi khi tải font';
+			fontManager.statusMessage = (err as Error)?.message || 'Error loading font file';
 			fontManager.statusType = 'error';
 		} finally {
 			input.value = '';
@@ -3219,7 +3219,7 @@
 
 						<div class="space-y-1.5">
 							<div class="flex items-center justify-between">
-								<span class="text-[10px] font-medium text-muted-foreground">Font gia đình</span>
+								<span class="text-[10px] font-medium text-muted-foreground">Font Family</span>
 								<button
 									type="button"
 									class="text-[10px] text-muted-foreground hover:text-foreground underline underline-offset-2 transition-colors"
@@ -3227,7 +3227,7 @@
 										customFontInputMode = !customFontInputMode;
 									}}
 								>
-									{customFontInputMode ? 'Chọn danh sách' : 'Nhập tên khác...'}
+									{customFontInputMode ? 'Select from list' : 'Enter custom...'}
 								</button>
 							</div>
 
@@ -3237,10 +3237,10 @@
 										type="text"
 										value={selected.textProps.fontFamily}
 										list="font-family-datalist"
-										placeholder="Ví dụ: Arial, Segoe UI, Roboto..."
+										placeholder="e.g. Arial, Segoe UI, Roboto..."
 										onchange={(e) => handleCustomFontSubmit(e.currentTarget.value)}
 										class="h-8 font-mono text-xs"
-										aria-label="Tên font tùy chỉnh"
+										aria-label="Custom font name"
 									/>
 									<datalist id="font-family-datalist">
 										{#each fontManager.allFontNames as f}
@@ -3252,6 +3252,11 @@
 								<div class="relative">
 									<select
 										value={selected.textProps.fontFamily}
+										onfocus={() => {
+											if (fontManager.scannedLocalFonts.length === 0) {
+												fontManager.autoScan();
+											}
+										}}
 										onchange={(e) => {
 											const val = e.currentTarget.value;
 											if (val === '__custom_prompt__') {
@@ -3265,14 +3270,14 @@
 										class="select-field pr-7 text-xs"
 										aria-label="Font family"
 									>
-										<optgroup label="Font mặc định">
+										<optgroup label="Default Fonts">
 											{#each BUILT_IN_FONTS as font}
 												<option value={font}>{font}</option>
 											{/each}
 										</optgroup>
 
 										{#if fontManager.fileFonts.length > 0}
-											<optgroup label="Font từ file máy tính ({fontManager.fileFonts.length})">
+											<optgroup label="Uploaded Font Files ({fontManager.fileFonts.length})">
 												{#each fontManager.fileFonts as f}
 													<option value={f.name}>{f.name}</option>
 												{/each}
@@ -3280,7 +3285,7 @@
 										{/if}
 
 										{#if fontManager.scannedLocalFonts.length > 0}
-											<optgroup label="Font trên máy tính ({fontManager.scannedLocalFonts.length})">
+											<optgroup label="System / Local Fonts ({fontManager.scannedLocalFonts.length})">
 												{#each fontManager.scannedLocalFonts as font}
 													<option value={font}>{font}</option>
 												{/each}
@@ -3288,40 +3293,40 @@
 										{/if}
 
 										{#if fontManager.customNames.length > 0}
-											<optgroup label="Font tùy chỉnh đã dùng">
+											<optgroup label="Recent Custom Fonts">
 												{#each fontManager.customNames as font}
 													<option value={font}>{font}</option>
 												{/each}
 											</optgroup>
 										{/if}
 
-										<optgroup label="Font hệ thống phổ biến">
+										<optgroup label="Popular System Fonts">
 											{#each CURATED_SYSTEM_FONTS as font}
 												<option value={font}>{font}</option>
 											{/each}
 										</optgroup>
 
-										<option value="__custom_prompt__">+ Nhập tên font khác...</option>
+										<option value="__custom_prompt__">+ Enter custom font name...</option>
 									</select>
 									<ChevronDown class="pointer-events-none absolute right-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
 								</div>
 							{/if}
 
-							<!-- Hàng nút thao tác font máy tính & tải file -->
+							<!-- Action buttons for scanning local fonts & uploading font files -->
 							<div class="flex items-center gap-1.5 pt-0.5">
 								<button
 									type="button"
 									onclick={() => fontManager.scanLocalFonts()}
 									disabled={fontManager.isScanning}
 									class="flex-1 flex items-center justify-center gap-1.5 h-7 rounded-md border border-border bg-muted/60 hover:bg-muted text-[10px] font-medium text-foreground transition-colors disabled:opacity-50"
-									title="Quét danh sách font cài sẵn trên máy tính của bạn (hỗ trợ Chrome/Edge/Chromium)"
+									title="Scan fonts installed on your computer (Chrome / Edge / Chromium)"
 								>
 									{#if fontManager.isScanning}
 										<Loader2 class="size-3 animate-spin text-muted-foreground" />
-										<span>Đang quét...</span>
+										<span>Scanning...</span>
 									{:else}
 										<Laptop class="size-3 text-muted-foreground" />
-										<span>{fontManager.localFontCount > 0 ? `Đã quét (${fontManager.localFontCount})` : 'Quét font máy'}</span>
+										<span>{fontManager.localFontCount > 0 ? `Rescan (${fontManager.localFontCount})` : 'Scan Local Fonts'}</span>
 									{/if}
 								</button>
 
@@ -3336,16 +3341,16 @@
 									type="button"
 									onclick={() => fontFileInput?.click()}
 									class="flex-1 flex items-center justify-center gap-1.5 h-7 rounded-md border border-border bg-muted/60 hover:bg-muted text-[10px] font-medium text-foreground transition-colors"
-									title="Tải font file (.ttf, .otf, .woff, .woff2) từ máy tính - lưu vào trình duyệt"
+									title="Upload font file (.ttf, .otf, .woff, .woff2) - saved locally in browser"
 								>
 									<FileUp class="size-3 text-muted-foreground" />
-									<span>Thêm file font</span>
+									<span>Upload Font</span>
 								</button>
 							</div>
 
 							{#if fontManager.fileFonts.length > 0}
 								<div class="space-y-1 pt-0.5">
-									<span class="block text-[9px] text-muted-foreground">Font file đã nạp ({fontManager.fileFonts.length}):</span>
+									<span class="block text-[9px] text-muted-foreground">Uploaded font files ({fontManager.fileFonts.length}):</span>
 									<div class="flex flex-wrap gap-1">
 										{#each fontManager.fileFonts as f (f.name)}
 											<div class="inline-flex items-center gap-1 rounded-md bg-secondary/80 px-1.5 py-0.5 text-[10px] font-mono border border-border">
@@ -3363,7 +3368,7 @@
 													type="button"
 													class="text-muted-foreground hover:text-destructive"
 													onclick={() => fontManager.removeFontFile(f.name)}
-													title="Xóa font file này khỏi bộ nhớ"
+													title="Remove font file from storage"
 												>
 													<Trash2 class="size-2.5" />
 												</button>
@@ -3386,7 +3391,7 @@
 										type="button"
 										onclick={() => fontManager.clearStatus()}
 										class="text-muted-foreground hover:text-foreground shrink-0"
-										aria-label="Đóng thông báo"
+										aria-label="Dismiss notice"
 									>
 										<X class="size-3" />
 									</button>
