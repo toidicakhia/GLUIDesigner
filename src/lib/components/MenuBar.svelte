@@ -1,6 +1,12 @@
 <script lang="ts">
 	import { editor } from '$lib/stores/editor.svelte';
 	import { theme } from '$lib/stores/theme.svelte';
+	import {
+		exportDocumentJson,
+		exportKotlinFile,
+		exportJavaFile,
+		exportPngFile,
+	} from '$lib/utils/exportFiles';
 	import Button from '$lib/components/ui/button/button.svelte';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
 
@@ -35,6 +41,11 @@
 				disabled?: boolean;
 				danger?: boolean;
 				run: () => void;
+		  }
+		| {
+				kind: 'submenu';
+				label: string;
+				items: MenuEntry[];
 		  };
 
 	interface Menu {
@@ -72,6 +83,16 @@
 			items: [
 				{ kind: 'action', label: 'Import document…', shortcut: 'Ctrl+O', run: onImport },
 				{ kind: 'action', label: 'Export…', shortcut: 'Ctrl+E', run: onExport },
+				{
+					kind: 'submenu',
+					label: 'Export to file',
+					items: [
+						{ kind: 'action', label: 'Kotlin screen (.kt)', run: exportKotlinFile },
+						{ kind: 'action', label: 'Java GuiScreen (.java)', run: exportJavaFile },
+						{ kind: 'action', label: 'Document JSON (.json)', run: exportDocumentJson },
+						{ kind: 'action', label: 'Rendered PNG (.png)', run: () => void exportPngFile() },
+					],
+				},
 				{ kind: 'separator' },
 				{ kind: 'action', label: 'Save session', shortcut: 'Ctrl+S', run: onSave },
 				{ kind: 'action', label: 'Download document JSON', run: onDownload },
@@ -463,6 +484,39 @@
 							>
 								{entry.label}
 							</DropdownMenu.Label>
+						{:else if entry.kind === 'submenu'}
+							<DropdownMenu.Sub>
+								<DropdownMenu.SubTrigger class="ps-menu-item text-[11px]">
+									<span class="truncate">{entry.label}</span>
+								</DropdownMenu.SubTrigger>
+								<DropdownMenu.SubContent class="ps-menu-surface !w-auto outline-none ring-0">
+									{#each entry.items as subEntry}
+										{#if subEntry.kind === 'separator'}
+											<DropdownMenu.Separator class="bg-ps-border" />
+										{:else if subEntry.kind === 'heading'}
+											<DropdownMenu.Label
+												class="px-2 pb-0.5 pt-1 text-[9px] font-medium uppercase tracking-wider text-ps-muted"
+											>
+												{subEntry.label}
+											</DropdownMenu.Label>
+										{:else if subEntry.kind === 'action'}
+											<DropdownMenu.Item
+												disabled={subEntry.disabled}
+												variant={subEntry.danger ? 'destructive' : 'default'}
+												class="ps-menu-item text-[11px] {subEntry.danger ? 'font-medium' : ''}"
+												onSelect={() => subEntry.run()}
+											>
+												<span class="truncate">{subEntry.label}</span>
+												{#if subEntry.shortcut}
+													<DropdownMenu.Shortcut class="ps-menu-shortcut text-[10px]">
+														{subEntry.shortcut}
+													</DropdownMenu.Shortcut>
+												{/if}
+											</DropdownMenu.Item>
+										{/if}
+									{/each}
+								</DropdownMenu.SubContent>
+							</DropdownMenu.Sub>
 						{:else if entry.checked !== undefined}
 							<DropdownMenu.CheckboxItem
 								checked={entry.checked}

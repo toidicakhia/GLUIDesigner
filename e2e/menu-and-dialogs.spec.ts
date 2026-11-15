@@ -108,4 +108,18 @@ test.describe('Menu Bar, Command Palette & Modal Dialogs', () => {
 		await confirmDialog.getByRole('button', { name: 'Cancel' }).click();
 		await expect(confirmDialog).not.toBeVisible();
 	});
+
+	test('opens File menu and exposes Export to file options', async ({ page }) => {
+		const fileMenu = page.getByRole('button', { name: 'File', exact: true });
+		await fileMenu.click();
+
+		const exportSubTrigger = page.locator('[data-slot="dropdown-menu-sub-trigger"]', { hasText: 'Export to file' });
+		await expect(exportSubTrigger).toBeVisible();
+		await exportSubTrigger.hover();
+
+		await expect(page.getByRole('menuitem', { name: /Kotlin screen/ })).toBeVisible();
+		await expect(page.getByRole('menuitem', { name: /Java GuiScreen/ })).toBeVisible();
+		await expect(page.getByRole('menuitem', { name: /Document JSON/ })).toBeVisible();
+		await expect(page.getByRole('menuitem', { name: /Rendered PNG/ })).toBeVisible();
+	});
 });

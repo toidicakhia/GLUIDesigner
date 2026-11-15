@@ -23,11 +23,13 @@
 		Copy,
 		Download,
 		Eye,
+		FileCode,
 		Frame,
 		Grid,
 		Group,
 		Hand,
 		History,
+		ImageDown,
 		Lock,
 		Magnet,
 		Maximize2,
@@ -48,6 +50,12 @@
 		Upload,
 		ZoomIn,
 	} from '@lucide/svelte';
+	import {
+		exportDocumentJson,
+		exportKotlinFile,
+		exportJavaFile,
+		exportPngFile,
+	} from '$lib/utils/exportFiles';
 
 	interface Props {
 		open: boolean;
@@ -314,7 +322,36 @@
 				id: 'document:export',
 				label: 'Export code or PNG…',
 				icon: Download,
+				hint: 'Ctrl E',
 				run: onExport,
+			}),
+			documentCommands({
+				id: 'document:export-kt',
+				label: 'Export: Kotlin screen (.kt)',
+				icon: FileCode,
+				keywords: 'kotlin nanovg code export download',
+				run: exportKotlinFile,
+			}),
+			documentCommands({
+				id: 'document:export-java',
+				label: 'Export: Java GuiScreen (.java)',
+				icon: FileCode,
+				keywords: 'java opengl minecraft code export download',
+				run: exportJavaFile,
+			}),
+			documentCommands({
+				id: 'document:export-json',
+				label: 'Export: Document JSON (.json)',
+				icon: Download,
+				keywords: 'json document backup export download',
+				run: exportDocumentJson,
+			}),
+			documentCommands({
+				id: 'document:export-png',
+				label: 'Export: Rendered PNG (.png)',
+				icon: ImageDown,
+				keywords: 'png image picture screenshot export download',
+				run: () => void exportPngFile(),
 			})
 		);
 

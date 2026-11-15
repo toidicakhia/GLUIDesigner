@@ -18,6 +18,7 @@
 	import { editor } from '$lib/stores/editor.svelte';
 	import { theme } from '$lib/stores/theme.svelte';
 	import { fontManager } from '$lib/stores/fonts.svelte';
+	import { exportDocumentJson } from '$lib/utils/exportFiles';
 	import { Sliders, TriangleAlert, X } from '@lucide/svelte';
 
 	let isExportOpen = $state(false);
@@ -51,19 +52,7 @@
 	}
 
 	function downloadDocument() {
-		const blob = new Blob([JSON.stringify(editor.exportDocument(), null, 2)], {
-			type: 'application/json',
-		});
-		const url = URL.createObjectURL(blob);
-		const link = document.createElement('a');
-		const base = editor.documentName
-			.trim()
-			.replace(/[^a-z0-9]+/gi, '-')
-			.replace(/^-|-$/g, '');
-		link.href = url;
-		link.download = `${base || 'gl-ui-document'}.json`;
-		link.click();
-		setTimeout(() => URL.revokeObjectURL(url), 1000);
+		exportDocumentJson();
 	}
 
 	function restoreBackup() {
