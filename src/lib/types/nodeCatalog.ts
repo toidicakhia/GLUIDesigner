@@ -11,7 +11,8 @@ export interface NodeCatalogEntry {
 export const NODE_CATALOG: Record<NodeType, NodeCatalogEntry> = {
 	frame: { label: 'Frame', description: 'Outline container for grouping elements', group: 'Layout' },
 	panel: { label: 'Window / Panel', description: 'Container with border and shadow', group: 'Layout' },
-	rect: { label: 'Rounded rect', description: 'Shape with custom radius and fill', group: 'Layout' },
+	rect: { label: 'Rectangle', description: 'Sharp rectangle with 90° corners', group: 'Layout' },
+	roundedRect: { label: 'Rounded rect', description: 'Shape with custom radius and fill', group: 'Layout' },
 	divider: { label: 'Divider', description: 'Hairline separator between rows', group: 'Layout' },
 	text: { label: 'Minecraft text', description: 'Label with § color codes', group: 'Content' },
 	image: { label: 'Image / Texture', description: 'PNG texture, sprite or icon', group: 'Content' },
@@ -76,7 +77,7 @@ export const NODE_CATALOG: Record<NodeType, NodeCatalogEntry> = {
 };
 
 export const PALETTE_GROUPS: { title: NodeGroup; types: NodeType[] }[] = [
-	{ title: 'Layout', types: ['frame', 'panel', 'rect', 'divider', 'glass'] },
+	{ title: 'Layout', types: ['frame', 'panel', 'rect', 'roundedRect', 'divider', 'glass'] },
 	{ title: 'Content', types: ['text', 'image', 'svg', 'button', 'badge', 'keybind'] },
 	{
 		title: 'Controls',

@@ -21,7 +21,7 @@ describe('Node Factory (nodeFactory.ts)', () => {
 		expect(id1).not.toBe(id2);
 	});
 
-	it('creates fully populated defaults for all 29 node types', () => {
+	it('creates fully populated defaults for all 30 node types', () => {
 		for (const type of NODE_TYPES) {
 			const node = createNode(type);
 			expect(node.id).toBeDefined();
@@ -87,6 +87,15 @@ describe('Node Factory (nodeFactory.ts)', () => {
 					break;
 			}
 		}
+
+		// Sharp rectangle vs rounded rectangle defaults
+		const rect = createNode('rect');
+		expect(rect.name).toBe('Rectangle');
+		expect(rect.style.radius).toEqual([0, 0, 0, 0]);
+
+		const roundedRect = createNode('roundedRect');
+		expect(roundedRect.name).toBe('Rounded Rect');
+		expect(roundedRect.style.radius).toEqual([6, 6, 6, 6]);
 	});
 });
 

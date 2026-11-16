@@ -609,17 +609,30 @@ export function createNode(type: NodeType): UINode {
 				children: [],
 			};
 
+		case 'roundedRect':
+			return {
+				id,
+				name: 'Rounded Rect',
+				type,
+				visible: true,
+				locked: false,
+				transform: { x: 50, y: 50, width: 100, height: 60 },
+				anchors: defaultAnchors(),
+				style: style({ fillColor: '#2c2c2c', radius: [6, 6, 6, 6] }),
+				children: [],
+			};
+
 		case 'rect':
 		default:
 			return {
 				id,
-				name: 'Rounded Rect',
+				name: 'Rectangle',
 				type: 'rect',
 				visible: true,
 				locked: false,
 				transform: { x: 50, y: 50, width: 100, height: 60 },
 				anchors: defaultAnchors(),
-				style: style({ fillColor: '#2c2c2c' }),
+				style: style({ fillColor: '#2c2c2c', radius: [0, 0, 0, 0] }),
 				children: [],
 			};
 	}

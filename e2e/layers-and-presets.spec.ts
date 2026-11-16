@@ -106,4 +106,29 @@ test.describe('Left Sidebar: Layers, Components & Presets', () => {
 		const afterDelCount = await leftSidebar.locator('[role="treeitem"]').count();
 		expect(afterDelCount).toBe(1);
 	});
+
+	test('adds sharp Rectangle and Rounded rect from Assets tab', async ({ page }) => {
+		const leftSidebar = page.locator('aside').first();
+
+		// Open Assets tab
+		await leftSidebar.getByRole('tab', { name: 'Assets' }).click();
+		const assetsPanel = leftSidebar.getByRole('tabpanel', { name: 'Assets' });
+
+		// Click sharp Rectangle button
+		const rectBtn = assetsPanel.getByRole('button', { name: 'Rectangle' }).first();
+		await expect(rectBtn).toBeVisible();
+		await rectBtn.click();
+
+		// Click Rounded rect button
+		const roundedRectBtn = assetsPanel.getByRole('button', { name: 'Rounded rect' }).first();
+		await expect(roundedRectBtn).toBeVisible();
+		await roundedRectBtn.click();
+
+		// Switch to Layers tab and verify both exist
+		await leftSidebar.getByRole('tab', { name: 'Layers' }).click();
+		const items = leftSidebar.locator('[role="treeitem"]');
+		await expect(items).toHaveCount(2);
+		await expect(items.filter({ hasText: 'Rectangle' }).first()).toBeVisible();
+		await expect(items.filter({ hasText: 'Rounded Rect' }).first()).toBeVisible();
+	});
 });

@@ -2,6 +2,7 @@ export type NodeType =
 	| 'frame'
 	| 'panel'
 	| 'rect'
+	| 'roundedRect'
 	| 'divider'
 	| 'text'
 	| 'image'
@@ -32,6 +33,7 @@ export const NODE_TYPES: NodeType[] = [
 	'frame',
 	'panel',
 	'rect',
+	'roundedRect',
 	'divider',
 	'text',
 	'image',
