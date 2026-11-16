@@ -18,6 +18,9 @@
 				{ label: 'Zoom at cursor', keys: ['Scroll'] },
 				{ label: 'Zoom in / out', keys: ['Ctrl +', 'Ctrl -'] },
 				{ label: 'Reset zoom', keys: ['Ctrl 0'] },
+				{ label: 'Zoom to selection', keys: ['Shift 2'] },
+				{ label: 'Keep aspect ratio while resizing', keys: ['Shift + drag handle'] },
+				{ label: 'Resize from the centre', keys: ['Alt + drag handle'] },
 			],
 		},
 		{
@@ -40,6 +43,7 @@
 				{ label: 'Delete selection', keys: ['Delete', 'Backspace'] },
 				{ label: 'Nudge 1px / 5px', keys: ['Arrows', 'Shift Arrows'] },
 				{ label: 'Forward / backward', keys: ['Ctrl ]', 'Ctrl ['] },
+				{ label: 'Rename layer', keys: ['F2'] },
 				{ label: 'Save session', keys: ['Ctrl S'] },
 			],
 		},

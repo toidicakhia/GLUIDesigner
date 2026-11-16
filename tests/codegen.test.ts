@@ -139,4 +139,19 @@ describe('Fidelity Analysis (fidelity.ts)', () => {
 		const issues = analyzeFidelity([rotated], 'kotlin');
 		expect(issues.some((i) => i.losses.includes('rotation is not emitted'))).toBe(true);
 	});
+
+	it('warns about anchors that are not emitted', () => {
+		const anchored = createNode('panel');
+		anchored.anchors = { horizontal: 'center', vertical: 'middle' };
+
+		const kotlinIssues = analyzeFidelity([anchored], 'kotlin');
+		expect(
+			kotlinIssues.some((i) => i.losses.includes('anchors are resolved at design time and not emitted'))
+		).toBe(true);
+
+		const vanillaIssues = analyzeFidelity([anchored], 'vanilla');
+		expect(
+			vanillaIssues.some((i) => i.losses.includes('anchors are resolved at design time and not emitted'))
+		).toBe(true);
+	});
 });

@@ -92,6 +92,12 @@
 	const selected = $derived(editor.selectedNode);
 	const selectedCount = $derived(editor.selectedIds.length);
 	const canUngroup = $derived(editor.selectedNodes.some((node) => node.group === true));
+	const selectionOpacity = $derived.by(() => {
+		const values = new Set(
+			editor.topLevelSelectedNodes().map((node) => Math.round((node.style.opacity ?? 1) * 100))
+		);
+		return values.size === 1 ? [...values][0] : null;
+	});
 	const alignTarget = $derived(
 		selected && editor.findParent(selected.id)?.parent ? 'parent' : 'screen'
 	);
@@ -126,6 +132,14 @@
 
 	onDestroy(() => {
 		if (svgTimer) clearTimeout(svgTimer);
+	});
+
+	// Focus the content field when the canvas asks for it.
+	$effect(() => {
+		void editor.textContentFocusRequest;
+		if (!selected || selected.type !== 'text' || !selected.textProps) return;
+		contentEl?.focus();
+		contentEl?.select();
 	});
 
 	const componentTypes = [
@@ -630,6 +644,26 @@
 									</Button>
 								</div>
 							</div>
+						</div>
+					</InspectorSection>
+
+					<InspectorSection title="Appearance" icon={Paintbrush}>
+						<div class="space-y-1">
+							<div class="flex items-center justify-between text-[10px] text-muted-foreground">
+								<span class="font-medium">Opacity</span>
+								<span class="font-mono tabular-nums">
+									{selectionOpacity === null ? 'Mixed' : `${selectionOpacity}%`}
+								</span>
+							</div>
+							<Slider
+								type="single"
+								min={0}
+								max={100}
+								step={1}
+								value={selectionOpacity ?? 100}
+								onValueChange={(value) => editor.setSelectedOpacity(value / 100)}
+								aria-label="Selection opacity"
+							/>
 						</div>
 					</InspectorSection>
 

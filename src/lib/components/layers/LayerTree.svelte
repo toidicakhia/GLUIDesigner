@@ -23,6 +23,7 @@
 	let renamingId = $state<string | null>(null);
 	let renameValue = $state('');
 	let dragId = $state<string | null>(null);
+	let rangeAnchorId = $state<string | null>(null);
 	let dropTarget = $state<{ id: string; position: 'before' | 'after' | 'inside' } | null>(
 		null
 	);
@@ -128,6 +129,47 @@
 			cancelRename();
 		}
 	}
+
+	/** Visible rows in display order, used for shift-range selection. */
+	function visibleOrder(): UINode[] {
+		const order: UINode[] = [];
+		const walk = (list: UINode[]) => {
+			for (const node of [...list].reverse()) {
+				order.push(node);
+				if (expanded.has(node.id)) walk(node.children);
+			}
+		};
+		walk(nodes);
+		return order;
+	}
+
+	function handleSelect(event: MouseEvent, node: UINode) {
+		if (!event.shiftKey) {
+			editor.selectNode(node.id);
+			rangeAnchorId = node.id;
+			return;
+		}
+		const order = visibleOrder();
+		const anchorIndex = order.findIndex((item) => item.id === rangeAnchorId);
+		const targetIndex = order.findIndex((item) => item.id === node.id);
+		if (anchorIndex === -1 || targetIndex === -1) {
+			editor.selectNode(node.id, true);
+			rangeAnchorId = node.id;
+			return;
+		}
+		const start = Math.min(anchorIndex, targetIndex);
+		const end = Math.max(anchorIndex, targetIndex);
+		editor.setSelection(order.slice(start, end + 1).map((item) => item.id), node.id);
+	}
+
+	// Rename when the canvas asks for it (F2).
+	$effect(() => {
+		const id = editor.renameRequestId;
+		if (!id) return;
+		editor.renameRequestId = null;
+		const node = editor.findNode(id);
+		if (node) startRename(node);
+	});
 </script>
 
 {#snippet layerList(list: UINode[])}
@@ -182,13 +224,7 @@
 									</div>
 								{:else}
 									<button
-							onclick={(event) => {
-								if (event.shiftKey || event.metaKey || event.ctrlKey) {
-									editor.selectNode(node.id, true);
-								} else {
-									editor.selectNode(node.id);
-								}
-							}}
+							onclick={(event) => handleSelect(event, node)}
 									ondblclick={(event) => {
 										event.stopPropagation();
 										startRename(node);

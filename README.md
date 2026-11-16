@@ -45,15 +45,21 @@
   - Screen-constant handles and a live `W × H` dimension tag at every zoom level.
   - Edge-based grid snapping, adaptive handles for tiny nodes and hover cursors.
   - Arrow key nudging (1px default, 5px with `Shift`).
+  - `Shift` keeps the aspect ratio and `Alt` resizes from the centre while dragging a handle.
+  - A rotate handle above the node turns it in place; `Shift` snaps to 15° steps.
+  - Rotated nodes resize along their own axes, with the opposite edge anchored.
 - **Layer Tree**:
   - Recursive, collapsible tree for deeply nested panels, cards and labels.
   - Per-layer visibility, lock, duplicate and delete, with expand/collapse-all controls.
-  - Double-click a layer name to rename it inline.
+  - Double-click a layer name to rename it inline, or press `F2` for the selected layer.
+  - Shift-click a row to select the whole range between the last click and that row.
   - Drag a layer onto a frame/panel to reparent it, or near a row edge to reorder.
   - Align to parent/screen, plus bring-forward/back and to-front/to-back ordering.
 - **Multi-Selection & Groups**:
   - Ctrl/Shift-click or marquee-drag to select multiple root elements.
+  - A single bounding-box gizmo resizes the whole selection proportionally.
   - Multi-drag, nudge, duplicate, copy/cut/paste, delete and alignment across the selection.
+  - A shared opacity slider applies to every selected layer.
   - Distribute horizontally/vertically with equal gaps.
   - Group (`Ctrl+G`) and ungroup (`Ctrl+Shift+G`) without changing absolute positions.
 - **Editing Workflow**:
@@ -124,6 +130,8 @@
 | Pan | Space-drag / middle-drag / Alt-drag on empty canvas |
 | Zoom | Scroll (at cursor), `Ctrl` `+` / `-` |
 | Reset zoom / fit screen | `Ctrl+0` / toolbar button |
+| Zoom to selection | `Shift+2` |
+| Keep aspect ratio / resize from centre | `Shift` / `Alt` while dragging a handle |
 | Rulers | `Shift+R` |
 | Command palette | `Ctrl+K` |
 | Undo / redo | `Ctrl+Z` / `Ctrl+Shift+Z` |
@@ -134,6 +142,7 @@
 | Preview / exit preview | `Ctrl+Shift+P` / `Esc` |
 | Nudge 1px / 5px | Arrows / `Shift` + arrows |
 | Forward / backward | `Ctrl+]` / `Ctrl+[` |
+| Rename layer | `F2` |
 | Save session | `Ctrl+S` |
 | Import document | `Ctrl+O` |
 | Shortcut sheet | `?` |

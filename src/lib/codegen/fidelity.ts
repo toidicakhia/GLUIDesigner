@@ -22,6 +22,10 @@ function rotationOf(node: UINode): number {
 function hasRoundedCorners(node: UINode): boolean {
 	return node.style.radius.some((radius) => radius > 0);
 }
+/** True when the node uses an anchor other than the top-left default. */
+function hasCustomAnchors(node: UINode): boolean {
+	return node.anchors.horizontal !== 'left' || node.anchors.vertical !== 'top';
+}
 
 function hasUniformRadius(node: UINode): boolean {
 	const [tl, tr, br, bl] = node.style.radius;
@@ -108,6 +112,7 @@ function imagePathLosses(node: UINode, losses: Set<string>) {
 function kotlinLosses(node: UINode, alpha: number): string[] {
 	const losses = new Set<string>();
 	if (rotationOf(node) !== 0) losses.add('rotation is not emitted');
+	if (hasCustomAnchors(node)) losses.add('anchors are resolved at design time and not emitted');
 	if (node.style.blur?.enabled && node.style.blur.radius > 0) {
 		losses.add('layer blur is preview-only');
 	}
@@ -238,6 +243,7 @@ function kotlinLosses(node: UINode, alpha: number): string[] {
 function vanillaLosses(node: UINode): string[] {
 	const losses = new Set<string>();
 	if (rotationOf(node) !== 0) losses.add('rotation is not emitted');
+	if (hasCustomAnchors(node)) losses.add('anchors are resolved at design time and not emitted');
 	if (node.style.blur?.enabled && node.style.blur.radius > 0) {
 		losses.add('layer blur is preview-only');
 	}

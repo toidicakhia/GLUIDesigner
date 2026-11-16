@@ -146,6 +146,42 @@ describe('Editor Store Advanced Hierarchy, Manipulation & Anchoring', () => {
 			expect(Number.isFinite(editor.findNode(rect.id)?.style.opacity)).toBe(true);
 		});
 
+		it('scaleSelectionTo scales every selected node into the new bounding box', () => {
+			const a = editor.addNodeAt('rect', { x: 0, y: 0, width: 100, height: 100 });
+			const b = editor.addNodeAt('rect', { x: 100, y: 100, width: 100, height: 100 });
+			editor.selectAll();
+
+			editor.scaleSelectionTo(
+				{ x: 0, y: 0, width: 200, height: 200 },
+				{ x: 0, y: 0, width: 400, height: 400 }
+			);
+
+			expect(editor.findNode(a.id)?.transform.width).toBe(200);
+			expect(editor.findNode(a.id)?.transform.height).toBe(200);
+			expect(editor.findNode(b.id)?.transform.x).toBe(200);
+			expect(editor.findNode(b.id)?.transform.y).toBe(200);
+			expect(editor.findNode(b.id)?.transform.width).toBe(200);
+		});
+
+		it('scaleSelectionTo keeps the relative layout of children', () => {
+			const panel = editor.addNodeAt('panel', { x: 0, y: 0, width: 200, height: 200 });
+			const child = editor.addNodeAt('button', { x: 50, y: 50, width: 100, height: 40 });
+			editor.reparentNode(child.id, panel.id, 0);
+			editor.selectNode(panel.id);
+
+			editor.scaleSelectionTo(
+				{ x: 0, y: 0, width: 200, height: 200 },
+				{ x: 0, y: 0, width: 400, height: 400 }
+			);
+
+			const scaledPanel = editor.findNode(panel.id);
+			const scaledChild = editor.findNode(child.id);
+			expect(scaledPanel?.transform.width).toBe(400);
+			expect(scaledChild?.transform.x).toBe(100);
+			expect(scaledChild?.transform.y).toBe(100);
+			expect(scaledChild?.transform.width).toBe(200);
+		});
+
 		it('moveNode and moveSelectedBy guard against NaN or non-finite inputs', () => {
 			const rect = editor.addNodeSmart('rect');
 			editor.selectNode(rect.id);

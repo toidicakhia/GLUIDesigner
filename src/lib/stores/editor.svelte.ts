@@ -113,6 +113,10 @@ class EditorState {
 	} | null>(null);
 	/** Node whose keyframes should be revealed the next time the timeline opens. */
 	timelineFocusId = $state<string | null>(null);
+	/** Increments to ask the inspector to focus the text content field. */
+	textContentFocusRequest = $state(0);
+	/** Node whose name should be edited in the layers panel. */
+	renameRequestId = $state<string | null>(null);
 	/** Current animation playhead, in milliseconds. */
 	playhead = $state(0);
 	/** Repeat editor playback instead of stopping at the last animation. */
@@ -1386,6 +1390,96 @@ class EditorState {
 		if (record) this.recordHistory(false, `move:${key}`);
 		for (const node of nodes) this.offsetSubtree(node, dx, dy);
 		this.touch();
+	}
+
+	/**
+	 * Scales the selection from one bounding box to another.
+	 * `from` must describe the current selection bounds, `to` the new ones.
+	 */
+	scaleSelectionTo(
+		from: { x: number; y: number; width: number; height: number },
+		to: { x: number; y: number; width: number; height: number }
+	) {
+		const nodes = this.topLevelSelectedNodes().filter((node) => !node.locked);
+		if (nodes.length === 0) return;
+		if (from.width <= 0 || from.height <= 0) return;
+		if (to.width <= 0 || to.height <= 0) return;
+
+		const scaleX = to.width / from.width;
+		const scaleY = to.height / from.height;
+		const key = nodes
+			.map((node) => node.id)
+			.sort()
+			.join(',');
+		this.recordHistory(false, `scale:${key}`);
+
+		// Child coordinates are absolute, so each child scales around its own
+		// parent to keep the relative layout intact.
+		const applyScale = (
+			node: UINode,
+			originOldX: number,
+			originOldY: number,
+			originNewX: number,
+			originNewY: number
+		) => {
+			if (node.locked) return;
+			const { x, y, width, height } = node.transform;
+			const newX = originNewX + (x - originOldX) * scaleX;
+			const newY = originNewY + (y - originOldY) * scaleY;
+			node.transform.x = newX;
+			node.transform.y = newY;
+			node.transform.width = Math.max(1, width * scaleX);
+			node.transform.height = Math.max(1, height * scaleY);
+			for (const child of node.children) applyScale(child, x, y, newX, newY);
+		};
+		for (const node of nodes) applyScale(node, from.x, from.y, to.x, to.y);
+		this.touch();
+	}
+
+	/** Asks the inspector to focus the text content field of a node. */
+	focusTextContent(nodeId: string) {
+		const node = this.findNode(nodeId);
+		if (!node || node.type !== 'text' || !node.textProps) return;
+		this.selectNode(nodeId);
+		this.textContentFocusRequest++;
+	}
+
+	/** Asks the layers panel to start renaming a node. */
+	requestRename(nodeId: string) {
+		if (!this.findNode(nodeId)) return;
+		this.renameRequestId = nodeId;
+	}
+
+	/**
+	 * World-space centre of a node, accounting for rotated ancestors.
+	 * Ancestors are applied outermost first, matching the render order.
+	 */
+	worldCenterOf(nodeId: string): { x: number; y: number } | null {
+		const node = this.findNode(nodeId);
+		if (!node) return null;
+		let cx = node.transform.x + node.transform.width / 2;
+		let cy = node.transform.y + node.transform.height / 2;
+
+		const chain: UINode[] = [];
+		let current: UINode = node;
+		for (;;) {
+			const location = this.findParent(current.id);
+			const parent = location?.parent;
+			if (!parent) break;
+			chain.push(parent);
+			current = parent;
+		}
+		for (const ancestor of chain) {
+			const radians = ((ancestor.transform.rotation ?? 0) * Math.PI) / 180;
+			if (radians === 0) continue;
+			const acx = ancestor.transform.x + ancestor.transform.width / 2;
+			const acy = ancestor.transform.y + ancestor.transform.height / 2;
+			const dx = cx - acx;
+			const dy = cy - acy;
+			cx = acx + dx * Math.cos(radians) - dy * Math.sin(radians);
+			cy = acy + dx * Math.sin(radians) + dy * Math.cos(radians);
+		}
+		return { x: cx, y: cy };
 	}
 
 	/** Duplicates every top-level selected node and selects the copies. */

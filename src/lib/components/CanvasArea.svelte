@@ -4,6 +4,7 @@
 	import { theme } from '$lib/stores/theme.svelte';
 	import type { UINode } from '$lib/types/schema';
 	import { CanvasRenderer, type HandleType } from '$lib/canvas/renderer';
+	import { computeSnappedResize, computeRotatedResize } from '$lib/canvas/resize';
 	import CanvasContextMenu from '$lib/components/CanvasContextMenu.svelte';
 	import type { ContextMenuItem } from '$lib/types/contextMenu';
 	import { downloadDataUrl, rasterizeSvg } from '$lib/utils/svg';
@@ -44,6 +45,7 @@
 	let activeHandle = $state<HandleType | null>(null);
 	let spaceDown = $state(false);
 	let cursor = $state('default');
+	let hoveredId = $state<string | null>(null);
 
 	let draft = $state<Draft | null>(null);
 	let marquee = $state<Marquee | null>(null);
@@ -57,6 +59,16 @@
 	let draftStartY = 0;
 	let intendedParentId: string | null = null;
 	let dragTargets: SnapTargets = { xs: [], ys: [] };
+	let groupResize: {
+		handle: HandleType;
+		source: { x: number; y: number; width: number; height: number };
+		applied: { x: number; y: number; width: number; height: number };
+	} | null = null;
+
+	let rotateStartAngle = 0;
+	let rotateStartPointerAngle = 0;
+	let startPointerWorldX = 0;
+	let startPointerWorldY = 0;
 
 	let startMouseX = 0;
 	let startMouseY = 0;
@@ -91,6 +103,7 @@
 		b: 'ns-resize',
 		l: 'ew-resize',
 		r: 'ew-resize',
+		rotate: 'grab',
 	};
 
 	function getCanvasCoords(e: MouseEvent) {
@@ -111,6 +124,12 @@
 		if (guides.x !== null || guides.y !== null) guides = { x: null, y: null };
 	}
 
+	/** Bounding box of a multi-node selection, used by the group gizmo. */
+	function groupBounds() {
+		if (editor.selectedIds.length < 2) return null;
+		return editor.selectionBounds();
+	}
+
 	let drawFrame = 0;
 
 	function drawNow() {
@@ -129,6 +148,8 @@
 			theme: theme.current,
 			showSelection: !editor.animationPreview && !editor.previewMode,
 			selectedIds: editor.selectedIds,
+			selectionBounds: groupBounds(),
+			hoveredId,
 			marquee,
 			guides,
 			animationTime: editor.playhead,
@@ -163,6 +184,7 @@
 		void editor.previewMode;
 		void editor.playhead;
 		void editor.animationActive;
+		void hoveredId;
 		void theme.current;
 		requestDraw();
 	});
@@ -276,9 +298,22 @@
 			return;
 		}
 		const { worldX, worldY } = getCanvasCoords(e);
+		const bounds = groupBounds();
+		if (bounds) {
+			const groupHandle = renderer.hitTestGroupHandle(
+				bounds,
+				worldX,
+				worldY,
+				editor.zoom
+			);
+			if (groupHandle) {
+				cursor = HANDLE_CURSORS[groupHandle];
+				return;
+			}
+		}
 		const hit = renderer.hitTest(
 			editor.nodes,
-			editor.selectedNode,
+			bounds ? null : editor.selectedNode,
 			worldX,
 			worldY,
 			editor.zoom,
@@ -290,6 +325,7 @@
 		if (hit.handle) cursor = HANDLE_CURSORS[hit.handle];
 		else if (hit.node) cursor = hit.node.locked ? 'default' : 'move';
 		else cursor = 'default';
+		hoveredId = hit.handle ? null : (hit.node?.id ?? null);
 	}
 
 	function collectSubtreeIds(node: UINode, into: Set<string>) {
@@ -500,9 +536,10 @@
 		if (e.button !== 0 || !renderer) return;
 
 		const selected = editor.selectedNode;
+		const bounds = groupBounds();
 		const hit = renderer.hitTest(
 			editor.nodes,
-			selected,
+			bounds ? null : selected,
 			worldX,
 			worldY,
 			editor.zoom,
@@ -512,6 +549,28 @@
 			}
 		);
 		const additive = e.shiftKey || e.metaKey || e.ctrlKey;
+
+		// The group gizmo replaces the per-node handles while several nodes
+		// are selected, so its handles are hit-tested first.
+		if (bounds) {
+			const groupHandle = renderer.hitTestGroupHandle(
+				bounds,
+				worldX,
+				worldY,
+				editor.zoom
+			);
+			if (groupHandle) {
+				e.preventDefault();
+				groupResize = {
+					handle: groupHandle,
+					source: { ...bounds },
+					applied: { ...bounds },
+				};
+				dragTargets = collectSnapTargets(editor.topLevelSelectedNodes());
+				cursor = HANDLE_CURSORS[groupHandle];
+				return;
+			}
+		}
 
 		// Alt-drag duplicates a layer; Alt-drag on empty canvas still pans.
 		if (
@@ -531,7 +590,7 @@
 			return;
 		}
 
-		if (e.altKey) {
+		if (e.altKey && !hit.handle) {
 			e.preventDefault();
 			isPanning = true;
 			cursor = 'grabbing';
@@ -552,11 +611,19 @@
 
 		if (hit.handle) {
 			activeHandle = hit.handle;
+			startPointerWorldX = worldX;
+			startPointerWorldY = worldY;
 			if (selected) {
 				startNodeX = selected.transform.x;
 				startNodeY = selected.transform.y;
 				startNodeW = selected.transform.width;
 				startNodeH = selected.transform.height;
+				rotateStartAngle = selected.transform.rotation ?? 0;
+				const centre = editor.worldCenterOf(selected.id);
+				rotateStartPointerAngle = centre
+					? (Math.atan2(worldY - centre.y, worldX - centre.x) * 180) / Math.PI
+					: 0;
+				dragTargets = collectSnapTargets([selected]);
 				// Check if this selected node has an active scale keyframe selected
 				const kf = editor.selectedKeyframe;
 				if (kf && kf.nodeId === selected.id && kf.property === 'scale') {
@@ -730,6 +797,28 @@
 
 		const dx = (e.clientX - startMouseX) / editor.zoom;
 		const dy = (e.clientY - startMouseY) / editor.zoom;
+
+		if (groupResize) {
+			clearGuides();
+			const { rect, guides: snappedGuides } = computeSnappedResize({
+				handle: groupResize.handle,
+				start: groupResize.source,
+				dx,
+				dy,
+				keepAspect: e.shiftKey,
+				fromCenter: e.altKey,
+				gridSnap: snap,
+				guideX: editor.smartGuides ? dragTargets.xs : [],
+				guideY: editor.smartGuides ? dragTargets.ys : [],
+				threshold: 6 / editor.zoom,
+			});
+			editor.scaleSelectionTo(groupResize.applied, rect);
+			groupResize.applied = { ...rect };
+			if (snappedGuides.x !== null || snappedGuides.y !== null) guides = snappedGuides;
+			cursor = HANDLE_CURSORS[groupResize.handle];
+			return;
+		}
+
 		const dragNode = dragNodeId ? editor.findNode(dragNodeId) : selected;
 
 		if (isDraggingNode && dragNode && !dragNode.locked) {
@@ -801,38 +890,68 @@
 				return;
 			}
 
-			const MIN_SIZE = 2;
 			clearGuides();
-			editor.updateNode(selected.id, (node) => {
-				let x = startNodeX;
-				let y = startNodeY;
-				let w = startNodeW;
-				let h = startNodeH;
 
-				if (activeHandle?.includes('r')) {
-					const right = snap(startNodeX + startNodeW + dx);
-					w = Math.max(MIN_SIZE, right - startNodeX);
-				}
-				if (activeHandle?.includes('b')) {
-					const bottom = snap(startNodeY + startNodeH + dy);
-					h = Math.max(MIN_SIZE, bottom - startNodeY);
-				}
-				if (activeHandle?.includes('l')) {
-					const right = startNodeX + startNodeW;
-					x = Math.min(right - MIN_SIZE, snap(startNodeX + dx));
-					w = right - x;
-				}
-				if (activeHandle?.includes('t')) {
-					const bottom = startNodeY + startNodeH;
-					y = Math.min(bottom - MIN_SIZE, snap(startNodeY + dy));
-					h = bottom - y;
-				}
+			const nodeRotation = selected.transform.rotation ?? 0;
 
-				node.transform.x = x;
-				node.transform.y = y;
-				node.transform.width = w;
-				node.transform.height = h;
+			if (activeHandle === 'rotate') {
+				const centre = editor.worldCenterOf(selected.id);
+				if (!centre) {
+					updateHoverCursor(e);
+					return;
+				}
+				const angle = (Math.atan2(worldY - centre.y, worldX - centre.x) * 180) / Math.PI;
+				const next = (((rotateStartAngle + angle - rotateStartPointerAngle) % 360) + 360) % 360;
+				editor.updateNode(selected.id, (node) => {
+					node.transform.rotation = e.shiftKey ? Math.round(next / 15) * 15 : next;
+				});
+				cursor = 'grabbing';
+				return;
+			}
+
+			if (nodeRotation !== 0) {
+				// A rotated node resizes along its own axes.
+				const rect = computeRotatedResize({
+					handle: activeHandle,
+					start: { x: startNodeX, y: startNodeY, width: startNodeW, height: startNodeH },
+					rotation: nodeRotation,
+					startPointerX: startPointerWorldX,
+					startPointerY: startPointerWorldY,
+					pointerX: worldX,
+					pointerY: worldY,
+					keepAspect: e.shiftKey,
+					fromCenter: e.altKey,
+				});
+				editor.updateNode(selected.id, (node) => {
+					node.transform.x = rect.x;
+					node.transform.y = rect.y;
+					node.transform.width = rect.width;
+					node.transform.height = rect.height;
+				});
+				cursor = HANDLE_CURSORS[activeHandle];
+				return;
+			}
+
+			const { rect, guides: snappedGuides } = computeSnappedResize({
+				handle: activeHandle,
+				start: { x: startNodeX, y: startNodeY, width: startNodeW, height: startNodeH },
+				dx,
+				dy,
+				keepAspect: e.shiftKey,
+				fromCenter: e.altKey,
+				gridSnap: snap,
+				guideX: editor.smartGuides ? dragTargets.xs : [],
+				guideY: editor.smartGuides ? dragTargets.ys : [],
+				threshold: 6 / editor.zoom,
 			});
+
+			editor.updateNode(selected.id, (node) => {
+				node.transform.x = rect.x;
+				node.transform.y = rect.y;
+				node.transform.width = rect.width;
+				node.transform.height = rect.height;
+			});
+			if (snappedGuides.x !== null || snappedGuides.y !== null) guides = snappedGuides;
 			cursor = HANDLE_CURSORS[activeHandle];
 			return;
 		}
@@ -891,8 +1010,10 @@
 		altDrag = null;
 		dragDuplicated = false;
 		activeHandle = null;
+		groupResize = null;
 		dragKeyframeTarget = null;
 		dragTargets = { xs: [], ys: [] };
+		hoveredId = null;
 		clearGuides();
 		cursor = editor.previewMode
 			? 'grab'
@@ -918,7 +1039,11 @@
 			}
 		);
 		if (hit.node) {
-			editor.selectNode(hit.node.id);
+			if (hit.node.type === 'text' && hit.node.textProps) {
+				editor.focusTextContent(hit.node.id);
+			} else {
+				editor.selectNode(hit.node.id);
+			}
 			editor.showRightSidebar = true;
 		}
 	}
@@ -961,6 +1086,26 @@
 		editor.zoom = Math.round(zoom * 100) / 100;
 		editor.panX = (containerEl.clientWidth - screen.width * editor.zoom) / 2;
 		editor.panY = (containerEl.clientHeight - screen.height * editor.zoom) / 2;
+	}
+
+	function zoomToSelection() {
+		if (!containerEl) return;
+		const bounds = editor.selectionBounds();
+		if (!bounds || bounds.width <= 0 || bounds.height <= 0) return;
+		const padding = 80;
+		const zoom = Math.min(
+			Math.max(
+				Math.min(
+					(containerEl.clientWidth - padding) / bounds.width,
+					(containerEl.clientHeight - padding) / bounds.height
+				),
+				0.2
+			),
+			4
+		);
+		editor.zoom = Math.round(zoom * 100) / 100;
+		editor.panX = (containerEl.clientWidth - bounds.width * editor.zoom) / 2 - bounds.x * editor.zoom;
+		editor.panY = (containerEl.clientHeight - bounds.height * editor.zoom) / 2 - bounds.y * editor.zoom;
 	}
 
 	function preventMouseFocus(e: MouseEvent) {
@@ -1163,6 +1308,16 @@
 				editor.activeTool = 'text';
 				return;
 			}
+			if (e.code === 'Digit2' && e.shiftKey) {
+				e.preventDefault();
+				zoomToSelection();
+				return;
+			}
+			if (e.key === 'F2') {
+				e.preventDefault();
+				if (editor.selectedId) editor.requestRename(editor.selectedId);
+				return;
+			}
 		}
 
 		if (e.key === 'Escape') {
@@ -1250,6 +1405,7 @@
 		intendedParentId = null;
 		spaceDown = false;
 		dragTargets = { xs: [], ys: [] };
+		hoveredId = null;
 		clearGuides();
 		cursor = editor.previewMode ? 'grab' : 'default';
 	}

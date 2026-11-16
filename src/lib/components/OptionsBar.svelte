@@ -80,6 +80,9 @@
 	const selectedCount = $derived(editor.selectedIds.length);
 	const hasSelection = $derived(selectedCount > 0);
 	const canUngroup = $derived(editor.selectedNodes.some((node) => node.group === true));
+	const selectionBounds = $derived(
+		selectedCount > 1 ? editor.selectionBounds() : null
+	);
 	const isAllLocked = $derived(
 		hasSelection && editor.topLevelSelectedNodes().every((node) => node.locked)
 	);
@@ -197,6 +200,11 @@
 				<div class="flex shrink-0 items-center gap-1.5 px-1 text-[11px]">
 					<span class="font-medium">{selectedCount}</span>
 					<span class="text-ps-muted">layers selected</span>
+					{#if selectionBounds}
+						<span class="font-mono text-[10px] text-ps-muted">
+							{Math.round(selectionBounds.width)} × {Math.round(selectionBounds.height)}
+						</span>
+					{/if}
 				</div>
 			{:else}
 				<div class="flex shrink-0 items-center gap-0.5 text-[10px] text-ps-muted">

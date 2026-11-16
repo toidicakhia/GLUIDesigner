@@ -12,8 +12,17 @@ import { fitImageRect } from '../utils/imageFit';
 import { animationTransform, type AnimationTransform } from '../utils/animation';
 import { svgToDataUrl } from '../utils/svg';
 import { parseTabLabels, layoutTabs } from '../utils/tabs';
+import {
+	gizmoHandles,
+	hitGizmoHandle,
+	hitRotateHandle,
+	rotateHandlePoint,
+	ROTATE_HANDLE_RADIUS,
+	type HandleType,
+	type GizmoRect,
+} from './gizmo';
 
-export type HandleType = 'tl' | 'tr' | 'bl' | 'br' | 't' | 'b' | 'l' | 'r';
+export type { HandleType } from './gizmo';
 export type CanvasTheme = 'dark' | 'light';
 
 export interface HitResult {
@@ -36,6 +45,10 @@ export interface CanvasViewport {
 	showSelection?: boolean;
 	guides?: { x: number | null; y: number | null };
 	selectedIds?: string[];
+	/** Node under the pointer; drawn with a faint outline. */
+	hoveredId?: string | null;
+	/** Bounding box of a multi-node selection; drawn as a group gizmo. */
+	selectionBounds?: GizmoRect | null;
 	marquee?: { x: number; y: number; width: number; height: number } | null;
 	/** Animation playhead in milliseconds. */
 	animationTime?: number;
@@ -206,8 +219,23 @@ export class CanvasRenderer {
 			};
 			const selectedIds =
 				viewport.selectedIds ?? (selectedId ? [selectedId] : []);
+
+			if (viewport.hoveredId && !selectedIds.includes(viewport.hoveredId)) {
+				const hoverPath = this.findVisibleNodePath(viewport.hoveredId, nodes);
+				if (hoverPath) {
+					this.renderHoverOutline(
+						hoverPath[hoverPath.length - 1],
+						viewport.zoom,
+						palette,
+						animCtx,
+						hoverPath.slice(0, -1)
+					);
+				}
+			}
+
+			const groupBounds = viewport.selectionBounds ?? null;
 			for (const id of selectedIds) {
-				if (id === selectedId) continue;
+				if (!groupBounds && id === selectedId) continue;
 				const path = this.findVisibleNodePath(id, nodes);
 				if (path) {
 					const node = path[path.length - 1];
@@ -215,11 +243,15 @@ export class CanvasRenderer {
 					this.renderSelectionOutline(node, viewport.zoom, palette, animCtx, ancestors);
 				}
 			}
-			const selectedPath = selectedId ? this.findVisibleNodePath(selectedId, nodes) : null;
-			if (selectedPath) {
-				const selected = selectedPath[selectedPath.length - 1];
-				const ancestors = selectedPath.slice(0, -1);
-				this.renderGizmo(selected, viewport.zoom, palette, animCtx, ancestors);
+			if (groupBounds) {
+				this.renderGroupGizmo(groupBounds, viewport.zoom, palette);
+			} else {
+				const selectedPath = selectedId ? this.findVisibleNodePath(selectedId, nodes) : null;
+				if (selectedPath) {
+					const selected = selectedPath[selectedPath.length - 1];
+					const ancestors = selectedPath.slice(0, -1);
+					this.renderGizmo(selected, viewport.zoom, palette, animCtx, ancestors);
+				}
 			}
 		}
 
@@ -306,6 +338,29 @@ export class CanvasRenderer {
 		ctx.strokeStyle = palette.selection;
 		ctx.lineWidth = 1 / zoom;
 		ctx.strokeRect(x - 1, y - 1, width + 2, height + 2);
+		ctx.restore();
+	}
+
+	/** Draws a faint outline around the node under the pointer. */
+	private renderHoverOutline(
+		node: UINode,
+		zoom: number,
+		palette: CanvasPalette,
+		animation?: AnimationContext,
+		ancestors: UINode[] = []
+	) {
+		const { ctx } = this;
+		const { x, y, width, height } = node.transform;
+
+		ctx.save();
+		for (const ancestor of ancestors) {
+			this.applyNodeTransform(ancestor, animation);
+		}
+		this.applyNodeTransform(node, animation);
+		ctx.strokeStyle = palette.selection;
+		ctx.globalAlpha = 0.5;
+		ctx.lineWidth = 1 / zoom;
+		ctx.strokeRect(x - 0.5, y - 0.5, width + 1, height + 1);
 		ctx.restore();
 	}
 
@@ -1689,11 +1744,9 @@ export class CanvasRenderer {
 		ctx.lineWidth = 1.5 / zoom;
 		ctx.strokeRect(x - pad, y - pad, width + pad * 2, height + pad * 2);
 
-		const hasRotation =
-			Boolean(node.transform.rotation) ||
-			ancestors.some((a) => Boolean(a.transform.rotation));
+		const hasAncestorRotation = ancestors.some((a) => Boolean(a.transform.rotation));
 
-		if (!node.locked && !hasRotation) {
+		if (!node.locked && !hasAncestorRotation) {
 			const handles: { type: HandleType; cx: number; cy: number }[] = [
 				{ type: 'tl', cx: x, cy: y },
 				{ type: 't', cx: x + width / 2, cy: y },
@@ -1713,6 +1766,23 @@ export class CanvasRenderer {
 				ctx.lineWidth = 1.2 / zoom;
 				ctx.strokeRect(handle.cx - hs / 2, handle.cy - hs / 2, hs, hs);
 			}
+		}
+
+		// The rotate handle sits above the node and turns with it.
+		if (!node.locked) {
+			const anchor = rotateHandlePoint(node.transform, zoom);
+			const radius = ROTATE_HANDLE_RADIUS / zoom;
+			ctx.strokeStyle = palette.selection;
+			ctx.lineWidth = 1.2 / zoom;
+			ctx.beginPath();
+			ctx.moveTo(x + width / 2, y);
+			ctx.lineTo(anchor.x, anchor.y);
+			ctx.stroke();
+			ctx.fillStyle = palette.handleFill;
+			ctx.beginPath();
+			ctx.arc(anchor.x, anchor.y, radius, 0, Math.PI * 2);
+			ctx.fill();
+			ctx.stroke();
 		}
 
 		// Keep the dimension badge a constant size on screen at any zoom.
@@ -1735,6 +1805,54 @@ export class CanvasRenderer {
 		ctx.fillText(badgeText, badgeX + padX, badgeY + badgeHeight / 2);
 
 		ctx.restore();
+	}
+
+	/** Draws the group gizmo that resizes a multi-node selection as one box. */
+	private renderGroupGizmo(bounds: GizmoRect, zoom: number, palette: CanvasPalette) {
+		const { ctx } = this;
+		const { x, y, width, height } = bounds;
+
+		ctx.save();
+		ctx.strokeStyle = palette.selection;
+		ctx.lineWidth = 1.5 / zoom;
+		ctx.strokeRect(x, y, width, height);
+
+		const hs = HANDLE_SIZE / zoom;
+		for (const handle of gizmoHandles(bounds)) {
+			ctx.fillStyle = palette.handleFill;
+			ctx.fillRect(handle.cx - hs / 2, handle.cy - hs / 2, hs, hs);
+			ctx.strokeStyle = palette.selection;
+			ctx.lineWidth = 1.2 / zoom;
+			ctx.strokeRect(handle.cx - hs / 2, handle.cy - hs / 2, hs, hs);
+		}
+
+		const badgeText = `${Math.round(width)} × ${Math.round(height)}`;
+		const fontSize = 10 / zoom;
+		const padX = 4 / zoom;
+		const badgeHeight = 16 / zoom;
+		const gap = 6 / zoom;
+		ctx.font = `${fontSize}px Inter, sans-serif`;
+		const badgeW = ctx.measureText(badgeText).width + padX * 2;
+		const badgeX = x + width / 2 - badgeW / 2;
+		const badgeY = y + height + gap;
+
+		ctx.fillStyle = palette.badgeFill;
+		ctx.fillRect(badgeX, badgeY, badgeW, badgeHeight);
+		ctx.fillStyle = palette.badgeText;
+		ctx.textAlign = 'left';
+		ctx.textBaseline = 'middle';
+		ctx.fillText(badgeText, badgeX + padX, badgeY + badgeHeight / 2);
+		ctx.restore();
+	}
+
+	/** Returns the group-gizmo handle under a world point, if any. */
+	hitTestGroupHandle(
+		bounds: GizmoRect,
+		worldX: number,
+		worldY: number,
+		zoom: number
+	): HandleType | null {
+		return hitGizmoHandle(bounds, worldX, worldY, zoom);
 	}
 
 	hitTest(
@@ -1809,20 +1927,26 @@ export class CanvasRenderer {
 		) {
 			const selectedPath = this.findVisibleNodePath(selectedNode.id, nodes);
 			const ancestors = selectedPath ? selectedPath.slice(0, -1) : [];
-			const hasRotation =
-				Boolean(selectedNode.transform.rotation) ||
-				ancestors.some((a) => Boolean(a.transform.rotation));
+			// A rotated ancestor still breaks the resize maths, but the node's own
+			// rotation is handled by rotating the drag along its local axes.
+			const hasAncestorRotation = ancestors.some((a) => Boolean(a.transform.rotation));
 
-			if (!hasRotation) {
-				let curX = worldX;
-				let curY = worldY;
-				for (const ancestor of ancestors) {
-					const local = toLocalCoords(ancestor, curX, curY);
-					curX = local.lx;
-					curY = local.ly;
-				}
-				const { lx, ly } = toLocalCoords(selectedNode, curX, curY);
-				const { x, y, width, height } = selectedNode.transform;
+			let curX = worldX;
+			let curY = worldY;
+			for (const ancestor of ancestors) {
+				const local = toLocalCoords(ancestor, curX, curY);
+				curX = local.lx;
+				curY = local.ly;
+			}
+			const { lx, ly } = toLocalCoords(selectedNode, curX, curY);
+			const { x, y, width, height } = selectedNode.transform;
+
+			// The rotate handle is always available.
+			if (hitRotateHandle(selectedNode.transform, lx, ly, zoom)) {
+				return { node: selectedNode, handle: 'rotate' };
+			}
+
+			if (!hasAncestorRotation) {
 				const small = Math.min(width, height) * zoom < 18;
 				const hs = Math.min(
 					(HANDLE_SIZE + 4) / zoom,
