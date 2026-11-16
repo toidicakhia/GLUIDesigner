@@ -32,6 +32,7 @@
 	import Switch from '$lib/components/ui/switch/switch.svelte';
 	import Slider from '$lib/components/ui/slider/slider.svelte';
 	import { Textarea } from '$lib/components/ui/textarea';
+	import * as Select from '$lib/components/ui/select';
 	import InspectorSection from '$lib/components/inspector/InspectorSection.svelte';
 	import BackgroundSection from '$lib/components/inspector/BackgroundSection.svelte';
 	import ColorField from '$lib/components/inspector/ColorField.svelte';
@@ -3289,75 +3290,113 @@
 									</datalist>
 								</div>
 							{:else}
-								<div class="relative">
-									<select
-										value={selected.textProps.fontFamily}
-										onfocus={() => {
-											if (fontManager.scannedLocalFonts.length === 0) {
-												fontManager.autoScan();
-											}
-										}}
-										onchange={(e) => {
-											const val = e.currentTarget.value;
-											if (val === '__custom_prompt__') {
-												customFontInputMode = true;
-												return;
-											}
-											update((node) => {
-												if (node.textProps) node.textProps.fontFamily = val;
-											});
-										}}
-										class="select-field pr-7 text-xs"
+								<Select.Root
+									type="single"
+									value={selected.textProps.fontFamily}
+									onValueChange={(val) => {
+										if (val === '__custom_prompt__') {
+											customFontInputMode = true;
+											return;
+										}
+										update((node) => {
+											if (node.textProps) node.textProps.fontFamily = val;
+										});
+									}}
+									onOpenChange={(open) => {
+										if (open && fontManager.scannedLocalFonts.length === 0) {
+											fontManager.autoScan();
+										}
+									}}
+								>
+									<Select.Trigger
+										class="h-8 w-full justify-between rounded-md border border-input bg-transparent px-2.5 text-xs text-foreground outline-none transition-colors hover:bg-muted/40 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30"
 										aria-label="Font family"
 									>
+										<span class="truncate font-medium">{selected.textProps.fontFamily}</span>
+									</Select.Trigger>
+									<Select.Content
+										class="max-h-72 min-w-[220px] rounded-lg border border-border bg-popover text-popover-foreground shadow-xl"
+									>
 										{#if isCustomOrUnknownFont(selected.textProps.fontFamily)}
-											<optgroup label="Current Font">
-												<option value={selected.textProps.fontFamily}>{selected.textProps.fontFamily}</option>
-											</optgroup>
+											<Select.Group>
+												<Select.GroupHeading class="px-2 py-1 text-[10px] font-semibold tracking-wider text-muted-foreground uppercase">
+													Current Font
+												</Select.GroupHeading>
+												<Select.Item value={selected.textProps.fontFamily} label={selected.textProps.fontFamily} class="text-xs">
+													{selected.textProps.fontFamily}
+												</Select.Item>
+											</Select.Group>
 										{/if}
 
-										<optgroup label="Default Fonts">
-											{#each BUILT_IN_FONTS as font}
-												<option value={font}>{font}</option>
+										<Select.Group>
+											<Select.GroupHeading class="px-2 py-1 text-[10px] font-semibold tracking-wider text-muted-foreground uppercase">
+												Default Fonts
+											</Select.GroupHeading>
+											{#each BUILT_IN_FONTS as font (font)}
+												<Select.Item value={font} label={font} class="text-xs">
+													{font}
+												</Select.Item>
 											{/each}
-										</optgroup>
+										</Select.Group>
 
 										{#if fontManager.displayFileFonts.length > 0}
-											<optgroup label="Uploaded Font Files ({fontManager.displayFileFonts.length})">
-												{#each fontManager.displayFileFonts as f}
-													<option value={f.name}>{f.name}</option>
+											<Select.Group>
+												<Select.GroupHeading class="px-2 py-1 text-[10px] font-semibold tracking-wider text-muted-foreground uppercase">
+													Uploaded Font Files ({fontManager.displayFileFonts.length})
+												</Select.GroupHeading>
+												{#each fontManager.displayFileFonts as f (f.name)}
+													<Select.Item value={f.name} label={f.name} class="text-xs">
+														{f.name}
+													</Select.Item>
 												{/each}
-											</optgroup>
+											</Select.Group>
 										{/if}
 
 										{#if fontManager.displayLocalFonts.length > 0}
-											<optgroup label="System / Local Fonts ({fontManager.displayLocalFonts.length})">
-												{#each fontManager.displayLocalFonts as font}
-													<option value={font}>{font}</option>
+											<Select.Group>
+												<Select.GroupHeading class="px-2 py-1 text-[10px] font-semibold tracking-wider text-muted-foreground uppercase">
+													System / Local Fonts ({fontManager.displayLocalFonts.length})
+												</Select.GroupHeading>
+												{#each fontManager.displayLocalFonts as font (font)}
+													<Select.Item value={font} label={font} class="text-xs">
+														{font}
+													</Select.Item>
 												{/each}
-											</optgroup>
+											</Select.Group>
 										{/if}
 
 										{#if fontManager.displayCustomFonts.length > 0}
-											<optgroup label="Recent Custom Fonts">
-												{#each fontManager.displayCustomFonts as font}
-													<option value={font}>{font}</option>
+											<Select.Group>
+												<Select.GroupHeading class="px-2 py-1 text-[10px] font-semibold tracking-wider text-muted-foreground uppercase">
+													Recent Custom Fonts
+												</Select.GroupHeading>
+												{#each fontManager.displayCustomFonts as font (font)}
+													<Select.Item value={font} label={font} class="text-xs">
+														{font}
+													</Select.Item>
 												{/each}
-											</optgroup>
+											</Select.Group>
 										{/if}
 
 										{#if fontManager.displayPopularFonts.length > 0}
-											<optgroup label="Popular System Fonts">
-												{#each fontManager.displayPopularFonts as font}
-													<option value={font}>{font}</option>
+											<Select.Group>
+												<Select.GroupHeading class="px-2 py-1 text-[10px] font-semibold tracking-wider text-muted-foreground uppercase">
+													Popular System Fonts
+												</Select.GroupHeading>
+												{#each fontManager.displayPopularFonts as font (font)}
+													<Select.Item value={font} label={font} class="text-xs">
+														{font}
+													</Select.Item>
 												{/each}
-											</optgroup>
+											</Select.Group>
 										{/if}
 
-										<option value="__custom_prompt__">+ Enter custom font name...</option>
-									</select>
-									<ChevronDown class="pointer-events-none absolute right-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-								</div>
+										<Select.Separator class="my-1 bg-border" />
+										<Select.Item value="__custom_prompt__" label="+ Enter custom font name..." class="text-xs font-medium text-primary">
+											+ Enter custom font name...
+										</Select.Item>
+									</Select.Content>
+								</Select.Root>
 							{/if}
 
 							<!-- Action buttons for scanning local fonts & uploading font files -->
