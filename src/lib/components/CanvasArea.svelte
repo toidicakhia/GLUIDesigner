@@ -1048,25 +1048,81 @@
 		}
 	}
 
+	const MIN_ZOOM = 0.1;
+	const MAX_ZOOM = 8;
+
 	function handleWheel(e: WheelEvent) {
 		e.preventDefault();
-		const { screenX, screenY } = getCanvasCoords(e);
-		const factor = e.deltaY < 0 ? 1.1 : 1 / 1.1;
-		const newZoom = Math.min(Math.max(editor.zoom * factor, 0.2), 4);
 
-		editor.panX = screenX - (screenX - editor.panX) * (newZoom / editor.zoom);
-		editor.panY = screenY - (screenY - editor.panY) * (newZoom / editor.zoom);
+		if (e.shiftKey) {
+			let delta = e.deltaY || e.deltaX;
+			if (e.deltaMode === 1) delta *= 30;
+			else if (e.deltaMode === 2) delta *= 400;
+			editor.panX = Math.round(editor.panX - delta);
+			return;
+		}
+
+		if (spaceDown) {
+			let dx = e.deltaX;
+			let dy = e.deltaY;
+			if (e.deltaMode === 1) {
+				dx *= 30;
+				dy *= 30;
+			} else if (e.deltaMode === 2) {
+				dx *= 400;
+				dy *= 400;
+			}
+			editor.panX = Math.round(editor.panX - dx);
+			editor.panY = Math.round(editor.panY - dy);
+			return;
+		}
+
+		const { screenX, screenY, worldX, worldY } = getCanvasCoords(e);
+
+		// Normalize delta across browsers (Firefox line mode vs Chrome pixel mode)
+		let delta = e.deltaY;
+		if (e.deltaMode === 1) {
+			delta *= 33;
+		} else if (e.deltaMode === 2) {
+			delta *= 400;
+		}
+
+		// Prevent extreme jump on trackpad momentum fling
+		const clampedDelta = Math.max(-140, Math.min(140, delta));
+
+		// Continuous exponential scaling:
+		// - Standard notch (delta ~ 100): ~1.17x factor
+		// - Trackpad micro-steps (delta ~ 5-15): ~1.01-1.02x factor (silky smooth)
+		// - Trackpad pinch (e.ctrlKey === true): higher sensitivity for pinch gesture
+		const sensitivity = e.ctrlKey ? 0.0025 : 0.0016;
+		const factor = Math.exp(-clampedDelta * sensitivity);
+
+		let newZoom = editor.zoom * factor;
+
+		// Magnetic snap to 100% when passing close to 1:1 pixel scale
+		if (Math.abs(newZoom - 1.0) < 0.025) {
+			newZoom = 1.0;
+		}
+
+		newZoom = Math.min(Math.max(newZoom, MIN_ZOOM), MAX_ZOOM);
+		newZoom = Math.round(newZoom * 1000) / 1000;
+
+		if (newZoom === editor.zoom) return;
+
+		// Exact cursor anchor: keeps the canvas point under the cursor motionless
+		editor.panX = screenX - worldX * newZoom;
+		editor.panY = screenY - worldY * newZoom;
 		editor.zoom = newZoom;
 	}
 
 	function zoomTo(newZoom: number) {
 		if (!containerEl) return;
-		const target = Math.min(Math.max(newZoom, 0.2), 4);
+		const target = Math.min(Math.max(newZoom, MIN_ZOOM), MAX_ZOOM);
 		const cx = containerEl.clientWidth / 2;
 		const cy = containerEl.clientHeight / 2;
 		editor.panX = cx - (cx - editor.panX) * (target / editor.zoom);
 		editor.panY = cy - (cy - editor.panY) * (target / editor.zoom);
-		editor.zoom = target;
+		editor.zoom = Math.round(target * 1000) / 1000;
 	}
 
 	function fitView() {
@@ -1079,9 +1135,9 @@
 					(containerEl.clientWidth - padding) / screen.width,
 					(containerEl.clientHeight - padding) / screen.height
 				),
-				0.2
+				MIN_ZOOM
 			),
-			4
+			MAX_ZOOM
 		);
 		editor.zoom = Math.round(zoom * 100) / 100;
 		editor.panX = (containerEl.clientWidth - screen.width * editor.zoom) / 2;
@@ -1099,9 +1155,9 @@
 					(containerEl.clientWidth - padding) / bounds.width,
 					(containerEl.clientHeight - padding) / bounds.height
 				),
-				0.2
+				MIN_ZOOM
 			),
-			4
+			MAX_ZOOM
 		);
 		editor.zoom = Math.round(zoom * 100) / 100;
 		editor.panX = (containerEl.clientWidth - bounds.width * editor.zoom) / 2 - bounds.x * editor.zoom;

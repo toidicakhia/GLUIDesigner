@@ -335,7 +335,7 @@ class EditorState {
 			this.recordHistory(true);
 			this.applyDocument(result.document);
 			this.restoreSelection(data);
-			this.zoom = numberOr(data.zoom, this.zoom, 0.2, 4);
+			this.zoom = numberOr(data.zoom, this.zoom, 0.1, 8);
 			this.panX = numberOr(data.panX, this.panX);
 			this.panY = numberOr(data.panY, this.panY);
 			this.showGrid = typeof data.showGrid === 'boolean' ? data.showGrid : this.showGrid;
@@ -389,7 +389,7 @@ class EditorState {
 			this.applyDocument(result.document);
 			this.restoreSelection(data);
 
-			this.zoom = numberOr(data.zoom, 1, 0.2, 4);
+			this.zoom = numberOr(data.zoom, 1, 0.1, 8);
 			this.panX = numberOr(data.panX, 80);
 			this.panY = numberOr(data.panY, 60);
 			this.showGrid = typeof data.showGrid === 'boolean' ? data.showGrid : true;

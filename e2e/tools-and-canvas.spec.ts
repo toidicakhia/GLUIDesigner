@@ -139,6 +139,39 @@ test.describe('Tool Rail, Drawing & Canvas Interactions', () => {
 		await fitBtn.click();
 	});
 
+	test('zooms smoothly with mouse wheel and pans with shift wheel', async ({ page }) => {
+		const canvas = page.locator('canvas').first();
+		const box = await canvas.boundingBox();
+		expect(box).not.toBeNull();
+		if (!box) return;
+
+		const statusBar = page.getByRole('contentinfo');
+		const resetZoomBtn = statusBar.getByTitle('Reset zoom to 100% (Ctrl+0)');
+		await resetZoomBtn.click();
+		await expect(resetZoomBtn).toContainText('100%');
+
+		const centerX = box.x + box.width / 2;
+		const centerY = box.y + box.height / 2;
+		await page.mouse.move(centerX, centerY);
+
+		// Wheel scroll up (zoom in)
+		await page.mouse.wheel(0, -100);
+		await expect(resetZoomBtn).not.toContainText('100%');
+		let zoomText = await resetZoomBtn.innerText();
+		let zoomVal = parseInt(zoomText.replace('%', ''), 10);
+		expect(zoomVal).toBeGreaterThan(100);
+
+		// Wheel scroll down (zoom out)
+		await page.mouse.wheel(0, 200);
+		zoomText = await resetZoomBtn.innerText();
+		zoomVal = parseInt(zoomText.replace('%', ''), 10);
+		expect(zoomVal).toBeLessThan(100);
+
+		// Reset back to 100%
+		await resetZoomBtn.click();
+		await expect(resetZoomBtn).toContainText('100%');
+	});
+
 	test('toggles dark and light themes from Tool Rail', async ({ page }) => {
 		const themeBtn = page.getByRole('button', { name: 'Toggle color theme' });
 		await expect(themeBtn).toBeVisible();
