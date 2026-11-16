@@ -15,6 +15,8 @@
 		Square,
 		Sun,
 		Type,
+		ZoomIn,
+		ZoomOut,
 	} from '@lucide/svelte';
 
 	interface Props {
@@ -38,6 +40,18 @@
 
 	function railButton(active = false) {
 		return `${railClass} ${active ? 'bg-ps-active text-ps-text' : ''}`;
+	}
+
+	function zoomIn() {
+		window.dispatchEvent(new CustomEvent('gl-ui:zoom-in'));
+	}
+
+	function zoomOut() {
+		window.dispatchEvent(new CustomEvent('gl-ui:zoom-out'));
+	}
+
+	function zoomReset() {
+		window.dispatchEvent(new CustomEvent('gl-ui:zoom-reset'));
 	}
 
 	function fitView() {
@@ -74,6 +88,31 @@
 		aria-label="Insert component"
 	>
 		<Plus class="size-4" />
+	</Button>
+
+	<div class="my-1 h-px w-6 shrink-0 bg-ps-border"></div>
+
+	<Button
+		variant="ghost"
+		size="icon-sm"
+		class={railClass}
+		onclick={zoomIn}
+		ondblclick={zoomReset}
+		title={`Zoom in (Ctrl+=) · ${Math.round(editor.zoom * 100)}%`}
+		aria-label="Zoom in"
+	>
+		<ZoomIn class="size-4" />
+	</Button>
+	<Button
+		variant="ghost"
+		size="icon-sm"
+		class={railClass}
+		onclick={zoomOut}
+		ondblclick={zoomReset}
+		title={`Zoom out (Ctrl+-) · ${Math.round(editor.zoom * 100)}%`}
+		aria-label="Zoom out"
+	>
+		<ZoomOut class="size-4" />
 	</Button>
 	<Button
 		variant="ghost"

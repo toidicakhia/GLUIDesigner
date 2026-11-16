@@ -97,6 +97,48 @@ test.describe('Tool Rail, Drawing & Canvas Interactions', () => {
 		expect(zoomVal).toBeLessThan(100);
 	});
 
+	test('controls canvas zoom via Tool Rail zoom buttons', async ({ page }) => {
+		const toolRail = page.getByRole('navigation', { name: 'Tools' });
+		const zoomInBtn = toolRail.getByRole('button', { name: 'Zoom in' });
+		const zoomOutBtn = toolRail.getByRole('button', { name: 'Zoom out' });
+		const fitBtn = toolRail.getByRole('button', { name: 'Fit on screen' });
+
+		await expect(zoomInBtn).toBeVisible();
+		await expect(zoomOutBtn).toBeVisible();
+		await expect(fitBtn).toBeVisible();
+
+		const statusBar = page.getByRole('contentinfo');
+		const resetZoomBtn = statusBar.getByTitle('Reset zoom to 100% (Ctrl+0)');
+
+		// Ensure 100% to start
+		await resetZoomBtn.click();
+		await expect(resetZoomBtn).toContainText('100%');
+
+		// Click Zoom In on Tool Rail
+		await zoomInBtn.click();
+		await expect(resetZoomBtn).not.toContainText('100%');
+		let zoomText = await resetZoomBtn.innerText();
+		let zoomVal = parseInt(zoomText.replace('%', ''), 10);
+		expect(zoomVal).toBeGreaterThan(100);
+
+		// Double-click Zoom In to reset to 100%
+		await zoomInBtn.dblclick();
+		await expect(resetZoomBtn).toContainText('100%');
+
+		// Click Zoom Out on Tool Rail
+		await zoomOutBtn.click();
+		zoomText = await resetZoomBtn.innerText();
+		zoomVal = parseInt(zoomText.replace('%', ''), 10);
+		expect(zoomVal).toBeLessThan(100);
+
+		// Double-click Zoom Out to reset to 100%
+		await zoomOutBtn.dblclick();
+		await expect(resetZoomBtn).toContainText('100%');
+
+		// Click Fit on screen
+		await fitBtn.click();
+	});
+
 	test('toggles dark and light themes from Tool Rail', async ({ page }) => {
 		const themeBtn = page.getByRole('button', { name: 'Toggle color theme' });
 		await expect(themeBtn).toBeVisible();
