@@ -13,11 +13,12 @@ import { animationTransform, type AnimationTransform } from '../utils/animation'
 import { svgToDataUrl } from '../utils/svg';
 import { parseTabLabels, layoutTabs } from '../utils/tabs';
 import {
-	gizmoHandles,
+	handleHitSize,
 	hitGizmoHandle,
 	hitRotateHandle,
 	rotateHandlePoint,
 	ROTATE_HANDLE_RADIUS,
+	visibleGizmoHandles,
 	type HandleType,
 	type GizmoRect,
 } from './gizmo';
@@ -1748,17 +1749,7 @@ export class CanvasRenderer {
 		const isLocked = node.locked || ancestors.some((a) => a.locked);
 
 		if (!isLocked && !hasAncestorRotation) {
-			const handles: { type: HandleType; cx: number; cy: number }[] = [
-				{ type: 'tl', cx: x, cy: y },
-				{ type: 't', cx: x + width / 2, cy: y },
-				{ type: 'tr', cx: x + width, cy: y },
-				{ type: 'r', cx: x + width, cy: y + height / 2 },
-				{ type: 'br', cx: x + width, cy: y + height },
-				{ type: 'b', cx: x + width / 2, cy: y + height },
-				{ type: 'bl', cx: x, cy: y + height },
-				{ type: 'l', cx: x, cy: y + height / 2 },
-			];
-
+			const handles = visibleGizmoHandles({ x, y, width, height }, zoom);
 			const hs = HANDLE_SIZE / zoom;
 			for (const handle of handles) {
 				ctx.fillStyle = palette.handleFill;
@@ -1819,7 +1810,7 @@ export class CanvasRenderer {
 		ctx.strokeRect(x, y, width, height);
 
 		const hs = HANDLE_SIZE / zoom;
-		for (const handle of gizmoHandles(bounds)) {
+		for (const handle of visibleGizmoHandles(bounds, zoom)) {
 			ctx.fillStyle = palette.handleFill;
 			ctx.fillRect(handle.cx - hs / 2, handle.cy - hs / 2, hs, hs);
 			ctx.strokeStyle = palette.selection;
@@ -1952,29 +1943,8 @@ export class CanvasRenderer {
 			}
 
 			if (!hasAncestorRotation) {
-				const small = Math.min(width, height) * zoom < 18;
-				const hs = Math.min(
-					(HANDLE_SIZE + 4) / zoom,
-					Math.max(6 / zoom, Math.min(width, height) * 0.45)
-				);
-
-				const handles: { type: HandleType; cx: number; cy: number }[] = small
-					? [
-							{ type: 'tl', cx: x, cy: y },
-							{ type: 'tr', cx: x + width, cy: y },
-							{ type: 'br', cx: x + width, cy: y + height },
-							{ type: 'bl', cx: x, cy: y + height },
-						]
-					: [
-							{ type: 'tl', cx: x, cy: y },
-							{ type: 't', cx: x + width / 2, cy: y },
-							{ type: 'tr', cx: x + width, cy: y },
-							{ type: 'r', cx: x + width, cy: y + height / 2 },
-							{ type: 'br', cx: x + width, cy: y + height },
-							{ type: 'b', cx: x + width / 2, cy: y + height },
-							{ type: 'bl', cx: x, cy: y + height },
-							{ type: 'l', cx: x, cy: y + height / 2 },
-						];
+				const hs = handleHitSize({ x, y, width, height }, zoom);
+				const handles = visibleGizmoHandles({ x, y, width, height }, zoom);
 
 				for (const handle of handles) {
 					if (

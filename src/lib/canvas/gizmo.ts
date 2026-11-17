@@ -40,6 +40,19 @@ export function handleHitSize(rect: GizmoRect, zoom: number): number {
 }
 
 /**
+ * Handles visible (and hit-testable) at the current zoom. Tiny rects expose
+ * only their four corners so the edge handles do not overlap.
+ */
+export function visibleGizmoHandles(rect: GizmoRect, zoom: number): GizmoHandle[] {
+	const handles = gizmoHandles(rect);
+	return Math.min(rect.width, rect.height) * zoom < 18
+		? handles.filter((handle) =>
+				handle.type === 'tl' || handle.type === 'tr' || handle.type === 'bl' || handle.type === 'br'
+			)
+		: handles;
+}
+
+/**
  * Finds the handle under a point. Tiny rects only expose their corners.
  */
 export function hitGizmoHandle(
@@ -48,12 +61,7 @@ export function hitGizmoHandle(
 	worldY: number,
 	zoom: number
 ): HandleType | null {
-	const small = Math.min(rect.width, rect.height) * zoom < 18;
-	const handles = small
-		? gizmoHandles(rect).filter((handle) =>
-				handle.type === 'tl' || handle.type === 'tr' || handle.type === 'bl' || handle.type === 'br'
-			)
-		: gizmoHandles(rect);
+	const handles = visibleGizmoHandles(rect, zoom);
 	const hs = handleHitSize(rect, zoom);
 	for (const handle of handles) {
 		if (

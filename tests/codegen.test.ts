@@ -94,6 +94,17 @@ describe('Codegen: Vanilla OpenGL 1.8.9 Target', () => {
 		expect(code).toContain('drawStringWithShadow(');
 	});
 
+	it('uses runtime font metrics for centered and right-aligned text', () => {
+		const text = createNode('text');
+		text.textProps = { ...text.textProps!, content: 'Hello world', textAlign: 'center' };
+		const centered = generateVanillaMinecraft([text]);
+		expect(centered).toContain('getStringWidth("Hello world")');
+
+		text.textProps!.textAlign = 'right';
+		const right = generateVanillaMinecraft([text]);
+		expect(right).toContain('getStringWidth("Hello world")');
+	});
+
 	it('emits vertical gradient quads via drawGradientRect', () => {
 		const panel = createNode('panel');
 		panel.style.fillType = 'gradient';
@@ -121,6 +132,17 @@ describe('Fidelity Analysis (fidelity.ts)', () => {
 		const lossTexts = issues[0].losses.join(' ');
 		expect(lossTexts).toContain('rounded corners render as sharp rectangles');
 		expect(lossTexts).toContain('drop shadows are not emitted');
+	});
+
+	it('reports losses inside a fully faded container', () => {
+		const child = createNode('panel');
+		child.style.radius = [8, 8, 8, 8];
+		const parent = createNode('panel');
+		parent.style.opacity = 0;
+		parent.children.push(child);
+
+		const issues = analyzeFidelity([parent], 'vanilla');
+		expect(issues.some((issue) => issue.nodeId === child.id)).toBe(true);
 	});
 
 	it('reports fewer fidelity issues for Kotlin NanoVG target', () => {

@@ -113,6 +113,25 @@ describe('Editor Store Advanced Hierarchy, Manipulation & Anchoring', () => {
 			expect(editor.findParent(panel2.id)?.parent).toBeNull();
 		});
 
+		it('preserves world position and rotation when reparenting into a rotated container', () => {
+			editor.nodes = [];
+			editor.clearSelection();
+			const target = editor.addNode('panel');
+			editor.findNode(target.id)!.transform.rotation = 90;
+			editor.clearSelection();
+			const rect = editor.addNodeAt('rect', { x: 200, y: 100, width: 100, height: 50 });
+
+			const worldBefore = editor.worldCenterOf(rect.id)!;
+			editor.reparentNode(rect.id, target.id, 0);
+
+			const worldAfter = editor.worldCenterOf(rect.id)!;
+			const moved = editor.findNode(rect.id)!;
+			expect(worldAfter.x).toBeCloseTo(worldBefore.x);
+			expect(worldAfter.y).toBeCloseTo(worldBefore.y);
+			// The parent's 90deg is baked out of the stored rotation.
+			expect((moved.transform.rotation ?? 0) + 90).toBeCloseTo(0);
+		});
+
 		it('rotateSelectedBy rotates selected nodes and clamps modulo 360', () => {
 			const rect = editor.addNodeSmart('rect');
 			editor.selectNode(rect.id);

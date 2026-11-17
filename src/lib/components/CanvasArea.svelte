@@ -420,10 +420,11 @@
 				active: editor.animationActive,
 			}
 		);
+		const targetNode = hit.node ? editor.resolveGroupClickTarget(hit.node) : null;
 		if (hit.handle) cursor = HANDLE_CURSORS[hit.handle];
-		else if (hit.node) cursor = editor.isNodeLocked(hit.node) ? 'default' : 'move';
+		else if (targetNode) cursor = editor.isNodeLocked(targetNode) ? 'default' : 'move';
 		else cursor = 'default';
-		hoveredId = hit.handle ? null : (hit.node?.id ?? null);
+		hoveredId = hit.handle ? null : (targetNode?.id ?? null);
 	}
 
 	function collectSubtreeIds(node: UINode, into: Set<string>) {
@@ -594,9 +595,12 @@
 		if (editor.previewMode || !renderer) return;
 		event.preventDefault();
 		const { worldX, worldY } = getCanvasCoords(event);
+		// The group gizmo replaces per-node handles for multi-selections, so
+		// per-node handles must not be hit-tested in that state.
+		const bounds = groupBounds();
 		const hit = renderer.hitTest(
 			editor.nodes,
-			editor.selectedNode,
+			bounds ? null : editor.selectedNode,
 			worldX,
 			worldY,
 			editor.zoom,
@@ -605,9 +609,10 @@
 				active: editor.animationActive,
 			}
 		);
-		if (hit.node) {
-			if (!editor.selectedIds.includes(hit.node.id)) {
-				editor.selectNode(hit.node.id);
+		const targetNode = hit.node ? editor.resolveGroupClickTarget(hit.node) : null;
+		if (targetNode) {
+			if (!editor.selectedIds.includes(targetNode.id)) {
+				editor.selectNode(targetNode.id);
 			}
 		} else {
 			editor.clearSelection();
@@ -670,18 +675,20 @@
 			}
 		}
 
+		const targetNode = hit.node ? editor.resolveGroupClickTarget(hit.node) : null;
+
 		// Alt-drag duplicates a layer; Alt-drag on empty canvas still pans.
 		if (
 			e.altKey &&
 			editor.activeTool === 'select' &&
-			hit.node &&
-			!editor.isNodeLocked(hit.node) &&
+			targetNode &&
+			!editor.isNodeLocked(targetNode) &&
 			!hit.handle
 		) {
 			e.preventDefault();
-			if (!editor.selectedIds.includes(hit.node.id)) editor.selectNode(hit.node.id);
+			if (!editor.selectedIds.includes(targetNode.id)) editor.selectNode(targetNode.id);
 			altDrag = {
-				sourceId: hit.node.id,
+				sourceId: targetNode.id,
 				startClientX: e.clientX,
 				startClientY: e.clientY,
 			};
@@ -734,29 +741,29 @@
 					}
 				}
 			}
-		} else if (hit.node) {
+		} else if (targetNode) {
 			if (additive) {
-				editor.selectNode(hit.node.id, true);
+				editor.selectNode(targetNode.id, true);
 				return;
 			}
-			if (editor.selectedIds.includes(hit.node.id)) {
-				if (editor.selectedId !== hit.node.id) {
-					editor.setSelection(editor.selectedIds, hit.node.id);
+			if (editor.selectedIds.includes(targetNode.id)) {
+				if (editor.selectedId !== targetNode.id) {
+					editor.setSelection(editor.selectedIds, targetNode.id);
 				}
 			} else {
-				editor.selectNode(hit.node.id);
+				editor.selectNode(targetNode.id);
 			}
-			dragNodeId = hit.node.id;
-			if (!editor.isNodeLocked(hit.node)) {
+			dragNodeId = targetNode.id;
+			if (!editor.isNodeLocked(targetNode)) {
 				isDraggingNode = true;
-				startNodeX = hit.node.transform.x;
-				startNodeY = hit.node.transform.y;
+				startNodeX = targetNode.transform.x;
+				startNodeY = targetNode.transform.y;
 				dragTargets = collectSnapTargets(editor.topLevelSelectedNodes());
 
 				// Check if selected node has an active keyframe
 				const kf = editor.selectedKeyframe;
-				if (kf && kf.nodeId === hit.node.id) {
-					const anim = hit.node.animation;
+				if (kf && kf.nodeId === targetNode.id) {
+					const anim = targetNode.animation;
 					if (kf.property === 'x' || kf.property === 'y') {
 						const kfItem = anim?.tracks?.[kf.property]?.find((t) => t.id === kf.id);
 						// Also look for corresponding keyframe at the exact same timestamp on the other coordinate axis
@@ -768,7 +775,7 @@
 						const kfY = kf.property === 'y' ? kfItem : otherItem;
 
 						dragKeyframeTarget = {
-							nodeId: hit.node.id,
+							nodeId: targetNode.id,
 							property: 'xy',
 							idX: kfX?.id,
 							idY: kfY?.id,
@@ -1612,7 +1619,7 @@
 		}
 
 		if (e.key === 'Delete' || e.key === 'Backspace') {
-			if (editor.selectedKeyframe) return;
+			if (editor.timelineOpen && editor.selectedKeyframe) return;
 			editor.removeSelected();
 		} else if (lowerKey === 'a' && mod) {
 			e.preventDefault();
@@ -1668,11 +1675,15 @@
 	}
 
 	function handleWindowBlur() {
+		editor.endAnimationGesture();
 		editor.endHistoryGesture();
 		isPanning = false;
 		isDraggingNode = false;
 		dragNodeId = null;
+		altDrag = null;
 		dragDuplicated = false;
+		groupResize = null;
+		dragKeyframeTarget = null;
 		marquee = null;
 		marqueeAdditive = false;
 		activeHandle = null;

@@ -1,6 +1,5 @@
 import type { UINode } from '../types/schema';
 import {
-	approxMcTextWidth,
 	commentText,
 	contrastHex,
 	effectiveTint,
@@ -11,7 +10,6 @@ import {
 	indent,
 	int,
 	num,
-	stripMcFormatting,
 } from './common';
 import { fitImageRect } from '../utils/imageFit';
 import { layoutTabs, parseTabLabels } from '../utils/tabs';
@@ -838,13 +836,17 @@ export function generateVanillaMinecraft(nodes: UINode[]): string {
 			const top = y + (height - blockHeight) / 2;
 			contentLines.forEach((line, index) => {
 				if (!line) return;
-				let textX = x;
+				// Minecraft's bitmap font is variable width. Ask the runtime
+				// renderer for the real width instead of guessing length * 6,
+				// otherwise centered/right text drifts away from the preview.
+				const textWidth = `this.mc.fontRendererObj.getStringWidth("${escapeJava(line)}")`;
+				let textX = int(x);
 				if (textProps.textAlign === 'center') {
-					textX = x + width / 2 - approxMcTextWidth(stripMcFormatting(line)) / 2;
+					textX = `${int(x)} + ${int(width / 2)} - ${textWidth} / 2`;
 				} else if (textProps.textAlign === 'right') {
-					textX = x + width - approxMcTextWidth(stripMcFormatting(line));
+					textX = `${int(x + width)} - ${textWidth}`;
 				}
-				const draw = `${p}this.mc.fontRendererObj.draw${textProps.hasShadow ? 'StringWithShadow' : 'String'}("${escapeJava(line)}", ${int(textX)}, ${int(top + index * lineHeight)}, ${c(textProps.textColor)});`;
+				const draw = `${p}this.mc.fontRendererObj.draw${textProps.hasShadow ? 'StringWithShadow' : 'String'}("${escapeJava(line)}", ${textX}, ${int(top + index * lineHeight)}, ${c(textProps.textColor)});`;
 				lines.push(draw);
 			});
 		}

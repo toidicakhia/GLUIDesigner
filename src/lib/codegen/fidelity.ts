@@ -325,7 +325,8 @@ export function analyzeFidelity(nodes: UINode[], target: CodegenTarget): Fidelit
 	const visit = (node: UINode, inheritedOpacity: number) => {
 		if (!node.visible) return;
 		const alpha = clamp01(inheritedOpacity * (node.style.opacity ?? 1));
-		if (alpha <= 0.001) return;
+		// A faded node still carries features that codegen cannot reproduce.
+		// Returning here also hid every loss in its subtree.
 
 		const losses = target === 'kotlin' ? kotlinLosses(node, alpha) : vanillaLosses(node);
 		if (losses.length > 0) {

@@ -204,11 +204,17 @@ export function tracksToKeyframes(tracks: AnimationTracks): AnimationKeyframe[] 
 	}
 	const times = [...timesSet].sort((a, b) => a - b);
 	return times.map((time) => {
+		// Times come from the tracks themselves, so an exact match is always
+		// available. A tolerant match stole values from a neighbouring keyframe
+		// when two tracks differed by a millisecond.
+		const primary = ANIMATION_PROPERTIES.map((prop) =>
+			tracks[prop.value]?.find((k) => k.time === time)
+		).find((k): k is AnimationKeyframe => Boolean(k));
 		const kf: AnimationKeyframe = {
-			id: createKeyframeId(),
+			id: primary?.id ?? createKeyframeId(),
 			time,
-			value: 0,
-			easing: 'easeOutCubic',
+			value: primary?.value ?? 0,
+			easing: primary?.easing ?? 'easeOutCubic',
 			x: 0,
 			y: 0,
 			scale: 1,
@@ -216,16 +222,17 @@ export function tracksToKeyframes(tracks: AnimationTracks): AnimationKeyframe[] 
 			opacity: 1,
 		};
 		for (const prop of ANIMATION_PROPERTIES) {
-			const list = tracks[prop.value];
-			const match = list?.find((k) => Math.abs(k.time - time) <= 1);
-			if (match) {
-				kf[prop.value] = match.value;
-				if (match.easing) kf.easing = match.easing;
-				if (prop.value === 'opacity' && match.id) kf.id = match.id;
-			}
+			const match = tracks[prop.value]?.find((k) => k.time === time);
+			if (match) kf[prop.value] = match.value;
 		}
 		return kf;
 	});
+}
+
+/** Keeps the unified keyframe mirror in sync after per-property track edits. */
+export function syncUnifiedKeyframes(animation: NodeAnimation): void {
+	if (!animation.tracks) return;
+	animation.keyframes = tracksToKeyframes(animation.tracks);
 }
 
 export function keyframesToTracks(keyframes: AnimationKeyframe[]): AnimationTracks {
@@ -513,15 +520,17 @@ export function sanitizeAnimation(raw: unknown): NodeAnimation | undefined {
 		distance: clamp(finiteOr(raw.distance, base.distance), 0, 2000),
 		scale: clamp(finiteOr(raw.scale, base.scale), 0.05, 4),
 	};
-	const keyframes = sanitizeAnimationKeyframes(raw.keyframes, duration);
-	if (keyframes && keyframes.length > 0) {
-		animation.keyframes = keyframes;
-		animation.tracks = keyframesToTracks(keyframes);
+	// `tracks` is authoritative: the editor edits per-property tracks directly.
+	// Preferring a stale `keyframes` mirror discarded those edits on reload.
+	const tracks = sanitizeAnimationTracks(raw.tracks, duration);
+	if (tracks) {
+		animation.tracks = tracks;
+		animation.keyframes = tracksToKeyframes(tracks);
 	} else {
-		const tracks = sanitizeAnimationTracks(raw.tracks, duration);
-		if (tracks) {
-			animation.tracks = tracks;
-			animation.keyframes = tracksToKeyframes(tracks);
+		const keyframes = sanitizeAnimationKeyframes(raw.keyframes, duration);
+		if (keyframes && keyframes.length > 0) {
+			animation.keyframes = keyframes;
+			animation.tracks = keyframesToTracks(keyframes);
 		}
 	}
 	return animation;

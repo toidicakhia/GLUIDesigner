@@ -119,4 +119,33 @@ test.describe('Keyboard Shortcuts, Nudging & History (Undo/Redo)', () => {
 		// Group should be dissolved back to individual items
 		await expect(leftSidebar.locator('[role="treeitem"]').filter({ hasText: 'Group' })).toHaveCount(0);
 	});
+
+	test('ungroup preserves the rotation of a rotated group', async ({ page }) => {
+		const leftSidebar = page.locator('aside').first();
+		await leftSidebar.getByRole('tab', { name: 'Assets' }).click();
+		const assets = leftSidebar.getByRole('tabpanel', { name: 'Assets' });
+		await assets.getByRole('button', { name: 'Rounded rect' }).first().click();
+		await assets.getByRole('button', { name: 'Rounded rect' }).first().click();
+
+		await leftSidebar.getByRole('tab', { name: 'Layers' }).click();
+		await page.keyboard.press('ControlOrMeta+a');
+		await page.keyboard.press('ControlOrMeta+g');
+
+		const rotation = page
+			.getByRole('complementary')
+			.last()
+			.getByRole('spinbutton', { name: 'Rotation angle in degrees' });
+		await rotation.fill('45');
+		await rotation.press('Enter');
+		await rotation.blur();
+		await page.waitForTimeout(700);
+
+		await page.keyboard.press('ControlOrMeta+Shift+g');
+		await page.waitForTimeout(700);
+		const session = await page.evaluate(() =>
+			JSON.parse(localStorage.getItem('gl-ui-session') ?? 'null')
+		);
+		expect(session.nodes).toHaveLength(2);
+		expect(session.nodes.every((node: { transform: { rotation?: number } }) => node.transform.rotation === 45)).toBe(true);
+	});
 });

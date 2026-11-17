@@ -199,4 +199,54 @@ test.describe('Left Sidebar: Layers, Components & Presets', () => {
 		await expect(optionsX).toBeEnabled();
 		await expect(optionsW).toBeEnabled();
 	});
+
+	test('requires two canvas clicks to select an element inside a group before interacting', async ({ page }) => {
+		const leftSidebar = page.locator('aside').first();
+		const rightSidebar = page.getByRole('complementary').last();
+
+		// Draw a rectangle on canvas
+		await page.getByRole('button', { name: 'Rectangle tool' }).click();
+		const canvas = page.locator('canvas').first();
+		const box = (await canvas.boundingBox())!;
+		const startX = box.x + box.width / 2;
+		const startY = box.y + box.height / 2;
+
+		await page.mouse.move(startX, startY);
+		await page.mouse.down();
+		await page.mouse.move(startX + 150, startY + 100, { steps: 5 });
+		await page.mouse.up();
+
+		// Switch back to Move tool
+		await page.getByRole('button', { name: 'Move tool' }).click();
+
+		// Group it using Ctrl+G
+		await page.keyboard.press('ControlOrMeta+g');
+
+		const groupRow = leftSidebar.locator('[role="treeitem"]').filter({ hasText: 'Group' }).first();
+		await expect(groupRow).toBeVisible();
+
+		// Deselect by clicking on empty margin area
+		await page.mouse.click(box.x + 10, box.y + 10);
+		await expect(page.getByText('Nothing is selected.')).toBeVisible();
+
+		// Click 1 on the rectangle shape inside the group
+		const targetX = startX + 75;
+		const targetY = startY + 50;
+		await page.mouse.click(targetX, targetY);
+
+		// First click must select the Group, NOT the child element
+		const elementNameInput = rightSidebar.getByRole('textbox', { name: 'Element name' });
+		await expect(elementNameInput).toHaveValue('Group');
+
+		// Click 2 on the same rectangle shape
+		await page.mouse.click(targetX, targetY);
+
+		// Second click must select the child Rectangle element
+		await expect(elementNameInput).toHaveValue('Rectangle');
+
+		// After selection, the user can interact with the child element (edit name)
+		await elementNameInput.fill('My Custom Rect');
+		await elementNameInput.blur();
+		await expect(leftSidebar.locator('[role="treeitem"]').filter({ hasText: 'My Custom Rect' })).toBeVisible();
+	});
 });

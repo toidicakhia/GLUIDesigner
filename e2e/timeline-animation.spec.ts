@@ -294,6 +294,35 @@ test.describe('Animation & Keyframe Timeline E2E', () => {
 		await expect(layerButton).toBeVisible();
 	});
 
+	test('Delete removes the selected layer after closing the timeline', async ({ page }) => {
+		await page.getByRole('button', { name: 'Rectangle tool' }).click();
+		const canvas = page.locator('canvas').first();
+		const box = (await canvas.boundingBox())!;
+		await page.mouse.move(box.x + 150, box.y + 150);
+		await page.mouse.down();
+		await page.mouse.move(box.x + 250, box.y + 220, { steps: 5 });
+		await page.mouse.up();
+		await page.getByRole('button', { name: 'Move tool' }).click();
+
+		await page
+			.getByRole('contentinfo')
+			.getByRole('button', { name: 'Toggle animation timeline' })
+			.click();
+		const timeline = page.getByRole('region', { name: 'Animation timeline' });
+		await timeline.getByRole('button', { name: 'Animate selected layer' }).click();
+		await timeline.getByRole('button', { name: 'Toggle property tracks' }).click();
+		await timeline
+			.locator('button[aria-label*=" keyframe at "]:not([aria-label*="playhead"])')
+			.first()
+			.click();
+		await timeline.getByRole('button', { name: 'Close timeline' }).click();
+		await page.keyboard.press('Delete');
+
+		await expect(
+			page.locator('aside').first().locator('[role="treeitem"][aria-label="Rectangle"]')
+		).toHaveCount(0);
+	});
+
 	test('direct canvas keyframe manipulation: dragging on canvas updates selected keyframe value', async ({ page }) => {
 		// Draw a rectangle first
 		await page.getByRole('button', { name: 'Rectangle tool' }).click();

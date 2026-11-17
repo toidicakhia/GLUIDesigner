@@ -19,10 +19,9 @@ export async function renderScreenPng(
 	await preloadImages(nodes);
 	const MAX_DIMENSION = 4096;
 	const safeRatio = Math.max(1, Math.min(4, pixelRatio));
-	const ratio = Math.max(
-		0.25,
-		Math.min(safeRatio, MAX_DIMENSION / Math.max(1, width, height))
-	);
+	// The 4096px cap is a hard browser/canvas limit: for very large designs the
+	// fit ratio must win even when it drops below the normal density floor.
+	const ratio = Math.min(safeRatio, MAX_DIMENSION / Math.max(1, width, height));
 	const canvas = document.createElement('canvas');
 	canvas.width = Math.max(1, Math.round(width * ratio));
 	canvas.height = Math.max(1, Math.round(height * ratio));

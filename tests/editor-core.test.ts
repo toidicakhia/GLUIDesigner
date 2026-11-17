@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from 'bun:test';
 import { editor } from '../src/lib/stores/editor.svelte';
 import { createNode } from '../src/lib/utils/nodeFactory';
+import { sanitizeAnimation } from '../src/lib/utils/animation';
 import { RESOLUTION_PRESETS, DEFAULT_DOCUMENT_BACKGROUND } from '../src/lib/types/schema';
 
 describe('Editor Store Core State & Operations', () => {
@@ -251,9 +252,236 @@ describe('Editor Store Core State & Operations', () => {
 			expect(editor.findNode(n1.id)).not.toBeNull();
 			expect(editor.findNode(n2.id)).not.toBeNull();
 		});
+
+		it('preserves group rotation when ungrouping its children', () => {
+			const first = editor.addNodeSmart('rect');
+			const second = editor.addNodeSmart('rect');
+			editor.setSelection([first.id, second.id]);
+			editor.groupSelected();
+
+			const group = editor.selectedNode!;
+			group.transform.rotation = 45;
+			editor.findNode(first.id)!.transform.rotation = 15;
+			const angle = (group.transform.rotation * Math.PI) / 180;
+			const centerX = group.transform.x + group.transform.width / 2;
+			const centerY = group.transform.y + group.transform.height / 2;
+			const firstBeforeUngroup = editor.findNode(first.id)!;
+			const firstCenterX = firstBeforeUngroup.transform.x + firstBeforeUngroup.transform.width / 2;
+			const firstCenterY = firstBeforeUngroup.transform.y + firstBeforeUngroup.transform.height / 2;
+			const dx = firstCenterX - centerX;
+			const dy = firstCenterY - centerY;
+			const expectedCenter = {
+				x: centerX + dx * Math.cos(angle) - dy * Math.sin(angle),
+				y: centerY + dx * Math.sin(angle) + dy * Math.cos(angle),
+			};
+
+			editor.ungroupSelected();
+			const firstAfterUngroup = editor.findNode(first.id)!;
+
+			expect(editor.findNode(group.id)).toBeNull();
+			expect(firstAfterUngroup.transform.x + firstAfterUngroup.transform.width / 2).toBeCloseTo(expectedCenter.x);
+			expect(firstAfterUngroup.transform.y + firstAfterUngroup.transform.height / 2).toBeCloseTo(expectedCenter.y);
+			expect(firstAfterUngroup.transform.rotation).toBe(60);
+		});
+
+		it('preserves nested group transforms when ungrouping a rotated parent', () => {
+			const first = editor.addNodeSmart('rect');
+			const second = editor.addNodeSmart('rect');
+			const third = editor.addNodeSmart('rect');
+			editor.setSelection([first.id, second.id]);
+			editor.groupSelected();
+			const innerId = editor.selectedId!;
+			editor.findNode(innerId)!.transform.rotation = 15;
+
+			editor.setSelection([innerId, third.id]);
+			editor.groupSelected();
+			const outerId = editor.selectedId!;
+			const outer = editor.findNode(outerId)!;
+			outer.transform.rotation = 30;
+			const innerBeforeUngroup = editor.findNode(innerId)!;
+			const descendantBeforeUngroup = editor.findNode(first.id)!;
+			const descendantPositionBeforeUngroup = {
+				x: descendantBeforeUngroup.transform.x,
+				y: descendantBeforeUngroup.transform.y,
+			};
+			const angle = (outer.transform.rotation * Math.PI) / 180;
+			const outerCenterX = outer.transform.x + outer.transform.width / 2;
+			const outerCenterY = outer.transform.y + outer.transform.height / 2;
+			const innerCenterX = innerBeforeUngroup.transform.x + innerBeforeUngroup.transform.width / 2;
+			const innerCenterY = innerBeforeUngroup.transform.y + innerBeforeUngroup.transform.height / 2;
+			const dx = innerCenterX - outerCenterX;
+			const dy = innerCenterY - outerCenterY;
+			const expectedInnerCenter = {
+				x: outerCenterX + dx * Math.cos(angle) - dy * Math.sin(angle),
+				y: outerCenterY + dx * Math.sin(angle) + dy * Math.cos(angle),
+			};
+			editor.ungroupSelected();
+
+			const innerAfterUngroup = editor.findNode(innerId)!;
+			const descendantAfterUngroup = editor.findNode(first.id)!;
+			expect(editor.findNode(outerId)).toBeNull();
+			expect(innerAfterUngroup.transform.x + innerAfterUngroup.transform.width / 2).toBeCloseTo(
+				expectedInnerCenter.x
+			);
+			expect(innerAfterUngroup.transform.y + innerAfterUngroup.transform.height / 2).toBeCloseTo(
+				expectedInnerCenter.y
+			);
+			expect(innerAfterUngroup.transform.rotation).toBe(45);
+			// Descendants keep their local coordinates: the parent now carries
+			// the baked-in rotation, so offsetting them again would double-shift.
+			expect(descendantAfterUngroup.transform.x).toBeCloseTo(
+				descendantPositionBeforeUngroup.x
+			);
+			expect(descendantAfterUngroup.transform.y).toBeCloseTo(
+				descendantPositionBeforeUngroup.y
+			);
+			expect(descendantAfterUngroup.transform.rotation ?? 0).toBe(0);
+		});
+
+		it('keeps edited keyframes across export and import', () => {
+			editor.nodes = [];
+			const rect = editor.addNodeSmart('rect');
+			const node = editor.findNode(rect.id)!;
+			node.animation = sanitizeAnimation({
+				enabled: true,
+				preset: 'fade',
+				trigger: 'enter',
+				duration: 1000,
+				tracks: {
+					x: [
+						{ id: 'k1', time: 0, value: 10 },
+						{ id: 'k2', time: 1000, value: 20 },
+					],
+				},
+			});
+
+			editor.updateKeyframe(rect.id, 'x', 'k2', { value: 999 });
+			expect(node.animation!.keyframes!.map((k) => k.x)).toContain(999);
+
+			const document = JSON.parse(JSON.stringify(editor.exportDocument()));
+			editor.loadDocument(document);
+			expect(editor.findNode(rect.id)!.animation!.tracks!.x![1].value).toBe(999);
+		});
+
+		it('clears a dangling keyframe selection when timing clamp removes it', () => {
+			editor.nodes = [];
+			const rect = editor.addNodeSmart('rect');
+			editor.findNode(rect.id)!.animation = sanitizeAnimation({
+				duration: 1000,
+				tracks: {
+					x: [
+						{ id: 'early', time: 100, value: 0 },
+						{ id: 'late', time: 1000, value: 10 },
+					],
+				},
+			});
+			editor.selectedKeyframe = { nodeId: rect.id, property: 'x', id: 'early' };
+			editor.setAnimationTiming(rect.id, 0, 100);
+			expect(editor.selectedKeyframe).toBeNull();
+		});
+
+		it('duplicates to the nearest free time instead of overwriting a neighbour', () => {
+			editor.nodes = [];
+			const rect = editor.addNodeSmart('rect');
+			editor.findNode(rect.id)!.animation = sanitizeAnimation({
+				duration: 1000,
+				tracks: {
+					x: [0, 50, 100, 150, 200].map((time) => ({
+						id: `k${time}`,
+						time,
+						value: time,
+					})),
+				},
+			});
+
+			const newId = editor.duplicateKeyframe(rect.id, 'x', 'k100', 100)!;
+			const track = editor.findNode(rect.id)!.animation!.tracks!.x!;
+			expect(newId).toBeTruthy();
+			expect(track.find((k) => k.id === 'k200')!.value).toBe(200);
+			const duplicate = track.find((k) => k.id === newId)!;
+			expect(duplicate.value).toBe(100);
+			expect(
+				track.some((k) => k.id !== newId && Math.abs(k.time - duplicate.time) <= 1)
+			).toBe(false);
+		});
+
+		it('clears keyframe selection when closing the timeline', () => {
+			editor.timelineOpen = false;
+			editor.selectedKeyframe = { nodeId: 'node', property: 'x', id: 'keyframe' };
+			editor.toggleTimeline();
+			expect(editor.timelineOpen).toBe(true);
+			editor.toggleTimeline();
+			expect(editor.timelineOpen).toBe(false);
+			expect(editor.selectedKeyframe).toBeNull();
+		});
+
+		it('resolves click target in groups: 1st click selects group, 2nd click selects child', () => {
+			const c1 = editor.addNodeSmart('rect');
+			const c2 = editor.addNodeSmart('rect');
+			editor.setSelection([c1.id, c2.id]);
+			editor.groupSelected();
+
+			const groupId = editor.selectedId!;
+			const group = editor.findNode(groupId)!;
+			const child1 = editor.findNode(c1.id)!;
+			const child2 = editor.findNode(c2.id)!;
+
+			// Clear selection to simulate clicking from outside
+			editor.clearSelection();
+
+			// 1st click on child1: outermost group is not active -> returns group
+			expect(editor.resolveGroupClickTarget(child1).id).toBe(group.id);
+
+			// User selects group (as handleMouseDown does on 1st click)
+			editor.selectNode(group.id);
+
+			// 2nd click on child1 while group is selected: group is active -> returns child1
+			expect(editor.resolveGroupClickTarget(child1).id).toBe(child1.id);
+
+			// User selects child1
+			editor.selectNode(child1.id);
+
+			// Clicking child2 (sibling in same group) while child1 is selected: group remains active -> returns child2 directly
+			expect(editor.resolveGroupClickTarget(child2).id).toBe(child2.id);
+
+			// Deselect everything: clicking child again targets group first
+			editor.clearSelection();
+			expect(editor.resolveGroupClickTarget(child2).id).toBe(group.id);
+
+			// Standalone node without groups returns itself
+			const standalone = editor.addNodeSmart('circle');
+			expect(editor.resolveGroupClickTarget(standalone).id).toBe(standalone.id);
+		});
+
+		it('resolves nested groups hierarchically from outermost to innermost to leaf', () => {
+			const leaf = editor.addNodeSmart('rect');
+			editor.selectNode(leaf.id);
+			editor.groupSelected();
+			const innerGroupId = editor.selectedId!;
+			const innerGroup = editor.findNode(innerGroupId)!;
+
+			editor.selectNode(innerGroupId);
+			editor.groupSelected();
+			const outerGroupId = editor.selectedId!;
+			const outerGroup = editor.findNode(outerGroupId)!;
+
+			const leafNode = editor.findNode(leaf.id)!;
+
+			// Click 1: outerGroup is not active -> returns outerGroup
+			editor.clearSelection();
+			expect(editor.resolveGroupClickTarget(leafNode).id).toBe(outerGroup.id);
+
+			// Click 2: outerGroup is selected -> returns innerGroup
+			editor.selectNode(outerGroup.id);
+			expect(editor.resolveGroupClickTarget(leafNode).id).toBe(innerGroup.id);
+
+			// Click 3: innerGroup is selected -> returns leafNode
+			editor.selectNode(innerGroup.id);
+			expect(editor.resolveGroupClickTarget(leafNode).id).toBe(leafNode.id);
+		});
 	});
 
-	describe('Reordering & Z-Index', () => {
+		describe('Reordering & Z-Index', () => {
 		it('moves layers up, down, to front, and to back', () => {
 			editor.nodes = [];
 			const n1 = editor.addNodeSmart('rect');

@@ -519,6 +519,22 @@ describe('Sanitize Animation', () => {
 		expect(sanitized.tracks?.x?.length).toBe(3);
 		expect(sanitized.tracks?.x?.[1].value).toBe(50);
 	});
+
+	it('treats tracks as authoritative when a keyframe mirror is also present', () => {
+		const sanitized = sanitizeAnimation({
+			duration: 1000,
+			tracks: {
+				x: [
+					{ id: 'a', time: 0, value: 10 },
+					{ id: 'b', time: 1000, value: 20 },
+				],
+			},
+			keyframes: [{ id: 'stale', time: 0, value: 99, x: 99 }],
+		})!;
+
+		expect(sanitized.tracks?.x?.map((k) => k.value)).toEqual([10, 20]);
+		expect(sanitized.keyframes?.map((k) => k.x)).toEqual([10, 20]);
+	});
 });
 
 describe('Unified Keyframes & Conversion (Cách 2)', () => {
@@ -550,6 +566,22 @@ describe('Unified Keyframes & Conversion (Cách 2)', () => {
 		expect(roundtripTracks.opacity?.[1].value).toBe(1);
 		expect(roundtripTracks.scale?.length).toBe(2);
 		expect(roundtripTracks.scale?.[0].value).toBe(1);
+	});
+
+	it('keeps the literal value and never borrows a neighbour millisecond', () => {
+		const keyframes = tracksToKeyframes({
+			opacity: [{ id: 'o0', time: 100, value: 0.5, easing: 'linear' }],
+			x: [{ id: 'x0', time: 101, value: 42, easing: 'linear' }],
+		});
+
+		expect(keyframes.length).toBe(2);
+		const at100 = keyframes.find((k) => k.time === 100)!;
+		const at101 = keyframes.find((k) => k.time === 101)!;
+		expect(at100.opacity).toBe(0.5);
+		expect(at100.x).toBe(0);
+		expect(at100.value).toBe(0.5);
+		expect(at101.opacity).toBe(1);
+		expect(at101.x).toBe(42);
 	});
 
 	it('generates presetKeyframes correctly', () => {

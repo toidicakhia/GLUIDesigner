@@ -24,6 +24,7 @@ import {
 	hasAnimationTracks,
 	presetTracks,
 	sampleAnimationProperty,
+	syncUnifiedKeyframes,
 } from '../utils/animation';
 import {
 	collectNodeIds,
@@ -692,6 +693,7 @@ class EditorState {
 		this.timelineBeforePreview = this.timelineOpen;
 		this.previewMode = true;
 		this.timelineOpen = false;
+		this.selectedKeyframe = null;
 		this.playAnimations(true);
 	}
 
@@ -710,7 +712,10 @@ class EditorState {
 
 	toggleTimeline() {
 		this.timelineOpen = !this.timelineOpen;
-		if (!this.timelineOpen) this.pauseAnimations();
+		if (!this.timelineOpen) {
+			this.pauseAnimations();
+			this.selectedKeyframe = null;
+		}
 	}
 
 	playAnimations(restart = false) {
@@ -795,7 +800,12 @@ class EditorState {
 		}
 		node.animation.delay = nextDelay;
 		node.animation.duration = nextDuration;
-		if (node.animation.tracks) clampKeyframeTimes(node.animation);
+		if (node.animation.tracks) {
+			clampKeyframeTimes(node.animation);
+			syncUnifiedKeyframes(node.animation);
+			// Clamping can merge away the keyframe that was selected.
+			this.sanitizeSelectedKeyframe();
+		}
 		this.touch();
 	}
 
@@ -811,6 +821,7 @@ class EditorState {
 		if (!animation || hasAnimationTracks(animation)) return;
 		this.recordHistory(true);
 		animation.tracks = presetTracks(animation);
+		syncUnifiedKeyframes(animation);
 		this.sanitizeSelectedKeyframe();
 		this.touch();
 	}
@@ -847,6 +858,7 @@ class EditorState {
 			if (easing !== undefined) {
 				existing.easing = easing;
 			}
+			syncUnifiedKeyframes(animation);
 			this.touch();
 			return existing.id;
 		}
@@ -861,6 +873,7 @@ class EditorState {
 		};
 		track.push(keyframe);
 		track.sort((a, b) => a.time - b.time);
+		syncUnifiedKeyframes(animation);
 		this.touch();
 		return keyframe.id;
 	}
@@ -913,6 +926,8 @@ class EditorState {
 				);
 			}
 		}
+		syncUnifiedKeyframes(animation);
+		this.sanitizeSelectedKeyframe();
 		this.touch();
 	}
 
@@ -931,6 +946,7 @@ class EditorState {
 		if (this.selectedKeyframe?.id === keyframeId) {
 			this.selectedKeyframe = null;
 		}
+		syncUnifiedKeyframes(animation);
 		this.sanitizeSelectedKeyframe();
 		this.touch();
 	}
@@ -956,6 +972,21 @@ class EditorState {
 		}
 		if (track.some((k) => Math.abs(k.time - targetTime) <= 1)) {
 			targetTime = Math.max(0, Math.round(keyframe.time - offsetMs / 2));
+		}
+		if (track.some((k) => Math.abs(k.time - targetTime) <= 1)) {
+			// Every preferred slot is taken. Find the closest free timestamp
+			// instead of falling through to addKeyframe, which would overwrite
+			// an unrelated keyframe at the occupied time.
+			let bestDistance = Infinity;
+			for (let time = 0; time <= animation.duration; time++) {
+				if (track.some((k) => Math.abs(k.time - time) <= 1)) continue;
+				const distance = Math.abs(time - (keyframe.time + offsetMs));
+				if (distance < bestDistance) {
+					bestDistance = distance;
+					targetTime = time;
+				}
+			}
+			if (bestDistance === Infinity) return null;
 		}
 		return this.addKeyframe(nodeId, property, targetTime, keyframe.value, keyframe.easing);
 	}
@@ -1164,6 +1195,40 @@ class EditorState {
 			location = this.findParent(location.parent.id);
 		}
 		return false;
+	}
+
+	/**
+	 * Resolves the selection target on the canvas when a node inside
+	 * a group hierarchy is clicked/hit.
+	 *
+	 * - If the node has ancestor groups that are not active (selected or
+	 *   containing the current selection), returns the outermost inactive group
+	 *   (1st click selects the group).
+	 * - If all ancestor groups are already active, returns hitNode
+	 *   (2nd click selects the child element).
+	 */
+	resolveGroupClickTarget(hitNode: UINode): UINode {
+		const chain: UINode[] = [];
+		let current: UINode | null = hitNode;
+		while (current) {
+			chain.unshift(current);
+			const loc = this.findParent(current.id);
+			current = loc?.parent ?? null;
+		}
+
+		const groupAncestors = chain.slice(0, -1).filter((node) => node.group === true);
+		if (groupAncestors.length === 0) return hitNode;
+
+		for (const group of groupAncestors) {
+			const isGroupActive =
+				this.selectedIds.includes(group.id) ||
+				this.selectedIds.some((selectedId) => this.isDescendant(group.id, selectedId));
+			if (!isGroupActive) {
+				return group;
+			}
+		}
+
+		return hitNode;
 	}
 
 	/** Adds a node using the current selection as the target container. */
@@ -1574,6 +1639,19 @@ class EditorState {
 		return { x: cx, y: cy };
 	}
 
+	/** Sum of rotations from the root down to (and including) the given node. */
+	private rotationFromRootTo(id: string | null): number {
+		let rotation = 0;
+		let current = id;
+		while (current) {
+			const node = this.findNode(current);
+			if (!node) break;
+			rotation += node.transform.rotation ?? 0;
+			current = this.findParent(current)?.parent?.id ?? null;
+		}
+		return rotation;
+	}
+
 	/** Duplicates every top-level selected node and selects the copies. */
 	duplicateSelected(offset = 15) {
 		const nodes = this.topLevelSelectedNodes().filter((node) => !this.isNodeLocked(node));
@@ -1615,10 +1693,29 @@ class EditorState {
 		const targetList = targetParent ? targetParent.children : this.nodes;
 		let insertIndex = Math.max(0, Math.min(index, targetList.length));
 
+		const worldBefore = this.worldCenterOf(id);
+		const sourceRotation = this.rotationFromRootTo(this.findParent(id)?.parent?.id ?? null);
+		const targetRotation = this.rotationFromRootTo(parentId);
+
 		this.recordHistory(true);
 		source.list.splice(source.index, 1);
 		if (source.list === targetList && source.index < insertIndex) insertIndex -= 1;
 		targetList.splice(Math.max(0, Math.min(insertIndex, targetList.length)), 0, node);
+
+		// Local coordinates live in the parent's (possibly rotated) frame. Move
+		// the node back to its original world centre and bake the rotation
+		// difference into its own transform so reparenting is visually a no-op.
+		const worldAfter = this.worldCenterOf(id);
+		if (worldBefore && worldAfter) {
+			const dx = worldBefore.x - worldAfter.x;
+			const dy = worldBefore.y - worldAfter.y;
+			const radians = (-targetRotation * Math.PI) / 180;
+			const cos = Math.cos(radians);
+			const sin = Math.sin(radians);
+			this.offsetSubtree(node, dx * cos - dy * sin, dx * sin + dy * cos);
+		}
+		node.transform.rotation = (node.transform.rotation ?? 0) + sourceRotation - targetRotation;
+
 		this.selectNode(id);
 		this.touch();
 	}
@@ -1758,6 +1855,27 @@ class EditorState {
 			const location = this.findSiblingList(group.id);
 			if (!location) continue;
 			const children = [...group.children];
+			const rotation = group.transform.rotation ?? 0;
+			if (rotation !== 0) {
+				const radians = (rotation * Math.PI) / 180;
+				const cx = group.transform.x + group.transform.width / 2;
+				const cy = group.transform.y + group.transform.height / 2;
+				for (const child of children) {
+					const childCx = child.transform.x + child.transform.width / 2;
+					const childCy = child.transform.y + child.transform.height / 2;
+					const dx = childCx - cx;
+					const dy = childCy - cy;
+					const rotatedCx = cx + dx * Math.cos(radians) - dy * Math.sin(radians);
+					const rotatedCy = cy + dx * Math.sin(radians) + dy * Math.cos(radians);
+					// Only the direct child changes coordinate frame. Descendants
+					// keep their local coordinates: they inherit the baked-in
+					// rotation from the child, so offsetting the whole subtree
+					// would displace them a second time.
+					child.transform.x += rotatedCx - childCx;
+					child.transform.y += rotatedCy - childCy;
+					child.transform.rotation = (child.transform.rotation ?? 0) + rotation;
+				}
+			}
 			location.list.splice(location.index, 1);
 			location.list.splice(location.index, 0, ...children);
 			for (const child of children) released.push(child.id);
