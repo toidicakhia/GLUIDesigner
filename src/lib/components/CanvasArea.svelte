@@ -94,6 +94,102 @@
 	const RULER_HEIGHT = 20;
 	const RULER_WIDTH = 28;
 
+	let containerWidth = $state(800);
+	let containerHeight = $state(600);
+
+	let isDraggingScrollH = $state(false);
+	let isDraggingScrollV = $state(false);
+	let scrollDragStartX = 0;
+	let scrollDragStartY = 0;
+	let scrollDragStartPanX = 0;
+	let scrollDragStartPanY = 0;
+	let scrollDragWorldPerPxH = 0;
+	let scrollDragWorldPerPxV = 0;
+
+	const rulerLeftOffset = $derived(editor.showRulers && !editor.previewMode ? RULER_WIDTH : 0);
+	const rulerTopOffset = $derived(editor.showRulers && !editor.previewMode ? RULER_HEIGHT : 0);
+
+	const scrollTrackWidthH = $derived(Math.max(1, containerWidth - rulerLeftOffset - 12));
+	const scrollTrackHeightV = $derived(Math.max(1, containerHeight - rulerTopOffset - 12));
+
+	const scrollMetrics = $derived.by(() => {
+		const screen = editor.scaledResolution;
+		let contentMinX = 0;
+		let contentMinY = 0;
+		let contentMaxX = screen.width;
+		let contentMaxY = screen.height;
+
+		for (const node of editor.nodes) {
+			if (node && node.transform) {
+				if (Number.isFinite(node.transform.x) && Number.isFinite(node.transform.width)) {
+					contentMinX = Math.min(contentMinX, node.transform.x);
+					contentMaxX = Math.max(contentMaxX, node.transform.x + node.transform.width);
+				}
+				if (Number.isFinite(node.transform.y) && Number.isFinite(node.transform.height)) {
+					contentMinY = Math.min(contentMinY, node.transform.y);
+					contentMaxY = Math.max(contentMaxY, node.transform.y + node.transform.height);
+				}
+			}
+		}
+
+		const zoom = Math.max(MIN_ZOOM, editor.zoom);
+		const viewWorldX0 = -editor.panX / zoom;
+		const viewWorldX1 = (containerWidth - editor.panX) / zoom;
+		const viewWorldY0 = -editor.panY / zoom;
+		const viewWorldY1 = (containerHeight - editor.panY) / zoom;
+
+		const viewSpanX = containerWidth / zoom;
+		const viewSpanY = containerHeight / zoom;
+
+		const marginX = Math.max(viewSpanX * 0.75, (contentMaxX - contentMinX) * 0.5, 300);
+		const marginY = Math.max(viewSpanY * 0.75, (contentMaxY - contentMinY) * 0.5, 300);
+
+		const totalMinX = Math.min(contentMinX - marginX, viewWorldX0);
+		const totalMaxX = Math.max(contentMaxX + marginX, viewWorldX1);
+		const totalSpanX = Math.max(1, totalMaxX - totalMinX);
+
+		const totalMinY = Math.min(contentMinY - marginY, viewWorldY0);
+		const totalMaxY = Math.max(contentMaxY + marginY, viewWorldY1);
+		const totalSpanY = Math.max(1, totalMaxY - totalMinY);
+
+		const minThumbPx = 28;
+
+		// Horizontal scrollbar calculations
+		const rawThumbWidthPx = (viewSpanX / totalSpanX) * scrollTrackWidthH;
+		const thumbWidthPx = Math.min(scrollTrackWidthH, Math.max(minThumbPx, rawThumbWidthPx));
+		const travelPxH = Math.max(1, scrollTrackWidthH - thumbWidthPx);
+		const worldTravelX = Math.max(1, totalSpanX - viewSpanX);
+		const fracX = Math.max(0, Math.min(1, (viewWorldX0 - totalMinX) / worldTravelX));
+		const thumbLeftPx = fracX * travelPxH;
+
+		// Vertical scrollbar calculations
+		const rawThumbHeightPx = (viewSpanY / totalSpanY) * scrollTrackHeightV;
+		const thumbHeightPx = Math.min(scrollTrackHeightV, Math.max(minThumbPx, rawThumbHeightPx));
+		const travelPxV = Math.max(1, scrollTrackHeightV - thumbHeightPx);
+		const worldTravelY = Math.max(1, totalSpanY - viewSpanY);
+		const fracY = Math.max(0, Math.min(1, (viewWorldY0 - totalMinY) / worldTravelY));
+		const thumbTopPx = fracY * travelPxV;
+
+		return {
+			totalMinX,
+			totalMaxX,
+			totalSpanX,
+			totalMinY,
+			totalMaxY,
+			totalSpanY,
+			viewSpanX,
+			viewSpanY,
+			thumbWidthPx,
+			thumbLeftPx,
+			worldTravelX,
+			thumbHeightPx,
+			thumbTopPx,
+			worldTravelY,
+			fracX,
+			fracY,
+		};
+	});
+
 	const HANDLE_CURSORS: Record<HandleType, string> = {
 		tl: 'nwse-resize',
 		br: 'nwse-resize',
@@ -261,9 +357,11 @@
 
 	function resizeCanvas() {
 		if (!canvasEl || !containerEl) return;
+		containerWidth = Math.max(1, containerEl.clientWidth);
+		containerHeight = Math.max(1, containerEl.clientHeight);
 		const dpr = window.devicePixelRatio || 1;
-		const width = Math.max(1, containerEl.clientWidth);
-		const height = Math.max(1, containerEl.clientHeight);
+		const width = containerWidth;
+		const height = containerHeight;
 		const pixelWidth = Math.round(width * dpr);
 		const pixelHeight = Math.round(height * dpr);
 
@@ -1168,6 +1266,128 @@
 		e.preventDefault();
 	}
 
+	function handleThumbPointerDownH(e: PointerEvent) {
+		if (e.button !== 0) return;
+		e.stopPropagation();
+		e.preventDefault();
+		isDraggingScrollH = true;
+		scrollDragStartX = e.clientX;
+		scrollDragStartPanX = editor.panX;
+		const travelPx = Math.max(1, scrollTrackWidthH - scrollMetrics.thumbWidthPx);
+		scrollDragWorldPerPxH = scrollMetrics.worldTravelX / travelPx;
+
+		window.addEventListener('pointermove', handleScrollPointerMoveH);
+		window.addEventListener('pointerup', handleScrollPointerUpH);
+	}
+
+	function handleScrollPointerMoveH(e: PointerEvent) {
+		if (!isDraggingScrollH) return;
+		const deltaX = e.clientX - scrollDragStartX;
+		const deltaWorldX = deltaX * scrollDragWorldPerPxH;
+		const startWorldX0 = -scrollDragStartPanX / editor.zoom;
+		const targetWorldX0 = Math.max(
+			scrollMetrics.totalMinX,
+			Math.min(scrollMetrics.totalMinX + scrollMetrics.worldTravelX, startWorldX0 + deltaWorldX)
+		);
+		editor.panX = Math.round(-targetWorldX0 * editor.zoom);
+	}
+
+	function handleScrollPointerUpH() {
+		isDraggingScrollH = false;
+		window.removeEventListener('pointermove', handleScrollPointerMoveH);
+		window.removeEventListener('pointerup', handleScrollPointerUpH);
+	}
+
+	function handleTrackPointerDownH(e: PointerEvent) {
+		if (e.button !== 0 || e.target !== e.currentTarget) return;
+		e.stopPropagation();
+		e.preventDefault();
+		const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+		const clickX = e.clientX - rect.left;
+		const travelPx = Math.max(1, scrollTrackWidthH - scrollMetrics.thumbWidthPx);
+		const targetThumbLeft = clickX - scrollMetrics.thumbWidthPx / 2;
+		const frac = Math.max(0, Math.min(1, targetThumbLeft / travelPx));
+		const targetWorldX0 = scrollMetrics.totalMinX + frac * scrollMetrics.worldTravelX;
+		editor.panX = Math.round(-targetWorldX0 * editor.zoom);
+
+		isDraggingScrollH = true;
+		scrollDragStartX = e.clientX;
+		scrollDragStartPanX = editor.panX;
+		scrollDragWorldPerPxH = scrollMetrics.worldTravelX / travelPx;
+		window.addEventListener('pointermove', handleScrollPointerMoveH);
+		window.addEventListener('pointerup', handleScrollPointerUpH);
+	}
+
+	function handleThumbPointerDownV(e: PointerEvent) {
+		if (e.button !== 0) return;
+		e.stopPropagation();
+		e.preventDefault();
+		isDraggingScrollV = true;
+		scrollDragStartY = e.clientY;
+		scrollDragStartPanY = editor.panY;
+		const travelPx = Math.max(1, scrollTrackHeightV - scrollMetrics.thumbHeightPx);
+		scrollDragWorldPerPxV = scrollMetrics.worldTravelY / travelPx;
+
+		window.addEventListener('pointermove', handleScrollPointerMoveV);
+		window.addEventListener('pointerup', handleScrollPointerUpV);
+	}
+
+	function handleScrollPointerMoveV(e: PointerEvent) {
+		if (!isDraggingScrollV) return;
+		const deltaY = e.clientY - scrollDragStartY;
+		const deltaWorldY = deltaY * scrollDragWorldPerPxV;
+		const startWorldY0 = -scrollDragStartPanY / editor.zoom;
+		const targetWorldY0 = Math.max(
+			scrollMetrics.totalMinY,
+			Math.min(scrollMetrics.totalMinY + scrollMetrics.worldTravelY, startWorldY0 + deltaWorldY)
+		);
+		editor.panY = Math.round(-targetWorldY0 * editor.zoom);
+	}
+
+	function handleScrollPointerUpV() {
+		isDraggingScrollV = false;
+		window.removeEventListener('pointermove', handleScrollPointerMoveV);
+		window.removeEventListener('pointerup', handleScrollPointerUpV);
+	}
+
+	function handleTrackPointerDownV(e: PointerEvent) {
+		if (e.button !== 0 || e.target !== e.currentTarget) return;
+		e.stopPropagation();
+		e.preventDefault();
+		const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+		const clickY = e.clientY - rect.top;
+		const travelPx = Math.max(1, scrollTrackHeightV - scrollMetrics.thumbHeightPx);
+		const targetThumbTop = clickY - scrollMetrics.thumbHeightPx / 2;
+		const frac = Math.max(0, Math.min(1, targetThumbTop / travelPx));
+		const targetWorldY0 = scrollMetrics.totalMinY + frac * scrollMetrics.worldTravelY;
+		editor.panY = Math.round(-targetWorldY0 * editor.zoom);
+
+		isDraggingScrollV = true;
+		scrollDragStartY = e.clientY;
+		scrollDragStartPanY = editor.panY;
+		scrollDragWorldPerPxV = scrollMetrics.worldTravelY / travelPx;
+		window.addEventListener('pointermove', handleScrollPointerMoveV);
+		window.addEventListener('pointerup', handleScrollPointerUpV);
+	}
+
+	function handleScrollbarWheelH(e: WheelEvent) {
+		e.stopPropagation();
+		e.preventDefault();
+		let delta = e.deltaY || e.deltaX;
+		if (e.deltaMode === 1) delta *= 30;
+		else if (e.deltaMode === 2) delta *= 400;
+		editor.panX = Math.round(editor.panX - delta);
+	}
+
+	function handleScrollbarWheelV(e: WheelEvent) {
+		e.stopPropagation();
+		e.preventDefault();
+		let delta = e.deltaY || e.deltaX;
+		if (e.deltaMode === 1) delta *= 30;
+		else if (e.deltaMode === 2) delta *= 400;
+		editor.panY = Math.round(editor.panY - delta);
+	}
+
 	function chooseRulerStep(zoom: number): number {
 		const steps = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 5000];
 		for (const step of steps) {
@@ -1507,6 +1727,10 @@
 		document.fonts?.addEventListener('loadingdone', handleFontsLoaded);
 		void document.fonts?.ready.then(handleFontsLoaded);
 
+		if (containerEl) {
+			containerWidth = Math.max(1, containerEl.clientWidth);
+			containerHeight = Math.max(1, containerEl.clientHeight);
+		}
 		resizeCanvas();
 		const resizeObserver = new ResizeObserver(() => resizeCanvas());
 		resizeObserver.observe(containerEl);
@@ -1535,6 +1759,10 @@
 			window.removeEventListener('gl-ui:zoom-reset', handleZoomResetEvent);
 			window.removeEventListener('gl-ui:zoom-in', handleZoomInEvent);
 			window.removeEventListener('gl-ui:zoom-out', handleZoomOutEvent);
+			window.removeEventListener('pointermove', handleScrollPointerMoveH);
+			window.removeEventListener('pointerup', handleScrollPointerUpH);
+			window.removeEventListener('pointermove', handleScrollPointerMoveV);
+			window.removeEventListener('pointerup', handleScrollPointerUpV);
 			if (drawFrame) cancelAnimationFrame(drawFrame);
 		};
 	});
@@ -1543,6 +1771,7 @@
 <div bind:this={containerEl} class="relative h-full flex-1 select-none overflow-hidden bg-ps-canvas">
 	<canvas
 		bind:this={canvasEl}
+		id="gl-canvas"
 		onmousedown={handleMouseDown}
 		ondblclick={handleDblClick}
 		oncontextmenu={handleContextMenu}
@@ -1598,8 +1827,66 @@
 		/>
 	{/if}
 
+	{#if !editor.previewMode}
+		<!-- Horizontal scrollbar -->
+		<div
+			class="absolute bottom-0 z-20 h-3 select-none border-t border-ps-border bg-ps-menubar/80 backdrop-blur-xs"
+			style:left={`${rulerLeftOffset}px`}
+			style:right="12px"
+			onpointerdown={handleTrackPointerDownH}
+			onwheel={handleScrollbarWheelH}
+			aria-hidden="true"
+		>
+			<div
+				class="absolute top-[2px] h-2 cursor-pointer rounded-full transition-colors hover:bg-foreground/40 active:bg-foreground/60 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-foreground/50 {isDraggingScrollH ? 'bg-foreground/60' : 'bg-foreground/20'}"
+				style:left={`${scrollMetrics.thumbLeftPx}px`}
+				style:width={`${scrollMetrics.thumbWidthPx}px`}
+				onpointerdown={handleThumbPointerDownH}
+				tabindex="0"
+				role="scrollbar"
+				aria-controls="gl-canvas"
+				aria-orientation="horizontal"
+				aria-valuenow={Math.round(scrollMetrics.fracX * 100)}
+				aria-valuemin={0}
+				aria-valuemax={100}
+				aria-label="Canvas horizontal scrollbar"
+			></div>
+		</div>
+
+		<!-- Vertical scrollbar -->
+		<div
+			class="absolute right-0 z-20 w-3 select-none border-l border-ps-border bg-ps-menubar/80 backdrop-blur-xs"
+			style:top={`${rulerTopOffset}px`}
+			style:bottom="12px"
+			onpointerdown={handleTrackPointerDownV}
+			onwheel={handleScrollbarWheelV}
+			aria-hidden="true"
+		>
+			<div
+				class="absolute left-[2px] w-2 cursor-pointer rounded-full transition-colors hover:bg-foreground/40 active:bg-foreground/60 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-foreground/50 {isDraggingScrollV ? 'bg-foreground/60' : 'bg-foreground/20'}"
+				style:top={`${scrollMetrics.thumbTopPx}px`}
+				style:height={`${scrollMetrics.thumbHeightPx}px`}
+				onpointerdown={handleThumbPointerDownV}
+				tabindex="0"
+				role="scrollbar"
+				aria-controls="gl-canvas"
+				aria-orientation="vertical"
+				aria-valuenow={Math.round(scrollMetrics.fracY * 100)}
+				aria-valuemin={0}
+				aria-valuemax={100}
+				aria-label="Canvas vertical scrollbar"
+			></div>
+		</div>
+
+		<!-- Bottom-right corner junction -->
+		<div
+			class="absolute bottom-0 right-0 z-20 h-3 w-3 border-l border-t border-ps-border bg-ps-menubar/80 backdrop-blur-xs"
+			aria-hidden="true"
+		></div>
+	{/if}
+
 	<div
-		class="absolute bottom-3 right-3 z-30 flex select-none items-center gap-0.5 rounded-lg border border-ps-border bg-ps-panel/90 p-0.5 text-ps-text shadow-[var(--ps-shadow)] backdrop-blur-sm"
+		class="absolute bottom-5 right-5 z-30 flex select-none items-center gap-0.5 rounded-lg border border-ps-border bg-ps-panel/90 p-0.5 text-ps-text shadow-[var(--ps-shadow)] backdrop-blur-sm"
 		role="group"
 		aria-label="Zoom controls"
 	>

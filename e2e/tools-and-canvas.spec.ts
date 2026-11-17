@@ -190,4 +190,36 @@ test.describe('Tool Rail, Drawing & Canvas Interactions', () => {
 		const isDarkFinal = await html.evaluate((el) => el.classList.contains('dark'));
 		expect(isDarkFinal).toBe(wasDark);
 	});
+
+	test('scrolls canvas using horizontal and vertical scrollbars', async ({ page }) => {
+		const scrollH = page.locator('div[role="scrollbar"][aria-orientation="horizontal"]');
+		const scrollV = page.locator('div[role="scrollbar"][aria-orientation="vertical"]');
+
+		await expect(scrollH).toBeVisible();
+		await expect(scrollV).toBeVisible();
+
+		const boxH = (await scrollH.boundingBox())!;
+		expect(boxH.width).toBeGreaterThan(50);
+
+		// Drag horizontal scrollbar thumb to the right
+		await page.mouse.move(boxH.x + boxH.width / 2, boxH.y + boxH.height / 2);
+		await page.mouse.down();
+		await page.mouse.move(boxH.x + boxH.width / 2 + 50, boxH.y + boxH.height / 2, { steps: 5 });
+		await page.mouse.up();
+
+		const afterBoxH = (await scrollH.boundingBox())!;
+		expect(afterBoxH.x).toBeGreaterThan(boxH.x + 30);
+
+		const boxV = (await scrollV.boundingBox())!;
+		expect(boxV.height).toBeGreaterThan(50);
+
+		// Drag vertical scrollbar thumb downwards
+		await page.mouse.move(boxV.x + boxV.width / 2, boxV.y + boxV.height / 2);
+		await page.mouse.down();
+		await page.mouse.move(boxV.x + boxV.width / 2, boxV.y + boxV.height / 2 + 40, { steps: 5 });
+		await page.mouse.up();
+
+		const afterBoxV = (await scrollV.boundingBox())!;
+		expect(afterBoxV.y).toBeGreaterThan(boxV.y + 20);
+	});
 });
