@@ -11,6 +11,7 @@
 	import StatusBar from '$lib/components/StatusBar.svelte';
 	import TimelinePanel from '$lib/components/TimelinePanel.svelte';
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
+	import RenameDocumentDialog from '$lib/components/RenameDocumentDialog.svelte';
 	import ExportModal from '$lib/components/ExportModal.svelte';
 	import ImportDialog from '$lib/components/ImportDialog.svelte';
 	import ShortcutsDialog from '$lib/components/ShortcutsDialog.svelte';
@@ -28,7 +29,9 @@
 	let isShortcutsOpen = $state(false);
 	let isCommandOpen = $state(false);
 	let isClearOpen = $state(false);
+	let isNewOpen = $state(false);
 	let isResetOpen = $state(false);
+	let isRenameOpen = $state(false);
 	let sessionReady = $state(false);
 	let saveFeedback = $state(false);
 	let saveFailed = $state(false);
@@ -92,6 +95,12 @@
 			if (mod && event.key.toLowerCase() === 's') {
 				event.preventDefault();
 				saveSession();
+				return;
+			}
+
+			if (mod && event.key.toLowerCase() === 'n') {
+				event.preventDefault();
+				isNewOpen = true;
 				return;
 			}
 
@@ -172,8 +181,10 @@
 			onImport={() => (isImportOpen = true)}
 			onExport={() => (isExportOpen = true)}
 			onShortcuts={() => (isShortcutsOpen = true)}
+			onNew={() => (isNewOpen = true)}
 			onClear={() => (isClearOpen = true)}
 			onReset={() => (isResetOpen = true)}
+			onRename={() => (isRenameOpen = true)}
 			onSave={saveSession}
 			onDownload={downloadDocument}
 			onCommand={() => (isCommandOpen = true)}
@@ -277,12 +288,20 @@
 {/if}
 
 <ConfirmDialog
-	bind:open={isClearOpen}
-	title="Clear canvas?"
-	description="This removes every element from the current session. You can undo it, but the empty canvas will be autosaved."
-	confirmLabel="Clear canvas"
+	bind:open={isNewOpen}
+	title="New document?"
+	description="This starts a blank document named Untitled UI. Your current work can be restored with undo."
+	confirmLabel="New document"
 	destructive
 	onconfirm={() => editor.resetCanvas()}
+/>
+<ConfirmDialog
+	bind:open={isClearOpen}
+	title="Clear canvas?"
+	description="This removes every element but keeps the document name and settings. You can undo it."
+	confirmLabel="Clear canvas"
+	destructive
+	onconfirm={() => editor.clearNodes()}
 />
 <ConfirmDialog
 	bind:open={isResetOpen}
@@ -293,6 +312,11 @@
 	onconfirm={resetToTemplate}
 />
 <ExportModal open={isExportOpen} onClose={() => (isExportOpen = false)} />
+<RenameDocumentDialog
+	bind:open={isRenameOpen}
+	name={editor.documentName}
+	onRename={(name) => editor.renameDocument(name)}
+/>
 <ImportDialog bind:open={isImportOpen} />
 <ShortcutsDialog bind:open={isShortcutsOpen} />
 <CommandPalette

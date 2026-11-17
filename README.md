@@ -143,7 +143,7 @@
 | Nudge 1px / 5px | Arrows / `Shift` + arrows |
 | Forward / backward | `Ctrl+]` / `Ctrl+[` |
 | Rename layer | `F2` |
-| Save session | `Ctrl+S` |
+| Save | `Ctrl+S` |
 | Import document | `Ctrl+O` |
 | Shortcut sheet | `?` |
 | Exit preview / deselect / cancel tool | `Esc` |

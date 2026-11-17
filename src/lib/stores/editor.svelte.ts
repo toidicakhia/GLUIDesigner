@@ -2261,6 +2261,26 @@ class EditorState {
 		this.touch();
 	}
 
+	/** Empties the canvas while keeping the document name and settings. */
+	clearNodes() {
+		this.recordHistory(true);
+		clearImageCache();
+		this.nodes = [];
+		this.selectedId = null;
+		this.selectedIds = [];
+		this.selectedKeyframe = null;
+		this.touch();
+	}
+
+	/** Renames the document; undoable like other document edits. */
+	renameDocument(name: string): void {
+		const next = name.trim().slice(0, 80);
+		if (!next || next === this.documentName) return;
+		this.recordHistory(true);
+		this.documentName = next;
+		this.touch();
+	}
+
 	exportDocument(): GLUIDocument {
 		return {
 			version: DOCUMENT_VERSION,

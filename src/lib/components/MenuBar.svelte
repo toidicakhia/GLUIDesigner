@@ -17,8 +17,10 @@
 		onImport: () => void;
 		onExport: () => void;
 		onShortcuts: () => void;
+		onNew: () => void;
 		onClear: () => void;
 		onReset: () => void;
+		onRename: () => void;
 		onSave: () => void;
 		onDownload: () => void;
 		onCommand: () => void;
@@ -28,8 +30,10 @@
 		onImport,
 		onExport,
 		onShortcuts,
+		onNew,
 		onClear,
 		onReset,
+		onRename,
 		onSave,
 		onDownload,
 		onCommand,
@@ -122,12 +126,31 @@
 		return items;
 	}
 
-	const menus = $derived.by<Menu[]>(() => [
+	const menus = $derived.by<Menu[]>(() => {
+		const recoveryItems: MenuEntry[] = [];
+		if (editor.backupAvailable) {
+			recoveryItems.push({ kind: 'action', label: 'Restore session backup', run: restoreBackup });
+		}
+		if (editor.failedSessionAvailable) {
+			recoveryItems.push({
+				kind: 'action',
+				label: 'Download failed session copy',
+				run: () => downloadFailedSession(editor.failedSessionRaw()),
+			});
+		}
+
+		return [
 		{
 			id: 'file',
 			label: 'File',
 			items: [
+				{ kind: 'action', label: 'New', shortcut: 'Ctrl+N', run: onNew },
 				{ kind: 'action', label: 'Import document…', shortcut: 'Ctrl+O', run: onImport },
+				{ kind: 'separator' },
+				{ kind: 'action', label: 'Save', shortcut: 'Ctrl+S', run: onSave },
+				{ kind: 'action', label: 'Download document JSON', run: onDownload },
+				{ kind: 'action', label: 'Rename document…', run: onRename },
+				{ kind: 'separator' },
 				{ kind: 'action', label: 'Export…', shortcut: 'Ctrl+E', run: onExport },
 				{
 					kind: 'submenu',
@@ -139,26 +162,8 @@
 						{ kind: 'action', label: 'Rendered PNG (.png)', run: () => void exportPngFile() },
 					],
 				},
-				{ kind: 'separator' },
-				{ kind: 'action', label: 'Save session', shortcut: 'Ctrl+S', run: onSave },
-				{ kind: 'action', label: 'Download document JSON', run: onDownload },
-				...(editor.backupAvailable
-					? [
-							{
-								kind: 'action' as const,
-								label: 'Restore session backup',
-								run: restoreBackup,
-							},
-						]
-					: []),
-				...(editor.failedSessionAvailable
-					? [
-							{
-								kind: 'action' as const,
-								label: 'Download failed session copy',
-								run: () => downloadFailedSession(editor.failedSessionRaw()),
-							},
-						]
+				...(recoveryItems.length > 0
+					? [{ kind: 'separator' as const }, ...recoveryItems]
 					: []),
 				{ kind: 'separator' },
 				{
@@ -600,7 +605,8 @@
 				},
 			],
 		},
-	]);
+		];
+	});
 </script>
 
 <header

@@ -158,4 +158,21 @@ test.describe('Menu Bar, Command Palette & Modal Dialogs', () => {
 		await expect(dialog.getByText('Reset to starter template?')).toBeVisible();
 		await dialog.getByRole('button', { name: 'Cancel' }).click();
 	});
+
+	test('File menu exposes New, Save and Rename document', async ({ page }) => {
+		const fileMenu = page.getByRole('button', { name: 'File', exact: true });
+		await fileMenu.click();
+		await expect(page.getByRole('menuitem', { name: /^New/ })).toBeVisible();
+		await expect(page.getByRole('menuitem', { name: /^Save/ })).toBeVisible();
+		await expect(page.getByRole('menuitem', { name: /Import document/ })).toBeVisible();
+
+		await page.getByRole('menuitem', { name: /Rename document/ }).click();
+		const dialog = page.getByRole('dialog');
+		await expect(dialog.getByText('Rename document')).toBeVisible();
+		const input = dialog.getByLabel('Document name');
+		await input.fill('My HUD');
+		await dialog.getByRole('button', { name: 'Rename' }).click();
+		await expect(dialog).not.toBeVisible();
+		await expect(page.getByText('My HUD').first()).toBeVisible();
+	});
 });

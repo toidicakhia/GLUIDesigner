@@ -33,6 +33,33 @@ describe('Editor Store Core State & Operations', () => {
 			expect(editor.nodes[0].id).toBe(panel.id);
 		});
 
+		it('renames a document and restores the name on undo', () => {
+			editor.documentName = 'Old name';
+			editor.renameDocument('  My HUD  ');
+			expect(editor.documentName).toBe('My HUD');
+
+			editor.renameDocument('   ');
+			expect(editor.documentName).toBe('My HUD');
+
+			editor.undo();
+			expect(editor.documentName).toBe('Old name');
+		});
+
+		it('clears nodes without resetting document settings', () => {
+			editor.addNodeSmart('rect');
+			editor.documentName = 'Keep this name';
+			editor.updateBackground((background) => {
+				background.fillType = 'solid';
+				background.fillColor = '#123456';
+			});
+
+			editor.clearNodes();
+
+			expect(editor.nodes).toHaveLength(0);
+			expect(editor.documentName).toBe('Keep this name');
+			expect(editor.background.fillColor).toBe('#123456');
+		});
+
 		it('changes resolution and GUI scale', () => {
 			const res720 = RESOLUTION_PRESETS.find((r) => r.height === 720)!;
 			editor.setResolution(res720);

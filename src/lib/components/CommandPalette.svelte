@@ -279,7 +279,7 @@
 		list.push(
 			documentCommands({
 				id: 'document:save',
-				label: 'Save session',
+				label: 'Save',
 				icon: Save,
 				hint: 'Ctrl S',
 				run: () => editor.saveSession(),
