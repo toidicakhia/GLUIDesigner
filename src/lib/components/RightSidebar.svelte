@@ -568,7 +568,7 @@
 									<Button
 										variant="ghost"
 										size="icon-xs"
-										onclick={() => editor.alignSelection('left')}
+										onclick={() => editor.alignSelection('left', undefined, alignTarget)}
 										title="Align left"
 										aria-label="Align left"
 									>
@@ -577,7 +577,7 @@
 									<Button
 										variant="ghost"
 										size="icon-xs"
-										onclick={() => editor.alignSelection('center')}
+										onclick={() => editor.alignSelection('center', undefined, alignTarget)}
 										title="Align horizontal center"
 										aria-label="Align horizontal center"
 									>
@@ -586,7 +586,7 @@
 									<Button
 										variant="ghost"
 										size="icon-xs"
-										onclick={() => editor.alignSelection('right')}
+										onclick={() => editor.alignSelection('right', undefined, alignTarget)}
 										title="Align right"
 										aria-label="Align right"
 									>
@@ -596,7 +596,7 @@
 									<Button
 										variant="ghost"
 										size="icon-xs"
-										onclick={() => editor.alignSelection(undefined, 'top')}
+										onclick={() => editor.alignSelection(undefined, 'top', alignTarget)}
 										title="Align top"
 										aria-label="Align top"
 									>
@@ -605,7 +605,7 @@
 									<Button
 										variant="ghost"
 										size="icon-xs"
-										onclick={() => editor.alignSelection(undefined, 'middle')}
+										onclick={() => editor.alignSelection(undefined, 'middle', alignTarget)}
 										title="Align vertical center"
 										aria-label="Align vertical center"
 									>
@@ -614,7 +614,7 @@
 									<Button
 										variant="ghost"
 										size="icon-xs"
-										onclick={() => editor.alignSelection(undefined, 'bottom')}
+										onclick={() => editor.alignSelection(undefined, 'bottom', alignTarget)}
 										title="Align bottom"
 										aria-label="Align bottom"
 									>

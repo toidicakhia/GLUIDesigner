@@ -7,6 +7,9 @@
 		exportJavaFile,
 		exportPngFile,
 	} from '$lib/utils/exportFiles';
+	import { downloadFailedSession } from '$lib/utils/sessionRecovery';
+	import { NODE_CATALOG, PALETTE_GROUPS } from '$lib/types/nodeCatalog';
+	import { PRESET_TEMPLATES } from '$lib/templates/presets';
 	import Button from '$lib/components/ui/button/button.svelte';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
 
@@ -15,6 +18,7 @@
 		onExport: () => void;
 		onShortcuts: () => void;
 		onClear: () => void;
+		onReset: () => void;
 		onSave: () => void;
 		onDownload: () => void;
 		onCommand: () => void;
@@ -25,6 +29,7 @@
 		onExport,
 		onShortcuts,
 		onClear,
+		onReset,
 		onSave,
 		onDownload,
 		onCommand,
@@ -76,6 +81,47 @@
 		if (openMenu && openMenu !== id) openMenu = id;
 	}
 
+	const REPO_URL = 'https://github.com/BlossomEntertainmentStudios/gl-ui-designer';
+
+	function restoreBackup() {
+		const error = editor.restoreBackupSession();
+		if (error) editor.sessionWarning = error;
+	}
+
+	function openExternal(url: string) {
+		window.open(url, '_blank', 'noopener,noreferrer');
+	}
+
+	function buildInsertItems(): MenuEntry[] {
+		const items: MenuEntry[] = [];
+		for (const group of PALETTE_GROUPS) {
+			items.push({ kind: 'heading', label: group.title });
+			for (const type of group.types) {
+				items.push({
+					kind: 'action',
+					label: `Add ${NODE_CATALOG[type].label}`,
+					run: () => editor.addNodeSmart(type),
+				});
+			}
+			if (group !== PALETTE_GROUPS[PALETTE_GROUPS.length - 1]) {
+				items.push({ kind: 'separator' });
+			}
+		}
+		items.push(
+			{ kind: 'separator' },
+			{
+				kind: 'submenu',
+				label: 'Preset templates',
+				items: PRESET_TEMPLATES.map((template) => ({
+					kind: 'action' as const,
+					label: template.name,
+					run: () => editor.addTemplate(template.id),
+				})),
+			}
+		);
+		return items;
+	}
+
 	const menus = $derived.by<Menu[]>(() => [
 		{
 			id: 'file',
@@ -96,7 +142,30 @@
 				{ kind: 'separator' },
 				{ kind: 'action', label: 'Save session', shortcut: 'Ctrl+S', run: onSave },
 				{ kind: 'action', label: 'Download document JSON', run: onDownload },
+				...(editor.backupAvailable
+					? [
+							{
+								kind: 'action' as const,
+								label: 'Restore session backup',
+								run: restoreBackup,
+							},
+						]
+					: []),
+				...(editor.failedSessionAvailable
+					? [
+							{
+								kind: 'action' as const,
+								label: 'Download failed session copy',
+								run: () => downloadFailedSession(editor.failedSessionRaw()),
+							},
+						]
+					: []),
 				{ kind: 'separator' },
+				{
+					kind: 'action',
+					label: 'Reset to starter template…',
+					run: onReset,
+				},
 				{
 					kind: 'action',
 					label: 'Clear canvas…',
@@ -120,7 +189,7 @@
 				{
 					kind: 'action',
 					label: 'Redo',
-					shortcut: 'Ctrl+Shift+Z',
+					shortcut: 'Ctrl+Shift+Z / Ctrl+Y',
 					disabled: !editor.canRedo,
 					run: () => editor.redo(),
 				},
@@ -143,6 +212,7 @@
 					kind: 'action',
 					label: 'Paste',
 					shortcut: 'Ctrl+V',
+					disabled: !editor.hasClipboard,
 					run: () => editor.paste(),
 				},
 				{
@@ -151,6 +221,15 @@
 					shortcut: 'Ctrl+D',
 					disabled: !hasSelection,
 					run: () => editor.duplicateSelected(),
+				},
+				{
+					kind: 'action',
+					label: 'Rename layer',
+					shortcut: 'F2',
+					disabled: !editor.selectedId,
+					run: () => {
+						if (editor.selectedId) editor.requestRename(editor.selectedId);
+					},
 				},
 				{
 					kind: 'action',
@@ -168,6 +247,11 @@
 					run: () => editor.selectAll(),
 				},
 			],
+		},
+		{
+			id: 'insert',
+			label: 'Insert',
+			items: buildInsertItems(),
 		},
 		{
 			id: 'select',
@@ -283,6 +367,65 @@
 					run: () => editor.alignSelection(undefined, 'bottom'),
 				},
 				{ kind: 'separator' },
+				{ kind: 'heading', label: 'Align to screen' },
+				{
+					kind: 'action',
+					label: 'Left edges',
+					disabled: !hasSelection,
+					run: () => editor.alignSelection('left', undefined, 'screen'),
+				},
+				{
+					kind: 'action',
+					label: 'Horizontal centers',
+					disabled: !hasSelection,
+					run: () => editor.alignSelection('center', undefined, 'screen'),
+				},
+				{
+					kind: 'action',
+					label: 'Right edges',
+					disabled: !hasSelection,
+					run: () => editor.alignSelection('right', undefined, 'screen'),
+				},
+				{
+					kind: 'action',
+					label: 'Top edges',
+					disabled: !hasSelection,
+					run: () => editor.alignSelection(undefined, 'top', 'screen'),
+				},
+				{
+					kind: 'action',
+					label: 'Vertical centers',
+					disabled: !hasSelection,
+					run: () => editor.alignSelection(undefined, 'middle', 'screen'),
+				},
+				{
+					kind: 'action',
+					label: 'Bottom edges',
+					disabled: !hasSelection,
+					run: () => editor.alignSelection(undefined, 'bottom', 'screen'),
+				},
+				{ kind: 'separator' },
+				{ kind: 'heading', label: 'Distribute' },
+				{
+					kind: 'action',
+					label: 'Horizontally',
+					disabled: selectedCount < 3,
+					run: () => editor.distributeSelection('horizontal'),
+				},
+				{
+					kind: 'action',
+					label: 'Vertically',
+					disabled: selectedCount < 3,
+					run: () => editor.distributeSelection('vertical'),
+				},
+				{ kind: 'separator' },
+				{
+					kind: 'action',
+					label: 'Stagger animations',
+					disabled: selectedCount < 2,
+					run: () => editor.staggerAnimations(100),
+				},
+				{ kind: 'separator' },
 				{
 					kind: 'action',
 					label: 'Rotate 90° clockwise',
@@ -350,6 +493,13 @@
 					kind: 'action',
 					label: 'Fit on screen',
 					run: () => window.dispatchEvent(new CustomEvent('gl-ui:fit-view')),
+				},
+				{
+					kind: 'action',
+					label: 'Zoom to selection',
+					shortcut: 'Shift+2',
+					disabled: !hasSelection,
+					run: () => window.dispatchEvent(new CustomEvent('gl-ui:zoom-to-selection')),
 				},
 				{
 					kind: 'action',
@@ -424,6 +574,22 @@
 					label: 'Search commands & components',
 					shortcut: 'Ctrl+K',
 					run: onCommand,
+				},
+				{ kind: 'separator' },
+				{
+					kind: 'action',
+					label: 'Documentation (README)',
+					run: () => openExternal(`${REPO_URL}#readme`),
+				},
+				{
+					kind: 'action',
+					label: 'View source on GitHub',
+					run: () => openExternal(REPO_URL),
+				},
+				{
+					kind: 'action',
+					label: 'Report an issue',
+					run: () => openExternal(`${REPO_URL}/issues/new`),
 				},
 				{ kind: 'separator' },
 				{

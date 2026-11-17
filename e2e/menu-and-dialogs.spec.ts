@@ -122,4 +122,40 @@ test.describe('Menu Bar, Command Palette & Modal Dialogs', () => {
 		await expect(page.getByRole('menuitem', { name: /Document JSON/ })).toBeVisible();
 		await expect(page.getByRole('menuitem', { name: /Rendered PNG/ })).toBeVisible();
 	});
+
+	test('exposes Insert, Arrange, View and Help actions in the menu bar', async ({ page }) => {
+		const leftSidebar = page.locator('aside').first();
+		const before = await leftSidebar.locator('[role="treeitem"]').count();
+
+		await page.getByRole('button', { name: 'Insert', exact: true }).click();
+		await expect(page.getByRole('menuitem', { name: 'Add Rectangle' })).toBeVisible();
+		await expect(page.locator('[data-slot="dropdown-menu-sub-trigger"]', { hasText: 'Preset templates' })).toBeVisible();
+		await page.getByRole('menuitem', { name: 'Add Rectangle' }).click();
+		await expect(leftSidebar.locator('[role="treeitem"]')).toHaveCount(before + 1);
+
+		await page.getByRole('button', { name: 'Layer', exact: true }).click();
+		await expect(page.getByRole('menuitem', { name: 'Left edges' })).toHaveCount(2);
+		await expect(page.getByRole('menuitem', { name: 'Horizontally' })).toBeVisible();
+		await expect(page.getByRole('menuitem', { name: 'Vertically' })).toBeVisible();
+		await expect(page.getByRole('menuitem', { name: 'Stagger animations' })).toBeVisible();
+
+		await page.keyboard.press('Escape');
+		await page.getByRole('button', { name: 'View', exact: true }).click();
+		await expect(page.getByRole('menuitem', { name: /Zoom to selection/ })).toBeVisible();
+
+		await page.keyboard.press('Escape');
+		await page.getByRole('button', { name: 'Help', exact: true }).click();
+		await expect(page.getByRole('menuitem', { name: 'Documentation (README)' })).toBeVisible();
+		await expect(page.getByRole('menuitem', { name: 'View source on GitHub' })).toBeVisible();
+		await expect(page.getByRole('menuitem', { name: 'Report an issue' })).toBeVisible();
+
+		await page.keyboard.press('Escape');
+		await page.getByRole('button', { name: 'File', exact: true }).click();
+		const reset = page.getByRole('menuitem', { name: /Reset to starter template/ });
+		await expect(reset).toBeVisible();
+		await reset.click();
+		const dialog = page.getByRole('dialog');
+		await expect(dialog.getByText('Reset to starter template?')).toBeVisible();
+		await dialog.getByRole('button', { name: 'Cancel' }).click();
+	});
 });

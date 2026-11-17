@@ -19,6 +19,8 @@
 	import { theme } from '$lib/stores/theme.svelte';
 	import { fontManager } from '$lib/stores/fonts.svelte';
 	import { exportDocumentJson } from '$lib/utils/exportFiles';
+	import { downloadFailedSession } from '$lib/utils/sessionRecovery';
+	import { PRESET_TEMPLATES } from '$lib/templates/presets';
 	import { Sliders, TriangleAlert, X } from '@lucide/svelte';
 
 	let isExportOpen = $state(false);
@@ -26,6 +28,7 @@
 	let isShortcutsOpen = $state(false);
 	let isCommandOpen = $state(false);
 	let isClearOpen = $state(false);
+	let isResetOpen = $state(false);
 	let sessionReady = $state(false);
 	let saveFeedback = $state(false);
 	let saveFailed = $state(false);
@@ -60,16 +63,11 @@
 		if (error) editor.sessionWarning = error;
 	}
 
-	function downloadFailedSession() {
-		const raw = editor.failedSessionRaw();
-		if (!raw) return;
-		const blob = new Blob([raw], { type: 'application/json' });
-		const url = URL.createObjectURL(blob);
-		const link = document.createElement('a');
-		link.href = url;
-		link.download = 'gl-ui-session-failed.json';
-		link.click();
-		setTimeout(() => URL.revokeObjectURL(url), 1000);
+	function resetToTemplate() {
+		const template = PRESET_TEMPLATES[0];
+		if (!template) return;
+		const error = editor.loadDocument(JSON.parse(JSON.stringify(template)));
+		if (error) editor.sessionWarning = error;
 	}
 
 	onMount(() => {
@@ -175,6 +173,7 @@
 			onExport={() => (isExportOpen = true)}
 			onShortcuts={() => (isShortcutsOpen = true)}
 			onClear={() => (isClearOpen = true)}
+			onReset={() => (isResetOpen = true)}
 			onSave={saveSession}
 			onDownload={downloadDocument}
 			onCommand={() => (isCommandOpen = true)}
@@ -285,6 +284,14 @@
 	destructive
 	onconfirm={() => editor.resetCanvas()}
 />
+<ConfirmDialog
+	bind:open={isResetOpen}
+	title="Reset to starter template?"
+	description="This replaces the current canvas with the default Modern Client Watermark template. You can undo it."
+	confirmLabel="Reset template"
+	destructive
+	onconfirm={resetToTemplate}
+/>
 <ExportModal open={isExportOpen} onClose={() => (isExportOpen = false)} />
 <ImportDialog bind:open={isImportOpen} />
 <ShortcutsDialog bind:open={isShortcutsOpen} />
@@ -341,7 +348,7 @@
 				{#if editor.failedSessionAvailable}
 					<button
 						type="button"
-						onclick={downloadFailedSession}
+						onclick={() => downloadFailedSession(editor.failedSessionRaw())}
 						class="shrink-0 rounded-md bg-secondary px-2 py-1 text-[11px] font-medium text-secondary-foreground transition-colors hover:bg-accent"
 					>
 						Download failed copy

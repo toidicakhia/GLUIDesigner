@@ -546,6 +546,34 @@ describe('Editor Store Core State & Operations', () => {
 			expect(editor.findNode(n2.id)?.transform.x).toBe(50);
 			expect(editor.findNode(n3.id)?.transform.x).toBe(100);
 		});
+
+		it('aligns to the screen when requested', () => {
+			const screen = editor.scaledResolution;
+			const n1 = editor.addNodeAt('rect', { x: 10, y: 10, width: 40, height: 40 });
+			const n2 = editor.addNodeAt('rect', { x: 100, y: 50, width: 60, height: 60 });
+			editor.setSelection([n1.id, n2.id]);
+
+			editor.alignSelection('left', undefined, 'screen');
+			expect(editor.findNode(n1.id)?.transform.x).toBe(0);
+			expect(editor.findNode(n2.id)?.transform.x).toBe(0);
+
+			editor.alignSelection(undefined, 'top', 'screen');
+			expect(editor.findNode(n1.id)?.transform.y).toBe(0);
+			expect(editor.findNode(n2.id)?.transform.y).toBe(0);
+
+			editor.alignSelection('right', undefined, 'screen');
+			expect(editor.findNode(n1.id)?.transform.x).toBe(screen.width - 40);
+			expect(editor.findNode(n2.id)?.transform.x).toBe(screen.width - 60);
+		});
+
+		it('reports clipboard availability for the Paste menu state', async () => {
+			editor.nodes = [];
+			expect(editor.hasClipboard).toBe(false);
+			const node = editor.addNodeAt('rect', { x: 0, y: 0, width: 10, height: 10 });
+			editor.selectNode(node.id);
+			await editor.copySelected();
+			expect(editor.hasClipboard).toBe(true);
+		});
 	});
 
 	describe('Move & Rotate', () => {

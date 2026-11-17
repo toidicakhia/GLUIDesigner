@@ -1720,6 +1720,10 @@
 		zoomTo(1);
 	}
 
+	function handleZoomSelectionEvent() {
+		zoomToSelection();
+	}
+
 	function handleZoomInEvent() {
 		zoomTo(editor.zoom * 1.2);
 	}
@@ -1752,6 +1756,7 @@
 		window.addEventListener('blur', handleWindowBlur);
 		window.addEventListener('resize', resizeCanvas);
 		window.addEventListener('gl-ui:fit-view', handleFitViewEvent);
+		window.addEventListener('gl-ui:zoom-to-selection', handleZoomSelectionEvent);
 		window.addEventListener('gl-ui:zoom-reset', handleZoomResetEvent);
 		window.addEventListener('gl-ui:zoom-in', handleZoomInEvent);
 		window.addEventListener('gl-ui:zoom-out', handleZoomOutEvent);
@@ -1767,6 +1772,7 @@
 			window.removeEventListener('blur', handleWindowBlur);
 			window.removeEventListener('resize', resizeCanvas);
 			window.removeEventListener('gl-ui:fit-view', handleFitViewEvent);
+			window.removeEventListener('gl-ui:zoom-to-selection', handleZoomSelectionEvent);
 			window.removeEventListener('gl-ui:zoom-reset', handleZoomResetEvent);
 			window.removeEventListener('gl-ui:zoom-in', handleZoomInEvent);
 			window.removeEventListener('gl-ui:zoom-out', handleZoomOutEvent);

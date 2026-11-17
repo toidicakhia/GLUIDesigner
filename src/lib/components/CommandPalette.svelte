@@ -56,6 +56,7 @@
 		exportJavaFile,
 		exportPngFile,
 	} from '$lib/utils/exportFiles';
+	import { downloadFailedSession } from '$lib/utils/sessionRecovery';
 
 	interface Props {
 		open: boolean;
@@ -79,18 +80,6 @@
 	let query = $state('');
 	let activeIndex = $state(0);
 	let inputEl = $state<HTMLInputElement | null>(null);
-
-	function downloadFailedSession() {
-		const raw = editor.failedSessionRaw();
-		if (!raw) return;
-		const blob = new Blob([raw], { type: 'application/json' });
-		const url = URL.createObjectURL(blob);
-		const link = document.createElement('a');
-		link.href = url;
-		link.download = 'gl-ui-session-failed.json';
-		link.click();
-		setTimeout(() => URL.revokeObjectURL(url), 1000);
-	}
 
 	const toolCommands: {
 		id: EditorTool;
@@ -259,6 +248,13 @@
 				run: () => editor.toggleAnimations(),
 			}),
 			view({
+				id: 'view:zoom-selection',
+				label: 'Zoom to selection',
+				icon: Scan,
+				hint: 'Shift 2',
+				run: () => window.dispatchEvent(new CustomEvent('gl-ui:zoom-to-selection')),
+			}),
+			view({
 				id: 'view:fit',
 				label: 'Fit screen',
 				icon: Maximize2,
@@ -307,7 +303,7 @@
 							id: 'document:download-failed-session',
 							label: 'Download failed session copy',
 							icon: Download,
-							run: downloadFailedSession,
+							run: () => downloadFailedSession(editor.failedSessionRaw()),
 						}),
 					]
 				: []),

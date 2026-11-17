@@ -1720,14 +1720,26 @@ class EditorState {
 		this.touch();
 	}
 
-	/** Aligns multiple selected nodes to their shared selection bounds. */
-	alignSelection(horizontal?: AlignHorizontal, vertical?: AlignVertical) {
+	/** Aligns selected nodes to their shared bounds, or to the screen. */
+	alignSelection(
+		horizontal?: AlignHorizontal,
+		vertical?: AlignVertical,
+		relativeTo: 'parent' | 'screen' = 'parent'
+	) {
 		const nodes = this.topLevelSelectedNodes().filter((node) => !this.isNodeLocked(node));
 		if (nodes.length < 2) {
-			this.alignSelected(horizontal, vertical, 'parent');
+			this.alignSelected(horizontal, vertical, relativeTo);
 			return;
 		}
-		const bounds = this.boundsOf(nodes);
+		const bounds =
+			relativeTo === 'screen'
+				? {
+						x: 0,
+						y: 0,
+						width: this.scaledResolution.width,
+						height: this.scaledResolution.height,
+					}
+				: this.boundsOf(nodes);
 		if (!bounds) return;
 
 		this.recordHistory(true);
@@ -1905,6 +1917,10 @@ class EditorState {
 	}
 
 	// ---------------------------------------------------------------- clipboard
+
+	get hasClipboard(): boolean {
+		return this.clipboard.length > 0;
+	}
 
 	async copySelected(): Promise<boolean> {
 		const nodes = this.topLevelSelectedNodes();
