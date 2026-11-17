@@ -76,7 +76,7 @@ test.describe('Tool Rail, Drawing & Canvas Interactions', () => {
 		const statusBar = page.getByRole('contentinfo');
 		const zoomInBtn = statusBar.getByRole('button', { name: 'Zoom in' });
 		const zoomOutBtn = statusBar.getByRole('button', { name: 'Zoom out' });
-		const resetZoomBtn = statusBar.getByTitle('Reset zoom to 100% (Ctrl+0)');
+		const resetZoomBtn = statusBar.getByTitle(/Reset zoom to 100%/);
 
 		// Reset zoom to 100% first
 		await resetZoomBtn.click();
@@ -108,7 +108,7 @@ test.describe('Tool Rail, Drawing & Canvas Interactions', () => {
 		await expect(fitBtn).toBeVisible();
 
 		const statusBar = page.getByRole('contentinfo');
-		const resetZoomBtn = statusBar.getByTitle('Reset zoom to 100% (Ctrl+0)');
+		const resetZoomBtn = statusBar.getByTitle(/Reset zoom to 100%/);
 
 		// Ensure 100% to start
 		await resetZoomBtn.click();
@@ -146,7 +146,7 @@ test.describe('Tool Rail, Drawing & Canvas Interactions', () => {
 		if (!box) return;
 
 		const statusBar = page.getByRole('contentinfo');
-		const resetZoomBtn = statusBar.getByTitle('Reset zoom to 100% (Ctrl+0)');
+		const resetZoomBtn = statusBar.getByTitle(/Reset zoom to 100%/);
 		await resetZoomBtn.click();
 		await expect(resetZoomBtn).toContainText('100%');
 

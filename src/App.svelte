@@ -104,6 +104,14 @@
 				return;
 			}
 
+			// Ctrl+R is the Photoshop convention for toggling rulers; browsers
+			// normally reload on it, so claim it explicitly.
+			if (mod && event.key.toLowerCase() === 'r') {
+				event.preventDefault();
+				editor.showRulers = !editor.showRulers;
+				return;
+			}
+
 			if (document.querySelector('[role="dialog"]') || isTypingTarget(event.target)) {
 				return;
 			}

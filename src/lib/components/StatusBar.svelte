@@ -80,7 +80,7 @@
 			size="xs"
 			onclick={resetZoom}
 			class="h-5 min-w-11 rounded-md px-1 font-mono text-[10px] tabular-nums text-ps-text hover:bg-ps-hover"
-			title="Reset zoom to 100% (Ctrl+0)"
+			title="Reset zoom to 100% (Ctrl+0 / Ctrl+1)"
 		>
 			{Math.round(editor.zoom * 100)}%
 		</Button>

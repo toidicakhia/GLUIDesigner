@@ -148,4 +148,16 @@ test.describe('Keyboard Shortcuts, Nudging & History (Undo/Redo)', () => {
 		expect(session.nodes).toHaveLength(2);
 		expect(session.nodes.every((node: { transform: { rotation?: number } }) => node.transform.rotation === 45)).toBe(true);
 	});
+
+	test('Ctrl+R toggles rulers and Ctrl+1 resets zoom to 100%', async ({ page }) => {
+		const rulerToggle = page.getByRole('button', { name: 'Toggle rulers' });
+		await expect(rulerToggle).toHaveAttribute('aria-pressed', 'false');
+		await page.keyboard.press('Control+r');
+		await expect(rulerToggle).toHaveAttribute('aria-pressed', 'true');
+
+		await page.getByRole('button', { name: 'Zoom in' }).first().click();
+		await page.keyboard.press('Control+1');
+		await expect(page.getByRole('contentinfo')).toContainText('100%');
+	});
+
 });

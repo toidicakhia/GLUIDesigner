@@ -548,7 +548,7 @@
 				{
 					kind: 'action',
 					label: 'Actual pixels (100%)',
-					shortcut: 'Ctrl+0',
+					shortcut: 'Ctrl+0 / Ctrl+1',
 					run: () => window.dispatchEvent(new CustomEvent('gl-ui:zoom-reset')),
 				},
 				{ kind: 'separator' },

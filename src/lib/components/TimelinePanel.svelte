@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { editor } from '$lib/stores/editor.svelte';
 	import {
 		ANIMATION_EASINGS,
@@ -367,13 +368,6 @@
 			return;
 		}
 
-		if (selectedKeyframe && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'd') {
-			event.preventDefault();
-			event.stopImmediatePropagation();
-			duplicateSelectedKeyframe();
-			return;
-		}
-
 		if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
 			event.preventDefault();
 			editor.pauseAnimations();
@@ -381,6 +375,12 @@
 			editor.seekAnimation(editor.playhead + dir * (event.shiftKey ? 250 : 50));
 		}
 	}
+
+	onMount(() => {
+		const handler = () => duplicateSelectedKeyframe();
+		window.addEventListener('gl-ui:duplicate-keyframe', handler);
+		return () => window.removeEventListener('gl-ui:duplicate-keyframe', handler);
+	});
 
 	function duplicateSelectedKeyframe() {
 		if (!selectedKeyframe) return;

@@ -127,14 +127,15 @@
 | --- | --- |
 | Move / Hand tools | `V` / `H` |
 | Frame / Rectangle / Text tools | `F` / `R` / `T` |
+| Eyedropper / Lasso / Magic wand | `I` / `L` / `W` |
 | Pan | Space-drag / middle-drag / Alt-drag on empty canvas |
 | Zoom | Scroll (at cursor), `Ctrl` `+` / `-` |
-| Reset zoom / fit screen | `Ctrl+0` / toolbar button |
+| Reset zoom to 100% / fit screen | `Ctrl+0` / `Ctrl+1` / toolbar button |
 | Zoom to selection | `Shift+2` |
 | Keep aspect ratio / resize from centre | `Shift` / `Alt` while dragging a handle |
-| Rulers | `Shift+R` |
+| Rulers | `Ctrl+R` / `Shift+R` |
 | Command palette | `Ctrl+K` |
-| Undo / redo | `Ctrl+Z` / `Ctrl+Shift+Z` |
+| Undo / redo | `Ctrl+Z` / `Ctrl+Shift+Z` / `Ctrl+Y` |
 | Select all | `Ctrl+A` |
 | Group / ungroup | `Ctrl+G` / `Ctrl+Shift+G` |
 | Duplicate / copy / cut / paste | `Ctrl+D` / `Ctrl+C` / `Ctrl+X` / `Ctrl+V`; `Alt`-drag a layer to duplicate |
@@ -143,9 +144,12 @@
 | Nudge 1px / 5px | Arrows / `Shift` + arrows |
 | Forward / backward | `Ctrl+]` / `Ctrl+[` |
 | Rename layer | `F2` |
-| Save | `Ctrl+S` |
+| New / Save / Export | `Ctrl+N` / `Ctrl+S` / `Ctrl+E` |
 | Import document | `Ctrl+O` |
 | Shortcut sheet | `?` |
+| Animation timeline (focused): play / pause | `Space` |
+| Animation timeline: seek 50ms / 250ms | `←` `→` / `Shift` + `←` `→` |
+| Animation timeline: delete / duplicate keyframe | `Delete` / `Ctrl+D` |
 | Exit preview / deselect / cancel tool | `Esc` |
 
 ---

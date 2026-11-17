@@ -1729,8 +1729,12 @@
 			e.preventDefault();
 			editor.redo();
 		} else if (lowerKey === 'd' && mod) {
-			if (editor.selectedKeyframe) return;
 			e.preventDefault();
+			if (editor.selectedKeyframe) {
+				// Let the timeline own keyframe duplication so it is not applied twice.
+				window.dispatchEvent(new CustomEvent('gl-ui:duplicate-keyframe'));
+				return;
+			}
 			editor.duplicateSelected();
 		} else if (lowerKey === 'c' && mod) {
 			e.preventDefault();
@@ -1747,9 +1751,9 @@
 		} else if ((lowerKey === '[' || lowerKey === '{') && mod) {
 			e.preventDefault();
 			editor.orderSelection(e.shiftKey ? 'back' : 'backward');
-		} else if (mod && (e.key === '0' || e.key === '=' || e.key === '+' || e.key === '-')) {
+		} else if (mod && (e.key === '0' || e.key === '1' || e.key === '=' || e.key === '+' || e.key === '-')) {
 			e.preventDefault();
-			if (e.key === '0') zoomTo(1);
+			if (e.key === '0' || e.key === '1') zoomTo(1);
 			else zoomTo(editor.zoom * (e.key === '-' ? 1 / 1.2 : 1.2));
 		} else if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
 			if (isArrowWidget(e.target)) return;
@@ -2015,7 +2019,7 @@
 			class="h-6 min-w-12 rounded-md px-1 font-mono text-[11px] tabular-nums text-ps-text transition-colors hover:bg-ps-hover"
 			onmousedown={preventMouseFocus}
 			onclick={() => zoomTo(1)}
-			title="Reset zoom to 100% (Ctrl+0)"
+			title="Reset zoom to 100% (Ctrl+0 / Ctrl+1)"
 		>
 			{Math.round(editor.zoom * 100)}%
 		</button>

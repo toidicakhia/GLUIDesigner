@@ -17,7 +17,7 @@
 				{ label: 'Pan', keys: ['Space + Drag', 'Middle drag', 'Alt + drag canvas'] },
 				{ label: 'Zoom at cursor', keys: ['Scroll'] },
 				{ label: 'Zoom in / out', keys: ['Ctrl +', 'Ctrl -'] },
-				{ label: 'Reset zoom', keys: ['Ctrl 0'] },
+				{ label: 'Reset zoom to 100%', keys: ['Ctrl 0', 'Ctrl 1'] },
 				{ label: 'Zoom to selection', keys: ['Shift 2'] },
 				{ label: 'Keep aspect ratio while resizing', keys: ['Shift + drag handle'] },
 				{ label: 'Resize from the centre', keys: ['Alt + drag handle'] },
@@ -28,7 +28,8 @@
 			items: [
 				{ label: 'Move / Hand', keys: ['V', 'H'] },
 				{ label: 'Frame / Rectangle / Text', keys: ['F', 'R', 'T'] },
-				{ label: 'Toggle rulers', keys: ['Shift R'] },
+				{ label: 'Eyedropper / Lasso / Magic wand', keys: ['I', 'L', 'W'] },
+				{ label: 'Toggle rulers', keys: ['Ctrl R', 'Shift R'] },
 			],
 		},
 		{
@@ -36,6 +37,8 @@
 			items: [
 				{ label: 'Undo', keys: ['Ctrl Z'] },
 				{ label: 'Redo', keys: ['Ctrl Shift Z', 'Ctrl Y'] },
+				{ label: 'Select all', keys: ['Ctrl A'] },
+				{ label: 'Group / Ungroup', keys: ['Ctrl G', 'Ctrl Shift G'] },
 				{ label: 'Duplicate', keys: ['Ctrl D'] },
 				{ label: 'Duplicate by dragging', keys: ['Alt + drag layer'] },
 				{ label: 'Copy / Cut / Paste', keys: ['Ctrl C', 'Ctrl X', 'Ctrl V'] },
@@ -44,17 +47,27 @@
 				{ label: 'Nudge 1px / 5px', keys: ['Arrows', 'Shift Arrows'] },
 				{ label: 'Forward / backward', keys: ['Ctrl ]', 'Ctrl ['] },
 				{ label: 'Rename layer', keys: ['F2'] },
-				{ label: 'Save session', keys: ['Ctrl S'] },
 			],
 		},
 		{
 			title: 'Document',
 			items: [
-				{ label: 'Command palette', keys: ['Ctrl K'] },
+				{ label: 'New document', keys: ['Ctrl N'] },
+				{ label: 'Save', keys: ['Ctrl S'] },
 				{ label: 'Import document', keys: ['Ctrl O'] },
+				{ label: 'Export code or PNG', keys: ['Ctrl E'] },
+				{ label: 'Command palette', keys: ['Ctrl K'] },
 				{ label: 'Preview / exit preview', keys: ['Ctrl Shift P', 'Esc'] },
 				{ label: 'This shortcut sheet', keys: ['?'] },
 				{ label: 'Deselect / cancel tool', keys: ['Esc'] },
+			],
+		},
+		{
+			title: 'Animation timeline (when focused)',
+			items: [
+				{ label: 'Play / pause', keys: ['Space'] },
+				{ label: 'Seek 50ms / 250ms', keys: ['Left / Right', 'Shift Left / Right'] },
+				{ label: 'Delete / duplicate keyframe', keys: ['Delete', 'Ctrl D'] },
 			],
 		},
 	];
