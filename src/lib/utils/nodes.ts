@@ -25,6 +25,11 @@ const MAX_DEPTH = 24;
 const MAX_CHILDREN = 300;
 const MAX_TEXT_LENGTH = 5000;
 
+const BLEND_MODES: NonNullable<NodeStyle['blendMode']>[] = [
+	'normal', 'multiply', 'screen', 'overlay', 'darken', 'lighten',
+	'color-dodge', 'soft-light', 'difference', 'exclusion',
+];
+
 const HEX_COLOR_RE = /^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
@@ -127,6 +132,10 @@ function sanitizeStyle(raw: unknown, base: NodeStyle): NodeStyle {
 		radius: sanitizeRadius(source.radius, base.radius),
 		opacity: clampNumber(source.opacity, base.opacity, 0, 1),
 	};
+	const blendSource = source.blendMode ?? base.blendMode;
+	if (typeof blendSource === 'string' && BLEND_MODES.includes(blendSource as NonNullable<NodeStyle['blendMode']>)) {
+		next.blendMode = blendSource as NonNullable<NodeStyle['blendMode']>;
+	}
 
 	const gradient = sanitizeGradient(source.gradient, base.gradient);
 	if (gradient) next.gradient = gradient;
@@ -147,6 +156,15 @@ function sanitizeStyle(raw: unknown, base: NodeStyle): NodeStyle {
 
 	const blur = sanitizeBlur(source.blur, base.blur);
 	if (blur) next.blur = blur;
+	const maskSource = isRecord(source.mask) ? source.mask : null;
+	if (maskSource) {
+		next.mask = {
+			enabled: booleanOr(maskSource.enabled, false),
+			shape: maskSource.shape === 'ellipse' ? 'ellipse' : 'rect',
+			inset: clampNumber(maskSource.inset, 0, 0, 500),
+			feather: clampNumber(maskSource.feather, 0, 0, 100),
+		};
+	}
 
 	return next;
 }
@@ -253,6 +271,12 @@ function sanitizeProps(node: UINode): UINode {
 				: 'left';
 			p.textColor = normalizeColor(p.textColor, '#ffffff');
 			p.hasShadow = booleanOr(p.hasShadow, false);
+			p.lineHeight = clampNumber(p.lineHeight, 1.2, 0.5, 3);
+			p.letterSpacing = clampNumber(p.letterSpacing, 0, -20, 40);
+			p.verticalAlign =
+				p.verticalAlign === 'top' || p.verticalAlign === 'bottom' ? p.verticalAlign : 'middle';
+			p.strokeColor = normalizeColor(p.strokeColor, '#00000000');
+			p.strokeWidth = clampNumber(p.strokeWidth, 0, 0, 20);
 			break;
 		}
 		case 'slider': {

@@ -61,7 +61,7 @@ export const NODE_TYPES: NodeType[] = [
 	'concaveCorner',
 ];
 
-export type EditorTool = 'select' | 'hand' | 'frame' | 'rect' | 'text';
+export type EditorTool = 'select' | 'hand' | 'frame' | 'rect' | 'text' | 'eyedropper' | 'lasso' | 'wand';
 
 export type AnchorHorizontal = 'left' | 'center' | 'right' | 'stretch';
 export type AnchorVertical = 'top' | 'center' | 'bottom' | 'stretch';
@@ -79,7 +79,20 @@ export interface Anchors {
 	vertical: AnchorVertical;
 }
 
+export type BlendMode =
+	| 'normal'
+	| 'multiply'
+	| 'screen'
+	| 'overlay'
+	| 'darken'
+	| 'lighten'
+	| 'color-dodge'
+	| 'soft-light'
+	| 'difference'
+	| 'exclusion';
+
 export interface NodeStyle {
+	blendMode?: BlendMode;
 	fillType: 'solid' | 'gradient' | 'none';
 	fillColor: string; // Hex with alpha (e.g., #18181bee)
 	gradient?: {
@@ -102,6 +115,8 @@ export interface NodeStyle {
 		offsetX: number;
 		offsetY: number;
 	};
+	/** Reveal mask that clips the node and its descendants. */
+	mask?: { enabled: boolean; shape: 'rect' | 'ellipse'; inset: number; feather?: number };
 	/** Layer blur applied to this node and its children. */
 	blur?: {
 		enabled: boolean;
@@ -118,6 +133,14 @@ export interface TextProps {
 	textColor: string;
 	textAlign: 'left' | 'center' | 'right';
 	hasShadow?: boolean;
+	/** Line height as a multiple of the font size (default 1.2). */
+	lineHeight?: number;
+	/** Extra spacing between characters, in GUI pixels. */
+	letterSpacing?: number;
+	verticalAlign?: 'top' | 'middle' | 'bottom';
+	/** Optional outline drawn around each glyph. */
+	strokeColor?: string;
+	strokeWidth?: number;
 }
 
 export interface SliderProps {

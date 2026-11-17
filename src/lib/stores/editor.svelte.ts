@@ -164,6 +164,18 @@ class EditorState {
 
 	// Active design tool
 	activeTool = $state<EditorTool>('select');
+	documents = $state<{ name: string; data: string }[]>([]);
+	activeDocumentIndex = $state(0);
+	showHistoryPanel = $state(false);
+	snapshots = $state<{ name: string; data: string; at: number }[]>([]);
+
+	/** Persistent ruler guides in world coordinates. */
+	persistentGuides = $state<{ x: number[]; y: number[] }>({ x: [], y: [] });
+	/** Color field waiting for an eyedropper sample, if any. */
+	eyedropperRequest: string | null = $state(null);
+	/** Last color sampled from the canvas. */
+	foregroundColor = $state('#ffffff');
+	private toolBeforeEyedropper: EditorTool = 'select';
 
 	// History for undo/redo
 	historyPast = $state<string[]>([]);
@@ -181,6 +193,7 @@ class EditorState {
 	revision = $state(0);
 
 	private clipboard = '';
+	private styleClipboard: { style: UINode['style']; textProps?: UINode['textProps'] } | null = null;
 	private lastHistoryAt = 0;
 	private lastHistoryKey = '';
 	private playbackFrame = 0;
@@ -198,6 +211,7 @@ class EditorState {
 			this.selectedId = this.nodes[0]?.id ?? null;
 			this.selectedIds = this.selectedId ? [this.selectedId] : [];
 		}
+		this.initDocuments();
 	}
 
 	get scaledResolution(): ScaledResolution {
@@ -685,7 +699,114 @@ class EditorState {
 	// ---------------------------------------------------------------- mutations
 
 	setTool(tool: EditorTool) {
+		if (tool === 'eyedropper' && this.activeTool !== 'eyedropper') {
+			this.toolBeforeEyedropper = this.activeTool;
+		}
 		this.activeTool = tool;
+	}
+
+	initDocuments(): void {
+		if (this.documents.length === 0) {
+			this.documents = [{ name: this.documentName, data: JSON.stringify(this.exportDocument()) }];
+		}
+	}
+
+	private saveCurrentDocumentSlot(): void {
+		const slot = this.documents[this.activeDocumentIndex];
+		if (!slot) return;
+		slot.name = this.documentName;
+		slot.data = JSON.stringify(this.exportDocument());
+	}
+
+	newDocumentTab(): void {
+		this.saveCurrentDocumentSlot();
+		this.documents = [
+			...this.documents,
+			{ name: 'Untitled UI', data: JSON.stringify(this.exportDocument()) },
+		];
+		this.activeDocumentIndex = this.documents.length - 1;
+		this.resetCanvas();
+		this.saveCurrentDocumentSlot();
+	}
+
+	switchDocument(index: number): void {
+		if (index === this.activeDocumentIndex || !this.documents[index]) return;
+		this.saveCurrentDocumentSlot();
+		const error = this.loadDocument(JSON.parse(this.documents[index].data));
+		if (!error) this.activeDocumentIndex = index;
+	}
+
+	closeDocument(index: number): void {
+		if (this.documents.length <= 1) return;
+		this.documents.splice(index, 1);
+		if (index === this.activeDocumentIndex) {
+			const next = Math.min(index, this.documents.length - 1);
+			this.activeDocumentIndex = next;
+			this.loadDocument(JSON.parse(this.documents[next].data));
+		} else if (index < this.activeDocumentIndex) {
+			this.activeDocumentIndex -= 1;
+		}
+		this.touch();
+	}
+
+	createSnapshot(name = 'Snapshot'): void {
+		this.snapshots = [
+			...this.snapshots,
+			{ name: `${name} ${this.snapshots.length + 1}`, data: JSON.stringify(this.exportDocument()), at: Date.now() },
+		].slice(-20);
+	}
+
+	restoreSnapshot(index: number): string | null {
+		const entry = this.snapshots[index];
+		if (!entry) return 'Snapshot not found.';
+		return this.loadDocument(JSON.parse(entry.data));
+	}
+
+	deleteSnapshot(index: number): void {
+		this.snapshots = this.snapshots.filter((_, i) => i !== index);
+	}
+
+	addGuide(axis: 'x' | 'y', position: number): void {
+		const value = Math.round(position);
+		const list = axis === 'x' ? this.persistentGuides.x : this.persistentGuides.y;
+		if (list.includes(value)) return;
+		this.recordHistory(true);
+		if (axis === 'x') this.persistentGuides.x = [...list, value].sort((a, b) => a - b);
+		else this.persistentGuides.y = [...list, value].sort((a, b) => a - b);
+		this.touch();
+	}
+
+	toggleGuide(axis: 'x' | 'y', position: number): void {
+		const list = axis === 'x' ? this.persistentGuides.x : this.persistentGuides.y;
+		const match = list.find((value) => Math.abs(value - position) <= 4);
+		if (match === undefined) {
+			this.addGuide(axis, position);
+			return;
+		}
+		this.recordHistory(true);
+		const next = list.filter((value) => value !== match);
+		if (axis === 'x') this.persistentGuides.x = next;
+		else this.persistentGuides.y = next;
+		this.touch();
+	}
+
+	clearPersistentGuides(): void {
+		if (this.persistentGuides.x.length === 0 && this.persistentGuides.y.length === 0) return;
+		this.recordHistory(true);
+		this.persistentGuides = { x: [], y: [] };
+		this.touch();
+	}
+
+	requestEyedropper(targetId: string) {
+		this.toolBeforeEyedropper = this.activeTool;
+		this.eyedropperRequest = targetId;
+		this.activeTool = 'eyedropper';
+	}
+
+	sampleColor(color: string) {
+		this.foregroundColor = color;
+		this.eyedropperRequest = null;
+		this.activeTool = this.toolBeforeEyedropper;
 	}
 
 	enterPreview() {
@@ -1720,6 +1841,116 @@ class EditorState {
 		this.touch();
 	}
 
+	/** Selects top-level nodes whose centre falls inside a lasso polygon. */
+	selectInPolygon(points: { x: number; y: number }[]): void {
+		if (points.length < 3) return;
+		const inside = (px: number, py: number) => {
+			let hit = false;
+			for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+				const a = points[i];
+				const b = points[j];
+				if (
+					a.y > py !== b.y > py &&
+					px < ((b.x - a.x) * (py - a.y)) / (b.y - a.y) + a.x
+				) hit = !hit;
+			}
+			return hit;
+		};
+		const ids = this.nodes
+			.filter((node) => {
+				if (!node.visible || node.locked) return false;
+				const cx = node.transform.x + node.transform.width / 2;
+				const cy = node.transform.y + node.transform.height / 2;
+				return inside(cx, cy);
+			})
+			.map((node) => node.id);
+		this.setSelection(ids, ids[0] ?? null);
+	}
+
+	/** Selects nodes that share a node's fill color (magic wand). */
+	selectSameColor(nodeId: string): void {
+		const source = this.findNode(nodeId);
+		if (!source) return;
+		const color = source.style.fillColor.slice(0, 7).toLowerCase();
+		const ids = this.nodes
+			.filter(
+				(node) =>
+					node.visible &&
+					!node.locked &&
+					node.style.fillColor.slice(0, 7).toLowerCase() === color
+			)
+			.map((node) => node.id);
+		if (ids.length) this.setSelection(ids, ids.includes(nodeId) ? nodeId : ids[0]);
+	}
+
+	/** Mirrors selected nodes (and their subtrees) within their own bounds. */
+	flipSelection(axis: 'horizontal' | 'vertical') {
+		const nodes = this.topLevelSelectedNodes().filter((node) => !this.isNodeLocked(node));
+		if (nodes.length === 0) return;
+		this.recordHistory(true);
+		for (const node of nodes) this.flipSubtree(node, axis);
+		this.touch();
+	}
+
+	private flipSubtree(
+		node: UINode,
+		axis: 'horizontal' | 'vertical',
+		parent?: { x: number; y: number; width: number; height: number }
+	) {
+		if (parent) {
+			if (axis === 'horizontal') {
+				node.transform.x = parent.x + parent.width - node.transform.x - node.transform.width;
+			} else {
+				node.transform.y = parent.y + parent.height - node.transform.y - node.transform.height;
+			}
+		}
+		if (axis === 'horizontal') {
+			if (node.textProps) {
+				if (node.textProps.textAlign === 'left') node.textProps.textAlign = 'right';
+				else if (node.textProps.textAlign === 'right') node.textProps.textAlign = 'left';
+			}
+			if (node.style.gradient?.angle !== undefined) {
+				node.style.gradient.angle = (180 - node.style.gradient.angle + 360) % 360;
+			}
+		} else if (node.style.gradient?.angle !== undefined) {
+			node.style.gradient.angle = (-node.style.gradient.angle + 360) % 360;
+		}
+		for (const child of node.children) this.flipSubtree(child, axis, node.transform);
+	}
+
+	/** Clears rotation on the selected layers. */
+	resetTransform() {
+		const nodes = this.topLevelSelectedNodes().filter((node) => !this.isNodeLocked(node));
+		if (nodes.length === 0) return;
+		this.recordHistory(true);
+		for (const node of nodes) node.transform.rotation = 0;
+		this.touch();
+	}
+
+	copyStyle() {
+		const node = this.selectedNode;
+		if (!node) return;
+		this.styleClipboard = JSON.parse(JSON.stringify({ style: node.style, textProps: node.textProps }));
+	}
+
+	pasteStyle() {
+		if (!this.styleClipboard) return;
+		const nodes = this.topLevelSelectedNodes().filter((n) => !this.isNodeLocked(n));
+		if (nodes.length === 0) return;
+		this.recordHistory(true);
+		for (const node of nodes) {
+			node.style = JSON.parse(JSON.stringify(this.styleClipboard.style));
+			if (node.textProps && this.styleClipboard.textProps) {
+				node.textProps = {
+					...node.textProps,
+					...JSON.parse(JSON.stringify(this.styleClipboard.textProps)),
+					content: node.textProps.content,
+				};
+			}
+		}
+		this.touch();
+	}
+
 	/** Aligns selected nodes to their shared bounds, or to the screen. */
 	alignSelection(
 		horizontal?: AlignHorizontal,
@@ -1920,6 +2151,10 @@ class EditorState {
 
 	get hasClipboard(): boolean {
 		return this.clipboard.length > 0;
+	}
+
+	get hasStyleClipboard(): boolean {
+		return this.styleClipboard !== null;
 	}
 
 	async copySelected(): Promise<boolean> {

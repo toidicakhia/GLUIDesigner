@@ -293,7 +293,7 @@
 	description="This starts a blank document named Untitled UI. Your current work can be restored with undo."
 	confirmLabel="New document"
 	destructive
-	onconfirm={() => editor.resetCanvas()}
+	onconfirm={() => editor.newDocumentTab()}
 />
 <ConfirmDialog
 	bind:open={isClearOpen}
@@ -324,6 +324,30 @@
 	onImport={() => (isImportOpen = true)}
 	onExport={() => (isExportOpen = true)}
 />
+
+{#if editor.showHistoryPanel}
+	<div class="fixed right-4 top-12 z-40 w-72 rounded-lg border border-border bg-card p-3 shadow-xl">
+		<div class="flex items-center justify-between">
+			<span class="text-xs font-medium">History &amp; snapshots</span>
+			<button type="button" class="text-sm text-muted-foreground hover:text-foreground" onclick={() => (editor.showHistoryPanel = false)} aria-label="Close history panel">×</button>
+		</div>
+		<div class="mt-2 flex gap-1">
+			<button type="button" class="rounded-md border border-border px-2 py-1 text-[11px] disabled:opacity-40" disabled={!editor.canUndo} onclick={() => editor.undo()}>Undo</button>
+			<button type="button" class="rounded-md border border-border px-2 py-1 text-[11px] disabled:opacity-40" disabled={!editor.canRedo} onclick={() => editor.redo()}>Redo</button>
+			<button type="button" class="rounded-md bg-primary px-2 py-1 text-[11px] text-primary-foreground" onclick={() => editor.createSnapshot()}>Snapshot</button>
+		</div>
+		<div class="mt-2 max-h-48 space-y-1 overflow-auto">
+			{#each editor.snapshots as snapshot, index (index)}
+				<div class="flex items-center gap-1 text-[11px]">
+					<button type="button" class="flex-1 truncate text-left hover:underline" onclick={() => { const error = editor.restoreSnapshot(index); if (error) editor.sessionWarning = error; }}>{snapshot.name}</button>
+					<button type="button" class="text-muted-foreground hover:text-destructive" onclick={() => editor.deleteSnapshot(index)} aria-label={`Delete ${snapshot.name}`}>×</button>
+				</div>
+			{:else}
+				<p class="text-[11px] text-muted-foreground">No snapshots yet.</p>
+			{/each}
+		</div>
+	</div>
+{/if}
 
 {#if editor.sessionWarning || editor.saveError}
 	<div

@@ -6,6 +6,7 @@
 		exportKotlinFile,
 		exportJavaFile,
 		exportPngFile,
+	exportAllFramesPng,
 	} from '$lib/utils/exportFiles';
 	import { downloadFailedSession } from '$lib/utils/sessionRecovery';
 	import { NODE_CATALOG, PALETTE_GROUPS } from '$lib/types/nodeCatalog';
@@ -160,6 +161,7 @@
 						{ kind: 'action', label: 'Java GuiScreen (.java)', run: exportJavaFile },
 						{ kind: 'action', label: 'Document JSON (.json)', run: exportDocumentJson },
 						{ kind: 'action', label: 'Rendered PNG (.png)', run: () => void exportPngFile() },
+						{ kind: 'action', label: 'All frames as PNG (batch)', run: () => void exportAllFramesPng() },
 					],
 				},
 				...(recoveryItems.length > 0
@@ -235,6 +237,18 @@
 					run: () => {
 						if (editor.selectedId) editor.requestRename(editor.selectedId);
 					},
+				},
+				{
+					kind: 'action',
+					label: 'Copy style',
+					disabled: !hasSelection,
+					run: () => editor.copyStyle(),
+				},
+				{
+					kind: 'action',
+					label: 'Paste style',
+					disabled: !hasSelection || !editor.hasStyleClipboard,
+					run: () => editor.pasteStyle(),
 				},
 				{
 					kind: 'action',
@@ -433,6 +447,25 @@
 				{ kind: 'separator' },
 				{
 					kind: 'action',
+					label: 'Flip horizontally',
+					disabled: !hasSelection,
+					run: () => editor.flipSelection('horizontal'),
+				},
+				{
+					kind: 'action',
+					label: 'Flip vertically',
+					disabled: !hasSelection,
+					run: () => editor.flipSelection('vertical'),
+				},
+				{
+					kind: 'action',
+					label: 'Reset transform',
+					disabled: !hasSelection,
+					run: () => editor.resetTransform(),
+				},
+				{ kind: 'separator' },
+				{
+					kind: 'action',
 					label: 'Rotate 90° clockwise',
 					disabled: !hasSelection,
 					run: () => editor.rotateSelectedBy(90),
@@ -473,6 +506,12 @@
 					label: 'Smart guides',
 					checked: editor.smartGuides,
 					run: () => (editor.smartGuides = !editor.smartGuides),
+				},
+				{
+					kind: 'action',
+					label: 'Clear ruler guides',
+					disabled: editor.persistentGuides.x.length === 0 && editor.persistentGuides.y.length === 0,
+					run: () => editor.clearPersistentGuides(),
 				},
 				{
 					kind: 'action',
@@ -544,6 +583,12 @@
 					run: () => (editor.showRightSidebar = !editor.showRightSidebar),
 				},
 				{ kind: 'separator' },
+				{
+					kind: 'action',
+					label: 'History & snapshots',
+					checked: editor.showHistoryPanel,
+					run: () => (editor.showHistoryPanel = !editor.showHistoryPanel),
+				},
 				{
 					kind: 'action',
 					label: 'Command palette',

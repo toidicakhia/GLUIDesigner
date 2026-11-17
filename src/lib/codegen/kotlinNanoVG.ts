@@ -1180,9 +1180,21 @@ export function generateKotlinNanoVG(nodes: UINode[]): string {
 		// 5. Text content (NVGFont parses § formatting itself)
 		if (node.type === 'text' && textProps) {
 			const contentLines = String(textProps.content ?? '').split('\n');
-			const lineHeight = textProps.fontSize * 1.2;
+			const lineHeight = textProps.fontSize * (textProps.lineHeight ?? 1.2);
 			const blockHeight = textProps.fontSize + (contentLines.length - 1) * lineHeight;
-			const top = y + (height - blockHeight) / 2;
+			const verticalAlign = textProps.verticalAlign ?? 'middle';
+			const top =
+				verticalAlign === 'top'
+					? y
+					: verticalAlign === 'bottom'
+						? y + height - blockHeight
+						: y + (height - blockHeight) / 2;
+			if ((textProps.letterSpacing ?? 0) !== 0) {
+				lines.push(`${p}// Letter spacing (${textProps.letterSpacing}px) is preview-only.`);
+			}
+			if ((textProps.strokeWidth ?? 0) > 0 && textProps.strokeColor !== '#00000000') {
+				lines.push(`${p}// Glyph stroke (${textProps.strokeWidth}px) is preview-only.`);
+			}
 			const font = fontRef(
 				textProps.fontFamily,
 				textProps.fontSize,
@@ -1205,6 +1217,9 @@ export function generateKotlinNanoVG(nodes: UINode[]): string {
 			});
 		}
 
+		if (node.style.mask?.enabled) {
+			lines.push(`${p}// Reveal mask (${node.style.mask.shape}, inset ${node.style.mask.inset}px) is preview-only.`);
+		}
 		if (node.clipContent && node.children.length > 0 && activeClip) {
 			lines.push(`${p}// Clip children to this container.`);
 			lines.push(scissorCall(p, activeClip));

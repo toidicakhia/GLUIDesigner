@@ -31,6 +31,7 @@
 		Maximize2,
 		Monitor,
 		MousePointer2,
+	Pipette,
 		Ruler,
 		Save,
 		Scan,
@@ -46,7 +47,9 @@
 		Ungroup,
 		ZoomIn,
 		ZoomOut,
-	} from '@lucide/svelte';
+		Lasso,
+	WandSparkles,
+} from '@lucide/svelte';
 
 	interface Props {
 		onCommandPalette: () => void;
@@ -73,6 +76,9 @@
 			{ id: 'frame', label: 'Frame', key: 'F', icon: Frame },
 			{ id: 'rect', label: 'Rectangle', key: 'R', icon: Square },
 			{ id: 'text', label: 'Type', key: 'T', icon: Type },
+			{ id: 'eyedropper', label: 'Eyedropper', key: 'I', icon: Pipette },
+			{ id: 'lasso', label: 'Lasso', key: 'L', icon: Lasso },
+			{ id: 'wand', label: 'Magic wand', key: 'W', icon: WandSparkles },
 		];
 
 	const activeTool = $derived(tools.find((tool) => tool.id === editor.activeTool) ?? tools[0]);
@@ -139,6 +145,16 @@
 		if (!name) return;
 		const found = RESOLUTION_PRESETS.find((preset) => preset.name === name);
 		if (found) editor.setResolution(found);
+	}
+
+	function setCustomResolution(width: number, height: number) {
+		const safeWidth = Math.min(7680, Math.max(320, Math.round(width) || 854));
+		const safeHeight = Math.min(4320, Math.max(240, Math.round(height) || 480));
+		editor.setResolution({
+			name: `Custom (${safeWidth}x${safeHeight})`,
+			width: safeWidth,
+			height: safeHeight,
+		});
 	}
 
 	function setGuiScale(scale: GuiScale) {
@@ -397,6 +413,11 @@
 					{/each}
 				</Select.Content>
 			</Select.Root>
+			<div class="flex items-center gap-0.5">
+				<Input type="number" min="320" max="7680" value={editor.resolution.width} onchange={(e) => setCustomResolution(parseInt(e.currentTarget.value), editor.resolution.height)} class="h-6 w-14 px-1 text-[10px]" aria-label="Custom screen width" />
+				<span class="text-[10px] text-ps-muted">×</span>
+				<Input type="number" min="240" max="4320" value={editor.resolution.height} onchange={(e) => setCustomResolution(editor.resolution.width, parseInt(e.currentTarget.value))} class="h-6 w-14 px-1 text-[10px]" aria-label="Custom screen height" />
+			</div>
 		</div>
 
 		<div

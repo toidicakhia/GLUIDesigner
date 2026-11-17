@@ -1068,10 +1068,61 @@
 								update((node) => (node.clipContent = checked))}
 						/>
 					</div>
+					<div class="space-y-2 rounded-md border border-border bg-card p-2">
+						<div class="flex items-center justify-between">
+							<span class="text-[11px] font-medium text-muted-foreground">Reveal mask</span>
+							<Switch
+								checked={selected.style.mask?.enabled ?? false}
+								aria-label="Reveal mask"
+								onCheckedChange={(checked) =>
+									update((node) => {
+										node.style.mask = {
+											enabled: checked,
+											shape: node.style.mask?.shape ?? 'rect',
+											inset: node.style.mask?.inset ?? 0,
+											feather: node.style.mask?.feather ?? 0,
+										};
+									})}
+							/>
+						</div>
+						{#if selected.style.mask?.enabled}
+							<div class="grid grid-cols-2 gap-2">
+								<label class="space-y-1">
+									<span class="block text-[10px] text-muted-foreground">Shape</span>
+									<select class="h-8 w-full rounded-md border border-input bg-background px-2 text-xs" aria-label="Mask shape" value={selected.style.mask.shape} onchange={(e) => update((node) => { if (node.style.mask) node.style.mask.shape = e.currentTarget.value as 'rect' | 'ellipse'; })}>
+										<option value="rect">Rectangle</option>
+										<option value="ellipse">Ellipse</option>
+									</select>
+								</label>
+								<label class="space-y-1">
+									<span class="block text-[10px] text-muted-foreground">Inset</span>
+									<Input type="number" min="0" max="500" value={selected.style.mask.inset} onchange={(e) => update((node) => { if (node.style.mask) node.style.mask.inset = Math.min(500, Math.max(0, parseFloat(e.currentTarget.value) || 0)); })} class="h-8 font-mono text-xs" aria-label="Mask inset" />
+								</label>
+							</div>
+						{/if}
+					</div>
 				</InspectorSection>
 
 				<!-- Appearance -->
 				<InspectorSection title="Appearance" icon={Paintbrush}>
+					<div class="space-y-1">
+						<span class="block text-[10px] font-medium text-muted-foreground">Blend mode</span>
+						<select
+							class="h-8 w-full rounded-md border border-input bg-background px-2 text-xs"
+							value={selected.style.blendMode ?? 'normal'}
+							aria-label="Blend mode"
+							onchange={(e) =>
+								update((node) => {
+									node.style.blendMode = e.currentTarget
+										.value as NonNullable<typeof node.style.blendMode>;
+								})}
+						>
+							{#each ['normal', 'multiply', 'screen', 'overlay', 'darken', 'lighten', 'color-dodge', 'soft-light', 'difference', 'exclusion'] as mode (mode)}
+								<option value={mode}>{mode}</option>
+							{/each}
+						</select>
+					</div>
+
 					<div class="space-y-1.5">
 						<span class="block text-[10px] font-medium text-muted-foreground">Fill</span>
 						<div class="grid grid-cols-3 gap-0.5 rounded-md bg-muted p-0.5">
@@ -3537,6 +3588,26 @@
 								aria-label="Font size"
 							/>
 						</label>
+						<div class="grid grid-cols-2 gap-2">
+							<label class="space-y-1">
+								<span class="block text-[10px] text-muted-foreground">Line height</span>
+								<Input type="number" min="0.5" max="3" step="0.1" value={selected.textProps.lineHeight ?? 1.2} onchange={(e) => update((node) => { if (node.textProps) node.textProps.lineHeight = Math.min(3, Math.max(0.5, parseFloat(e.currentTarget.value) || 1.2)); })} class="h-8 font-mono text-xs tabular-nums" aria-label="Line height" />
+							</label>
+							<label class="space-y-1">
+								<span class="block text-[10px] text-muted-foreground">Letter spacing</span>
+								<Input type="number" min="-20" max="40" value={selected.textProps.letterSpacing ?? 0} onchange={(e) => update((node) => { if (node.textProps) node.textProps.letterSpacing = Math.min(40, Math.max(-20, parseFloat(e.currentTarget.value) || 0)); })} class="h-8 font-mono text-xs tabular-nums" aria-label="Letter spacing" />
+							</label>
+						</div>
+
+						<div class="space-y-1">
+							<span class="block text-[10px] text-muted-foreground">Vertical align</span>
+							<div class="grid grid-cols-3 gap-0.5 rounded-md bg-muted p-0.5">
+								{#each ['top', 'middle', 'bottom'] as align (align)}
+									<button onclick={() => update((node) => { if (node.textProps) node.textProps.verticalAlign = align as 'top' | 'middle' | 'bottom'; })} aria-pressed={(selected.textProps.verticalAlign ?? 'middle') === align} class={segmentedClass((selected.textProps.verticalAlign ?? 'middle') === align)}>{align}</button>
+								{/each}
+							</div>
+						</div>
+
 
 						<div class="grid grid-cols-2 gap-2">
 							<div class="space-y-1">
@@ -3605,6 +3676,17 @@
 									})}
 							/>
 						</div>
+					<div class="grid grid-cols-2 gap-2">
+						<label class="space-y-1">
+							<span class="block text-[10px] text-muted-foreground">Stroke width</span>
+							<Input type="number" min="0" max="20" step="0.5" value={selected.textProps.strokeWidth ?? 0} onchange={(e) => update((node) => { if (node.textProps) node.textProps.strokeWidth = Math.min(20, Math.max(0, parseFloat(e.currentTarget.value) || 0)); })} class="h-8 font-mono text-xs tabular-nums" aria-label="Stroke width" />
+						</label>
+						<div class="space-y-1">
+							<span class="block text-[10px] text-muted-foreground">Stroke color</span>
+							<ColorField value={selected.textProps.strokeColor ?? '#00000000'} ariaLabel="Stroke color" onchange={(value) => update((node) => { if (node.textProps) node.textProps.strokeColor = value; })} />
+						</div>
+					</div>
+
 					</InspectorSection>
 				{/if}
 				</div>

@@ -35,6 +35,7 @@
 		Maximize2,
 		Moon,
 		MousePointer2,
+	Pipette,
 		Play,
 		Ruler,
 		Save,
@@ -49,7 +50,9 @@
 		Unlock,
 		Upload,
 		ZoomIn,
-	} from '@lucide/svelte';
+		Lasso,
+	WandSparkles,
+} from '@lucide/svelte';
 	import {
 		exportDocumentJson,
 		exportKotlinFile,
@@ -92,6 +95,9 @@
 		{ id: 'frame', label: 'Frame tool', hint: 'F', icon: Frame },
 		{ id: 'rect', label: 'Rectangle tool', hint: 'R', icon: Square },
 		{ id: 'text', label: 'Text tool', hint: 'T', icon: Type },
+		{ id: 'eyedropper', label: 'Eyedropper tool', hint: 'I', icon: Pipette },
+		{ id: 'lasso', label: 'Lasso tool', hint: 'L', icon: Lasso },
+		{ id: 'wand', label: 'Magic wand tool', hint: 'W', icon: WandSparkles },
 	];
 
 	const commands = $derived.by<Command[]>(() => {

@@ -45,6 +45,7 @@ export interface CanvasViewport {
 	theme: CanvasTheme;
 	showSelection?: boolean;
 	guides?: { x: number | null; y: number | null };
+	persistentGuides?: { x: number[]; y: number[] };
 	selectedIds?: string[];
 	/** Node under the pointer; drawn with a faint outline. */
 	hoveredId?: string | null;
@@ -203,6 +204,24 @@ export class CanvasRenderer {
 			});
 		}
 
+		if (viewport.persistentGuides) {
+			const lineColor = palette.selection === '#f472b6' ? '#38bdf8' : '#0284c7';
+			ctx.save();
+			ctx.strokeStyle = lineColor;
+			ctx.lineWidth = 1 / viewport.zoom;
+			ctx.beginPath();
+			for (const gx of viewport.persistentGuides.x) {
+				ctx.moveTo(gx, 0);
+				ctx.lineTo(gx, screen.height);
+			}
+			for (const gy of viewport.persistentGuides.y) {
+				ctx.moveTo(0, gy);
+				ctx.lineTo(screen.width, gy);
+			}
+			ctx.stroke();
+			ctx.restore();
+		}
+
 		if (viewport.guides && (viewport.guides.x !== null || viewport.guides.y !== null)) {
 			this.drawGuides(
 				viewport.guides,
@@ -336,6 +355,7 @@ export class CanvasRenderer {
 			this.applyNodeTransform(ancestor, animation);
 		}
 		this.applyNodeTransform(node, animation);
+
 		ctx.strokeStyle = palette.selection;
 		ctx.lineWidth = 1 / zoom;
 		ctx.strokeRect(x - 1, y - 1, width + 2, height + 2);
@@ -493,8 +513,30 @@ export class CanvasRenderer {
 
 		ctx.save();
 		ctx.globalAlpha = alpha;
+		if (style.blendMode && style.blendMode !== 'normal') {
+			ctx.globalCompositeOperation = style.blendMode;
+		}
 
 		this.applyNodeTransform(node, animation);
+		const mask = node.style.mask;
+		if (mask?.enabled) {
+			const inset = Math.max(0, Math.min(mask.inset ?? 0, Math.min(width, height) / 2));
+			ctx.beginPath();
+			if (mask.shape === 'ellipse') {
+				ctx.ellipse(
+					x + width / 2,
+					y + height / 2,
+					Math.max(1, width / 2 - inset),
+					Math.max(1, height / 2 - inset),
+					0,
+					0,
+					Math.PI * 2
+				);
+			} else {
+				ctx.rect(x + inset, y + inset, Math.max(1, width - inset * 2), Math.max(1, height - inset * 2));
+			}
+			ctx.clip();
+		}
 
 		const blur = style.blur;
 		if (blur?.enabled && blur.radius > 0) {
@@ -1623,10 +1665,11 @@ export class CanvasRenderer {
 
 	private measureLine(runs: McTextRun[], textProps: TextProps): number {
 		const { ctx } = this;
+		const spacing = textProps.letterSpacing ?? 0;
 		let width = 0;
 		for (const run of runs) {
 			ctx.font = this.runFont(run, textProps);
-			width += ctx.measureText(run.text).width;
+			width += ctx.measureText(run.text).width + Math.max(0, run.text.length - 1) * spacing;
 		}
 		return width;
 	}
@@ -1637,18 +1680,43 @@ export class CanvasRenderer {
 		if (!textProps) return;
 		const { transform } = node;
 		const lines = String(textProps.content ?? '').split('\n');
-		const lineHeight = textProps.fontSize * 1.2;
+		const spacing = textProps.letterSpacing ?? 0;
+		const lineHeight = textProps.fontSize * (textProps.lineHeight ?? 1.2);
 		const baseBold = textProps.fontWeight === 'bold';
 		const parsed = lines.map((line) =>
 			this.parseMcLine(line, safeColor(textProps.textColor, '#ffffff'), baseBold)
 		);
 		const widths = parsed.map((runs) => this.measureLine(runs, textProps));
 		const blockHeight = textProps.fontSize + (lines.length - 1) * lineHeight;
-		const top = transform.y + (transform.height - blockHeight) / 2;
+		const top =
+			textProps.verticalAlign === 'top'
+				? transform.y
+				: textProps.verticalAlign === 'bottom'
+					? transform.y + transform.height - blockHeight
+					: transform.y + (transform.height - blockHeight) / 2;
+		const strokeWidth = textProps.strokeWidth ?? 0;
+		const hasStroke = strokeWidth > 0 && textProps.strokeColor !== '#00000000';
+
+		const paint = (text: string, px: number, py: number, color: string, stroke: boolean) => {
+			ctx.fillStyle = color;
+			ctx.strokeStyle = color;
+			if (spacing === 0) {
+				if (stroke) ctx.strokeText(text, px, py);
+				else ctx.fillText(text, px, py);
+				return;
+			}
+			let cursor = px;
+			for (const glyph of text) {
+				if (stroke) ctx.strokeText(glyph, cursor, py);
+				else ctx.fillText(glyph, cursor, py);
+				cursor += ctx.measureText(glyph).width + spacing;
+			}
+		};
 
 		ctx.save();
 		ctx.textAlign = 'left';
 		ctx.textBaseline = 'top';
+		if (hasStroke) ctx.lineWidth = strokeWidth;
 
 		for (let lineIndex = 0; lineIndex < parsed.length; lineIndex++) {
 			const lineWidth = widths[lineIndex];
@@ -1662,15 +1730,12 @@ export class CanvasRenderer {
 
 			for (const run of parsed[lineIndex]) {
 				ctx.font = this.runFont(run, textProps);
-				const runWidth = ctx.measureText(run.text).width;
+				const runWidth =
+					ctx.measureText(run.text).width + Math.max(0, run.text.length - 1) * spacing;
 
-				if (textProps.hasShadow) {
-					ctx.fillStyle = 'rgba(0, 0, 0, 0.65)';
-					ctx.fillText(run.text, cursorX + 1.2, lineY + 1.2);
-				}
-
-				ctx.fillStyle = safeColor(run.color, '#ffffff');
-				ctx.fillText(run.text, cursorX, lineY);
+				if (textProps.hasShadow) paint(run.text, cursorX + 1.2, lineY + 1.2, 'rgba(0, 0, 0, 0.65)', false);
+				if (hasStroke) paint(run.text, cursorX, lineY, safeColor(textProps.strokeColor!, '#000000'), true);
+				paint(run.text, cursorX, lineY, safeColor(run.color, '#ffffff'), false);
 
 				const thickness = Math.max(1, textProps.fontSize * 0.06);
 				if (run.underline) {

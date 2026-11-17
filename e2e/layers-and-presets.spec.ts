@@ -174,7 +174,7 @@ test.describe('Left Sidebar: Layers, Components & Presets', () => {
 		// Verify OptionsBar inputs are disabled
 		const optionsX = page.locator('.bg-ps-options').getByRole('spinbutton', { name: 'X position' });
 		await expect(optionsX).toBeDisabled();
-		const optionsW = page.locator('.bg-ps-options').getByRole('spinbutton', { name: 'Width' });
+		const optionsW = page.locator('.bg-ps-options').getByRole('spinbutton', { name: 'Width', exact: true });
 		await expect(optionsW).toBeDisabled();
 
 		// Verify LayerTree actions on child row

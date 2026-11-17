@@ -51,6 +51,11 @@ export function createNode(type: NodeType): UINode {
 					textColor: '#ffffff',
 					textAlign: 'left',
 					hasShadow: true,
+					lineHeight: 1.2,
+					letterSpacing: 0,
+					verticalAlign: 'middle',
+					strokeColor: '#00000000',
+					strokeWidth: 0,
 				},
 				children: [],
 			};

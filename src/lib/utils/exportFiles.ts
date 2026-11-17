@@ -64,3 +64,31 @@ export async function exportPngFile(): Promise<boolean> {
 		return false;
 	}
 }
+
+/** Exports every top-level frame/panel as its own 2x PNG. */
+export async function exportAllFramesPng(): Promise<number> {
+	if (typeof document === 'undefined') return 0;
+	const frames = editor.nodes.filter(
+		(node) => node.visible && (node.type === 'frame' || node.type === 'panel')
+	);
+	let saved = 0;
+	for (const [index, frame] of frames.entries()) {
+		try {
+			const { width, height } = frame.transform;
+			const url = await renderScreenPng([frame], width, height, 2);
+			if (!url) continue;
+			const name =
+				frame.name.trim().replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '') || 'frame';
+			const link = document.createElement('a');
+			link.href = url;
+			link.download = `${name}.png`;
+			link.click();
+			saved++;
+			// Give the browser a beat between downloads so none are dropped.
+			if (index < frames.length - 1) await new Promise((resolve) => setTimeout(resolve, 120));
+		} catch (err) {
+			console.error('Batch frame export failed:', err);
+		}
+	}
+	return saved;
+}

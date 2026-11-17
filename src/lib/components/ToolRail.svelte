@@ -8,9 +8,12 @@
 		Frame,
 		Hand,
 		Keyboard,
+		Lasso,
+		WandSparkles,
 		Maximize2,
 		Moon,
 		MousePointer2,
+		Pipette,
 		Plus,
 		Square,
 		Sun,
@@ -33,6 +36,9 @@
 			{ id: 'frame', label: 'Frame', key: 'F', icon: Frame },
 			{ id: 'rect', label: 'Rectangle', key: 'R', icon: Square },
 			{ id: 'text', label: 'Type', key: 'T', icon: Type },
+			{ id: 'eyedropper', label: 'Eyedropper', key: 'I', icon: Pipette },
+			{ id: 'lasso', label: 'Lasso', key: 'L', icon: Lasso },
+			{ id: 'wand', label: 'Magic wand', key: 'W', icon: WandSparkles },
 		];
 
 	const railClass =

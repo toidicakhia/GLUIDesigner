@@ -50,6 +50,7 @@
 	let draft = $state<Draft | null>(null);
 	let marquee = $state<Marquee | null>(null);
 	let marqueeAdditive = false;
+	let lassoPoints = $state<{ x: number; y: number }[]>([]);
 	let dragNodeId: string | null = null;
 	let contextMenu = $state<{ x: number; y: number } | null>(null);
 	let guides = $state<{ x: number | null; y: number | null }>({ x: null, y: null });
@@ -248,6 +249,7 @@
 			hoveredId,
 			marquee,
 			guides,
+			persistentGuides: editor.persistentGuides,
 			animationTime: editor.playhead,
 			animationActive: editor.animationActive,
 		});
@@ -299,6 +301,7 @@
 		}
 		marquee = null;
 		marqueeAdditive = false;
+		lassoPoints = [];
 	});
 
 	$effect(() => {
@@ -451,6 +454,8 @@
 			}
 		};
 		visit(editor.nodes);
+		xs.push(...editor.persistentGuides.x);
+		ys.push(...editor.persistentGuides.y);
 		return { xs, ys };
 	}
 
@@ -620,8 +625,54 @@
 		contextMenu = { x: event.clientX, y: event.clientY };
 	}
 
+	function sampleCanvasColor(e: MouseEvent): string | null {
+		if (!canvasEl) return null;
+		const rect = canvasEl.getBoundingClientRect();
+		const scaleX = canvasEl.width / Math.max(1, rect.width);
+		const scaleY = canvasEl.height / Math.max(1, rect.height);
+		const px = Math.floor((e.clientX - rect.left) * scaleX);
+		const py = Math.floor((e.clientY - rect.top) * scaleY);
+		if (px < 0 || py < 0 || px >= canvasEl.width || py >= canvasEl.height) return null;
+		const ctx = canvasEl.getContext('2d');
+		if (!ctx) return null;
+		const data = ctx.getImageData(px, py, 1, 1).data;
+		const hex = (value: number) => value.toString(16).padStart(2, '0');
+		return `#${hex(data[0])}${hex(data[1])}${hex(data[2])}`;
+	}
+
 	function handleMouseDown(e: MouseEvent) {
+		if (editor.activeTool === 'eyedropper' && e.button === 0) {
+			e.preventDefault();
+			const color = sampleCanvasColor(e);
+			if (color) {
+				const targetId = editor.eyedropperRequest;
+				editor.sampleColor(color);
+				window.dispatchEvent(new CustomEvent('gl-ui:color-picked', { detail: { targetId, color } }));
+			}
+			return;
+		}
+
 		const { worldX, worldY } = getCanvasCoords(e);
+
+		if (editor.activeTool === 'wand' && e.button === 0 && renderer) {
+			e.preventDefault();
+			const hit = renderer.hitTest(
+				editor.nodes,
+				editor.selectedNode,
+				worldX,
+				worldY,
+				editor.zoom,
+				{ timeMs: editor.playhead, active: editor.animationActive }
+			);
+			if (hit.node) editor.selectSameColor(hit.node.id);
+			return;
+		}
+
+		if (editor.activeTool === 'lasso' && e.button === 0) {
+			e.preventDefault();
+			lassoPoints = [{ x: worldX, y: worldY }];
+			return;
+		}
 		startMouseX = e.clientX;
 		startMouseY = e.clientY;
 
@@ -807,6 +858,12 @@
 
 	function handleMouseMove(e: MouseEvent) {
 		const { screenX, screenY, worldX, worldY } = getCanvasCoords(e);
+
+		if (lassoPoints.length > 0) {
+			lassoPoints = [...lassoPoints, { x: worldX, y: worldY }];
+			return;
+		}
+
 		const insideCanvas =
 			screenX >= 0 &&
 			screenY >= 0 &&
@@ -1101,6 +1158,12 @@
 	}
 
 	function handleMouseUp() {
+		if (lassoPoints.length > 0) {
+			editor.selectInPolygon(lassoPoints);
+			lassoPoints = [];
+			return;
+		}
+
 		if (creating) finishDraft();
 		if (marquee) {
 			editor.selectInRect(marquee, marqueeAdditive);
@@ -1412,6 +1475,22 @@
 		canvas.style.height = `${height}px`;
 	}
 
+	function handleTopRulerPointerDown(e: PointerEvent) {
+		if (editor.previewMode || !rulerTopEl) return;
+		e.preventDefault();
+		const rect = rulerTopEl.getBoundingClientRect();
+		const world = (e.clientX - rect.left - editor.panX) / editor.zoom;
+		editor.toggleGuide('x', world);
+	}
+
+	function handleLeftRulerPointerDown(e: PointerEvent) {
+		if (editor.previewMode || !rulerLeftEl) return;
+		e.preventDefault();
+		const rect = rulerLeftEl.getBoundingClientRect();
+		const world = (e.clientY - rect.top - editor.panY) / editor.zoom;
+		editor.toggleGuide('y', world);
+	}
+
 	function drawRulers() {
 		if (!editor.showRulers || editor.previewMode || !containerEl) return;
 		if (!rulerTopEl || !rulerLeftEl) return;
@@ -1573,6 +1652,18 @@
 			}
 			if (key === 'h') {
 				editor.activeTool = 'hand';
+				return;
+			}
+			if (key === 'i') {
+				editor.setTool('eyedropper');
+				return;
+			}
+			if (key === 'l') {
+				editor.setTool('lasso');
+				return;
+			}
+			if (key === 'w') {
+				editor.setTool('wand');
 				return;
 			}
 			if (key === 'f') {
@@ -1802,13 +1893,15 @@
 	{#if editor.showRulers && !editor.previewMode}
 		<canvas
 			bind:this={rulerTopEl}
-			class="pointer-events-none absolute left-0 top-0 z-[5] h-5 w-full"
-			aria-hidden="true"
+			class="absolute left-0 top-0 z-[5] h-5 w-full cursor-crosshair"
+			aria-label="Top ruler. Click to add a vertical guide."
+			onpointerdown={handleTopRulerPointerDown}
 		></canvas>
 		<canvas
 			bind:this={rulerLeftEl}
-			class="pointer-events-none absolute left-0 top-0 z-[5] h-full w-7"
-			aria-hidden="true"
+			class="absolute left-0 top-0 z-[5] h-full w-7 cursor-crosshair"
+			aria-label="Left ruler. Click to add a horizontal guide."
+			onpointerdown={handleLeftRulerPointerDown}
 		></canvas>
 		<div
 			class="pointer-events-none absolute left-0 top-0 z-[6] h-5 w-7 border-b border-r border-ps-border bg-ps-options"

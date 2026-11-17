@@ -831,9 +831,21 @@ export function generateVanillaMinecraft(nodes: UINode[]): string {
 
 		if (node.type === 'text' && textProps) {
 			const contentLines = String(textProps.content ?? '').split('\n');
-			const lineHeight = 10;
+			const lineHeight = 10 * (textProps.lineHeight ?? 1.2);
 			const blockHeight = 8 + (contentLines.length - 1) * lineHeight;
-			const top = y + (height - blockHeight) / 2;
+			const verticalAlign = textProps.verticalAlign ?? 'middle';
+			const top =
+				verticalAlign === 'top'
+					? y
+					: verticalAlign === 'bottom'
+						? y + height - blockHeight
+						: y + (height - blockHeight) / 2;
+			if ((textProps.letterSpacing ?? 0) !== 0) {
+				lines.push(`${p}// Letter spacing (${textProps.letterSpacing}px) is preview-only.`);
+			}
+			if ((textProps.strokeWidth ?? 0) > 0 && textProps.strokeColor !== '#00000000') {
+				lines.push(`${p}// Glyph stroke (${textProps.strokeWidth}px) is preview-only.`);
+			}
 			contentLines.forEach((line, index) => {
 				if (!line) return;
 				// Minecraft's bitmap font is variable width. Ask the runtime
@@ -851,6 +863,9 @@ export function generateVanillaMinecraft(nodes: UINode[]): string {
 			});
 		}
 
+		if (node.style.mask?.enabled) {
+			lines.push(`${p}// Reveal mask (${node.style.mask.shape}, inset ${node.style.mask.inset}px) is preview-only.`);
+		}
 		if (node.clipContent && node.children.length > 0) {
 			lines.push(
 				`${p}this.pushClip(${int(x)}, ${int(y)}, ${int(width)}, ${int(height)});`

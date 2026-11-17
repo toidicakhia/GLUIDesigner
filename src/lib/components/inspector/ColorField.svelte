@@ -1,4 +1,7 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
+	import { Pipette } from '@lucide/svelte';
+	import { editor } from '$lib/stores/editor.svelte';
 	import Input from '$lib/components/ui/input/input.svelte';
 
 	interface Props {
@@ -8,6 +11,24 @@
 	}
 
 	let { value, onchange, ariaLabel = 'Color' }: Props = $props();
+
+	const fieldId = `color-${Math.random().toString(36).slice(2, 10)}`;
+	let armed = $state(false);
+
+	onMount(() => {
+		const handler = (event: Event) => {
+			const detail = (event as CustomEvent<{ targetId: string | null; color: string }>).detail;
+			if (detail?.targetId !== fieldId) return;
+			armed = false;
+			onchange(value.length === 9 ? `${detail.color}${value.slice(7)}` : detail.color);
+		};
+		window.addEventListener('gl-ui:color-picked', handler);
+		return () => window.removeEventListener('gl-ui:color-picked', handler);
+	});
+
+	$effect(() => {
+		armed = editor.eyedropperRequest === fieldId;
+	});
 
 	const HEX_RE = /^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
 
@@ -63,6 +84,15 @@
 		class="color-input"
 		aria-label={`${ariaLabel} picker`}
 	/>
+	<button
+		type="button"
+		onclick={() => editor.requestEyedropper(fieldId)}
+		class="grid size-8 shrink-0 place-items-center rounded-md border border-input bg-background text-muted-foreground transition-colors hover:text-foreground {armed ? 'border-ps-accent text-ps-accent' : ''}"
+		aria-label={`${ariaLabel} eyedropper`}
+		title="Pick color from canvas"
+	>
+		<Pipette class="size-3.5" />
+	</button>
 	<Input
 		type="text"
 		value={text}

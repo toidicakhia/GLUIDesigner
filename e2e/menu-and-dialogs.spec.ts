@@ -135,8 +135,8 @@ test.describe('Menu Bar, Command Palette & Modal Dialogs', () => {
 
 		await page.getByRole('button', { name: 'Layer', exact: true }).click();
 		await expect(page.getByRole('menuitem', { name: 'Left edges' })).toHaveCount(2);
-		await expect(page.getByRole('menuitem', { name: 'Horizontally' })).toBeVisible();
-		await expect(page.getByRole('menuitem', { name: 'Vertically' })).toBeVisible();
+		await expect(page.getByRole('menuitem', { name: 'Horizontally', exact: true })).toBeVisible();
+		await expect(page.getByRole('menuitem', { name: 'Vertically', exact: true })).toBeVisible();
 		await expect(page.getByRole('menuitem', { name: 'Stagger animations' })).toBeVisible();
 
 		await page.keyboard.press('Escape');
