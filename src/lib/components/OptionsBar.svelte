@@ -1,10 +1,9 @@
 <script lang="ts">
 	import type { Component } from 'svelte';
 	import { editor } from '$lib/stores/editor.svelte';
-	import { RESOLUTION_PRESETS, type EditorTool, type GuiScale } from '$lib/types/schema';
+	import type { EditorTool, GuiScale } from '$lib/types/schema';
 	import Button from '$lib/components/ui/button/button.svelte';
 	import Input from '$lib/components/ui/input/input.svelte';
-	import * as Select from '$lib/components/ui/select';
 	import {
 		AlignCenterHorizontal,
 		AlignCenterVertical,
@@ -29,7 +28,6 @@
 		Lock,
 		Magnet,
 		Maximize2,
-		Monitor,
 		MousePointer2,
 	Pipette,
 		Ruler,
@@ -139,12 +137,6 @@
 		editor.updateNode(selected.id, (node) => {
 			node.transform.height = Math.max(1, num);
 		});
-	}
-
-	function setResolution(name: string | null) {
-		if (!name) return;
-		const found = RESOLUTION_PRESETS.find((preset) => preset.name === name);
-		if (found) editor.setResolution(found);
 	}
 
 	function setCustomResolution(width: number, height: number) {
@@ -377,42 +369,6 @@
 	<!-- Document setup and primary actions -->
 	<div class="flex shrink-0 items-center gap-1 border-l border-ps-border px-1.5">
 		<div class="hidden items-center lg:flex" title="Screen resolution">
-			<Select.Root
-				type="single"
-				value={editor.resolution.name}
-				onValueChange={setResolution}
-			>
-				<Select.Trigger
-					size="sm"
-					class="h-6 w-[170px] justify-start gap-1.5 rounded-md border-ps-border bg-ps-field px-1.5 py-0 text-[10px] text-ps-text hover:bg-ps-hover focus-visible:border-ps-accent focus-visible:ring-1 focus-visible:ring-ps-accent/50 data-[size=sm]:h-6 [&_svg]:size-3"
-					aria-label="Screen resolution"
-				>
-					<Monitor class="text-ps-muted" />
-					<Select.Value />
-				</Select.Trigger>
-				<Select.Content
-					class="min-w-[170px] rounded-lg border border-black/30 bg-ps-options text-ps-text shadow-[var(--ps-shadow)]"
-				>
-					{#if !RESOLUTION_PRESETS.some((preset) => preset.name === editor.resolution.name)}
-						<Select.Item
-							value={editor.resolution.name}
-							label={editor.resolution.name}
-							class="rounded-md text-[11px] focus:bg-ps-accent focus:text-ps-accent-foreground data-highlighted:bg-ps-accent data-highlighted:text-ps-accent-foreground"
-						>
-							{editor.resolution.name}
-						</Select.Item>
-					{/if}
-					{#each RESOLUTION_PRESETS as preset (preset.name)}
-						<Select.Item
-							value={preset.name}
-							label={preset.name}
-							class="rounded-md text-[11px] focus:bg-ps-accent focus:text-ps-accent-foreground data-highlighted:bg-ps-accent data-highlighted:text-ps-accent-foreground"
-						>
-							{preset.name}
-						</Select.Item>
-					{/each}
-				</Select.Content>
-			</Select.Root>
 			<div class="flex items-center gap-0.5">
 				<Input type="number" min="320" max="7680" value={editor.resolution.width} onchange={(e) => setCustomResolution(parseInt(e.currentTarget.value), editor.resolution.height)} class="h-6 w-14 px-1 text-[10px]" aria-label="Custom screen width" />
 				<span class="text-[10px] text-ps-muted">×</span>
