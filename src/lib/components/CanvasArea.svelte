@@ -421,7 +421,7 @@
 			}
 		);
 		if (hit.handle) cursor = HANDLE_CURSORS[hit.handle];
-		else if (hit.node) cursor = hit.node.locked ? 'default' : 'move';
+		else if (hit.node) cursor = editor.isNodeLocked(hit.node) ? 'default' : 'move';
 		else cursor = 'default';
 		hoveredId = hit.handle ? null : (hit.node?.id ?? null);
 	}
@@ -524,9 +524,9 @@
 		const count = editor.selectedIds.length;
 		const topLevel = editor.topLevelSelectedNodes();
 		const canUngroup = topLevel.some(
-			(node) => node.group === true && !node.locked
+			(node) => node.group === true && !editor.isNodeLocked(node)
 		);
-		const allLocked = topLevel.length > 0 && topLevel.every((node) => node.locked);
+		const allLocked = topLevel.length > 0 && topLevel.every((node) => editor.isNodeLocked(node));
 		const hasSvg = topLevel.some((node) => node.type === 'svg');
 
 		if (count === 0) {
@@ -675,7 +675,7 @@
 			e.altKey &&
 			editor.activeTool === 'select' &&
 			hit.node &&
-			!hit.node.locked &&
+			!editor.isNodeLocked(hit.node) &&
 			!hit.handle
 		) {
 			e.preventDefault();
@@ -747,7 +747,7 @@
 				editor.selectNode(hit.node.id);
 			}
 			dragNodeId = hit.node.id;
-			if (!hit.node.locked) {
+			if (!editor.isNodeLocked(hit.node)) {
 				isDraggingNode = true;
 				startNodeX = hit.node.transform.x;
 				startNodeY = hit.node.transform.y;
@@ -827,7 +827,7 @@
 				altDrag = null;
 				editor.duplicateSelected(0);
 				const copy = editor.selectedNode;
-				if (copy && !copy.locked) {
+				if (copy && !editor.isNodeLocked(copy)) {
 					dragNodeId = copy.id;
 					isDraggingNode = true;
 					dragDuplicated = true;
@@ -919,7 +919,7 @@
 
 		const dragNode = dragNodeId ? editor.findNode(dragNodeId) : selected;
 
-		if (isDraggingNode && dragNode && !dragNode.locked) {
+		if (isDraggingNode && dragNode && !editor.isNodeLocked(dragNode)) {
 			if (dragKeyframeTarget && dragKeyframeTarget.nodeId === dragNode.id) {
 				const roundDx = Math.round(dx);
 				const roundDy = Math.round(dy);
@@ -959,7 +959,7 @@
 			return;
 		}
 
-		if (activeHandle && !selected.locked) {
+		if (activeHandle && !editor.isNodeLocked(selected)) {
 			if (dragKeyframeTarget && dragKeyframeTarget.nodeId === selected.id && dragKeyframeTarget.property === 'scale' && dragKeyframeTarget.idScale) {
 				let effectiveRatio = 1;
 				const hasX = activeHandle.includes('r') || activeHandle.includes('l');

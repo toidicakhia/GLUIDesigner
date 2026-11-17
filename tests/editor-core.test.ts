@@ -158,6 +158,71 @@ describe('Editor Store Core State & Operations', () => {
 			expect(editor.findNode(node.id)?.visible).toBe(false);
 		});
 
+		it('prevents modifying child parameters when parent is locked', () => {
+			const parent = editor.addNodeSmart('frame');
+			editor.selectNode(parent.id);
+			const child = editor.addNodeSmart('rect');
+			expect(editor.findParent(child.id)?.parent?.id).toBe(parent.id);
+
+			const initialChildWidth = child.transform.width;
+			const initialChildX = child.transform.x;
+			const initialChildName = child.name;
+
+			// Lock parent
+			editor.setNodeLocked(parent.id, true);
+			expect(editor.findNode(parent.id)?.locked).toBe(true);
+			expect(editor.findNode(child.id)?.locked).toBe(false);
+			expect(editor.hasLockedAncestor(parent.id)).toBe(false);
+			expect(editor.hasLockedAncestor(child.id)).toBe(true);
+			expect(editor.isNodeLocked(parent.id)).toBe(true);
+			expect(editor.isNodeLocked(child.id)).toBe(true);
+
+			// Updating child parameters should be rejected
+			editor.updateNode(child.id, (n) => {
+				n.transform.width = 999;
+				n.name = 'Hacked Name';
+			});
+			expect(editor.findNode(child.id)?.transform.width).toBe(initialChildWidth);
+			expect(editor.findNode(child.id)?.name).toBe(initialChildName);
+
+			// Moving child should be rejected
+			editor.moveNode(child.id, initialChildX + 100, child.transform.y);
+			expect(editor.findNode(child.id)?.transform.x).toBe(initialChildX);
+
+			// Batch moving or scaling selection should be rejected
+			editor.selectNode(child.id);
+			editor.moveSelectedBy(50, 50);
+			expect(editor.findNode(child.id)?.transform.x).toBe(initialChildX);
+
+			// Child cannot unlock itself while parent is locked
+			editor.updateNode(child.id, (n) => {
+				n.locked = false;
+			});
+			expect(editor.isNodeLocked(child.id)).toBe(true);
+			editor.toggleNodeLock(child.id);
+			expect(editor.isNodeLocked(child.id)).toBe(true);
+
+			// Visibility toggling is still allowed
+			editor.updateNode(child.id, (n) => {
+				n.visible = false;
+			});
+			expect(editor.findNode(child.id)?.visible).toBe(false);
+
+			// Deleting child when parent is locked should be rejected
+			editor.removeSelected();
+			expect(editor.findNode(child.id)).not.toBeNull();
+
+			// Unlocking parent restores child editability
+			editor.setNodeLocked(parent.id, false);
+			expect(editor.isNodeLocked(child.id)).toBe(false);
+			editor.updateNode(child.id, (n) => {
+				n.transform.width = 300;
+				n.name = 'Unlocked Child';
+			});
+			expect(editor.findNode(child.id)?.transform.width).toBe(300);
+			expect(editor.findNode(child.id)?.name).toBe('Unlocked Child');
+		});
+
 		it('renames a node via updateNode', () => {
 			const node = editor.addNodeSmart('panel');
 			editor.updateNode(node.id, (n) => {

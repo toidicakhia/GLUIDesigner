@@ -131,4 +131,72 @@ test.describe('Left Sidebar: Layers, Components & Presets', () => {
 		await expect(items.filter({ hasText: 'Rectangle' }).first()).toBeVisible();
 		await expect(items.filter({ hasText: 'Rounded Rect' }).first()).toBeVisible();
 	});
+
+	test('disables child layer parameter adjustment and shows locked notice when parent is locked', async ({ page }) => {
+		const leftSidebar = page.locator('aside').first();
+
+		// Go to Presets tab and add Modern Client Watermark preset (which contains parent frame with children)
+		await leftSidebar.getByRole('tab', { name: 'Presets' }).click();
+		const presetsPanel = leftSidebar.getByRole('tabpanel', { name: 'Presets' });
+		await presetsPanel.getByRole('button', { name: 'Add to canvas' }).first().click();
+
+		// Switch to Layers tab
+		await leftSidebar.getByRole('tab', { name: 'Layers' }).click();
+
+		// The root parent row is "Watermark HUD"
+		const parentRow = leftSidebar.locator('[role="treeitem"]').filter({ hasText: 'Watermark HUD' }).first();
+		await expect(parentRow).toBeVisible();
+
+		// Find a child row (e.g. "Status Indicator")
+		const childRow = leftSidebar.locator('[role="treeitem"]').filter({ hasText: 'Status Indicator' }).first();
+		await expect(childRow).toBeVisible();
+
+		// Lock the parent frame
+		await parentRow.hover();
+		const parentLockBtn = parentRow.getByRole('button', { name: 'Lock layer' });
+		await parentLockBtn.click({ force: true });
+		await expect(parentRow.getByRole('button', { name: 'Unlock layer' })).toBeVisible();
+
+		// Now select the child row
+		await childRow.locator('[data-layer-select]').click();
+
+		// Verify RightSidebar controls are locked
+		const rightSidebar = page.getByRole('complementary').last();
+		const lockNotice = rightSidebar.getByText('This layer is locked because its parent is locked. Unlock the parent to edit.');
+		await expect(lockNotice).toBeVisible();
+
+		const childNameInput = rightSidebar.getByRole('textbox', { name: 'Element name' });
+		await expect(childNameInput).toBeDisabled();
+
+		const childLockBtn = rightSidebar.getByRole('button', { name: 'Locked by parent layer' });
+		await expect(childLockBtn).toBeDisabled();
+
+		// Verify OptionsBar inputs are disabled
+		const optionsX = page.locator('.bg-ps-options').getByRole('spinbutton', { name: 'X position' });
+		await expect(optionsX).toBeDisabled();
+		const optionsW = page.locator('.bg-ps-options').getByRole('spinbutton', { name: 'Width' });
+		await expect(optionsW).toBeDisabled();
+
+		// Verify LayerTree actions on child row
+		await childRow.hover();
+		const childTreeLockBtn = childRow.getByRole('button', { name: 'Locked by parent layer' });
+		await expect(childTreeLockBtn).toBeDisabled();
+		const childTreeDupBtn = childRow.getByRole('button', { name: 'Duplicate layer' });
+		await expect(childTreeDupBtn).toBeDisabled();
+		const childTreeDelBtn = childRow.getByRole('button', { name: 'Delete layer' });
+		await expect(childTreeDelBtn).toBeDisabled();
+
+		// Unlock parent frame
+		await parentRow.hover();
+		const parentUnlockBtn = parentRow.getByRole('button', { name: 'Unlock layer' });
+		await parentUnlockBtn.click({ force: true });
+
+		// Select child again and verify controls become active
+		await childRow.locator('[data-layer-select]').click();
+		await expect(lockNotice).not.toBeVisible();
+		await expect(childNameInput).toBeEnabled();
+		await expect(rightSidebar.getByRole('button', { name: 'Lock element' })).toBeEnabled();
+		await expect(optionsX).toBeEnabled();
+		await expect(optionsW).toBeEnabled();
+	});
 });

@@ -806,6 +806,7 @@ class EditorState {
 
 	/** Converts a preset animation into editable property tracks. */
 	convertToKeyframes(nodeId: string) {
+		if (this.isNodeLocked(nodeId)) return;
 		const animation = this.findNode(nodeId)?.animation;
 		if (!animation || hasAnimationTracks(animation)) return;
 		this.recordHistory(true);
@@ -822,6 +823,7 @@ class EditorState {
 		value?: number,
 		easing?: AnimationEasing
 	): string | null {
+		if (this.isNodeLocked(nodeId)) return null;
 		const animation = this.findNode(nodeId)?.animation;
 		if (!animation) return null;
 		this.recordHistory(true);
@@ -869,6 +871,7 @@ class EditorState {
 		keyframeId: string,
 		patch: Partial<Pick<AnimationKeyframe, 'time' | 'value' | 'easing'>>
 	) {
+		if (this.isNodeLocked(nodeId)) return;
 		const animation = this.findNode(nodeId)?.animation;
 		const track = animation?.tracks?.[property];
 		const keyframe = track?.find((item) => item.id === keyframeId);
@@ -914,6 +917,7 @@ class EditorState {
 	}
 
 	removeKeyframe(nodeId: string, property: AnimationProperty, keyframeId: string) {
+		if (this.isNodeLocked(nodeId)) return;
 		const animation = this.findNode(nodeId)?.animation;
 		const track = animation?.tracks?.[property];
 		if (!animation || !track || track.length <= 1) return;
@@ -938,6 +942,7 @@ class EditorState {
 		keyframeId: string,
 		offsetMs = 100
 	): string | null {
+		if (this.isNodeLocked(nodeId)) return null;
 		const animation = this.findNode(nodeId)?.animation;
 		const track = animation?.tracks?.[property];
 		const keyframe = track?.find((item) => item.id === keyframeId);
@@ -1092,7 +1097,7 @@ class EditorState {
 		return this.boundsOf(this.topLevelSelectedNodes());
 	}
 
-	private hasLockedAncestor(id: string): boolean {
+	hasLockedAncestor(id: string): boolean {
 		let location = this.findParent(id);
 		while (location?.parent) {
 			if (location.parent.locked) return true;
@@ -1101,9 +1106,34 @@ class EditorState {
 		return false;
 	}
 
+	isNodeLocked(nodeOrId: string | UINode): boolean {
+		const id = typeof nodeOrId === 'string' ? nodeOrId : nodeOrId.id;
+		const node = typeof nodeOrId === 'string' ? this.findNode(nodeOrId) : nodeOrId;
+		if (!node) return false;
+		if (node.locked) return true;
+		return this.hasLockedAncestor(id);
+	}
+
+	setNodeLocked(id: string, locked: boolean) {
+		const node = this.findNode(id);
+		if (!node) return;
+		if (this.hasLockedAncestor(id)) return;
+		if (node.locked === locked) return;
+		this.recordHistory(true);
+		node.locked = locked;
+		this.touch();
+	}
+
+	toggleNodeLock(id: string) {
+		const node = this.findNode(id);
+		if (!node) return;
+		if (this.hasLockedAncestor(id)) return;
+		this.setNodeLocked(id, !node.locked);
+	}
+
 	selectAll() {
 		this.setSelection(
-			this.nodes.filter((node) => node.visible && !node.locked).map((node) => node.id)
+			this.nodes.filter((node) => node.visible && !this.isNodeLocked(node)).map((node) => node.id)
 		);
 	}
 
@@ -1115,7 +1145,7 @@ class EditorState {
 		const bottom = rect.y + rect.height;
 		const hits = this.nodes
 			.filter((node) => {
-				if (!node.visible || node.locked) return false;
+				if (!node.visible || this.isNodeLocked(node)) return false;
 				const { x, y, width, height } = node.transform;
 				return x < right && x + width > rect.x && y < bottom && y + height > rect.y;
 			})
@@ -1142,11 +1172,11 @@ class EditorState {
 		let parentId: string | undefined;
 
 		if (selected) {
-			if (selected.type === 'panel' || selected.type === 'frame') {
+			if ((selected.type === 'panel' || selected.type === 'frame') && !this.isNodeLocked(selected)) {
 				parentId = selected.id;
 			} else {
 				const parent = this.findParent(selected.id)?.parent;
-				if (parent?.type === 'panel' || parent?.type === 'frame') {
+				if ((parent?.type === 'panel' || parent?.type === 'frame') && !this.isNodeLocked(parent)) {
 					parentId = parent.id;
 				}
 			}
@@ -1173,7 +1203,7 @@ class EditorState {
 
 		if (parentId) {
 			const parent = this.findNode(parentId);
-			if (parent) parent.children.push(node);
+			if (parent && !this.isNodeLocked(parent)) parent.children.push(node);
 			else this.nodes.push(node);
 		} else {
 			this.nodes.push(node);
@@ -1189,7 +1219,7 @@ class EditorState {
 		const visit = (list: UINode[]): UINode | null => {
 			for (let index = list.length - 1; index >= 0; index--) {
 				const node = list[index];
-				if (!node.visible || node.locked) continue;
+				if (!node.visible || this.isNodeLocked(node)) continue;
 				const deeper = visit(node.children);
 				if (deeper) return deeper;
 				if (node.type === 'panel' || node.type === 'frame') {
@@ -1209,11 +1239,13 @@ class EditorState {
 		vertical?: AlignVertical,
 		relativeTo: 'parent' | 'screen' = 'parent'
 	) {
-		if (this.selectedId) this.alignNode(this.selectedId, horizontal, vertical, relativeTo);
+		if (this.selectedId && !this.isNodeLocked(this.selectedId)) {
+			this.alignNode(this.selectedId, horizontal, vertical, relativeTo);
+		}
 	}
 
 	orderSelected(action: 'forward' | 'backward' | 'front' | 'back') {
-		if (!this.selectedId) return;
+		if (!this.selectedId || this.isNodeLocked(this.selectedId)) return;
 		if (action === 'forward') this.bringForward(this.selectedId);
 		else if (action === 'backward') this.sendBackward(this.selectedId);
 		else if (action === 'front') this.bringToFront(this.selectedId);
@@ -1222,7 +1254,7 @@ class EditorState {
 
 	/** Z-order action across the whole selection, preserving relative order. */
 	orderSelection(action: 'forward' | 'backward' | 'front' | 'back') {
-		const selected = this.topLevelSelectedNodes().filter((node) => !node.locked);
+		const selected = this.topLevelSelectedNodes().filter((node) => !this.isNodeLocked(node));
 		if (selected.length === 0) return;
 		if (selected.length === 1) {
 			this.orderSelected(action);
@@ -1269,7 +1301,7 @@ class EditorState {
 
 	/** Locks the selection when any node is unlocked, otherwise unlocks it. */
 	toggleSelectionLock() {
-		const nodes = this.topLevelSelectedNodes();
+		const nodes = this.topLevelSelectedNodes().filter((node) => !this.hasLockedAncestor(node.id));
 		if (nodes.length === 0) return;
 		const unlock = nodes.every((node) => node.locked);
 		this.recordHistory(true);
@@ -1279,7 +1311,7 @@ class EditorState {
 
 	moveNode(id: string, x: number, y: number) {
 		const node = this.findNode(id);
-		if (!node || !Number.isFinite(x) || !Number.isFinite(y)) return;
+		if (!node || this.isNodeLocked(node) || !Number.isFinite(x) || !Number.isFinite(y)) return;
 		const dx = x - node.transform.x;
 		const dy = y - node.transform.y;
 		if (dx === 0 && dy === 0) return;
@@ -1292,6 +1324,66 @@ class EditorState {
 	updateNode(id: string, updater: (node: UINode) => void) {
 		const target = this.findNode(id);
 		if (!target) return;
+		const isAncestorLocked = this.hasLockedAncestor(id);
+		const isLocked = target.locked || isAncestorLocked;
+
+		if (isLocked) {
+			// A locked node (or child of locked ancestor) only permits toggling visibility,
+			// or unlocking if the lock is directly on this node (not inherited from ancestor).
+			let changed = false;
+			const createReadonlyProxy = <T extends object>(targetObj: T): T => {
+				return new Proxy(targetObj, {
+					get(obj, prop) {
+						const val = Reflect.get(obj, prop);
+						if (typeof val === 'object' && val !== null) {
+							return createReadonlyProxy(val);
+						}
+						return val;
+					},
+					set() {
+						return true;
+					}
+				});
+			};
+
+			const proxy = new Proxy(target, {
+				get(obj, prop) {
+					if (prop === 'visible' || (prop === 'locked' && !isAncestorLocked)) {
+						return Reflect.get(obj, prop);
+					}
+					const val = Reflect.get(obj, prop);
+					if (typeof val === 'object' && val !== null) {
+						return createReadonlyProxy(val);
+					}
+					return val;
+				},
+				set(obj, prop, value) {
+					if (prop === 'visible' && typeof value === 'boolean') {
+						if (obj.visible !== value) {
+							obj.visible = value;
+							changed = true;
+						}
+						return true;
+					}
+					if (prop === 'locked' && typeof value === 'boolean' && !isAncestorLocked) {
+						if (obj.locked !== value) {
+							obj.locked = value;
+							changed = true;
+						}
+						return true;
+					}
+					// Reject any other parameter modifications
+					return true;
+				}
+			});
+			updater(proxy as UINode);
+			if (changed) {
+				this.recordHistory(true);
+				this.touch();
+			}
+			return;
+		}
+
 		this.recordHistory(false, `update:${id}`);
 		updater(target);
 		this.touch();
@@ -1303,7 +1395,7 @@ class EditorState {
 
 		if (parentId) {
 			const parent = this.findNode(parentId);
-			if (parent) {
+			if (parent && !this.isNodeLocked(parent)) {
 				const inset = 16;
 				const cascade = parent.children.length * 14;
 				const maxX = Math.max(
@@ -1338,7 +1430,7 @@ class EditorState {
 
 	private removeNodeInternal(id: string, record = true): UINode | null {
 		const node = this.findNode(id);
-		if (!node || node.locked) return null;
+		if (!node || this.isNodeLocked(node)) return null;
 		const location = this.findSiblingList(id);
 		if (!location) return null;
 
@@ -1362,7 +1454,7 @@ class EditorState {
 
 	/** Removes every top-level selected node as one undoable step. */
 	removeSelected() {
-		const nodes = this.topLevelSelectedNodes().filter((node) => !node.locked);
+		const nodes = this.topLevelSelectedNodes().filter((node) => !this.isNodeLocked(node));
 		if (nodes.length === 0) return;
 		this.recordHistory(true);
 		for (const node of nodes) this.removeNodeInternal(node.id, false);
@@ -1381,7 +1473,7 @@ class EditorState {
 	/** Moves all top-level selected nodes by a delta as one coalesced step. */
 	moveSelectedBy(dx: number, dy: number, record = true) {
 		if (!Number.isFinite(dx) || !Number.isFinite(dy) || (dx === 0 && dy === 0)) return;
-		const nodes = this.topLevelSelectedNodes().filter((node) => !node.locked);
+		const nodes = this.topLevelSelectedNodes().filter((node) => !this.isNodeLocked(node));
 		if (nodes.length === 0) return;
 		const key = nodes
 			.map((node) => node.id)
@@ -1400,7 +1492,7 @@ class EditorState {
 		from: { x: number; y: number; width: number; height: number },
 		to: { x: number; y: number; width: number; height: number }
 	) {
-		const nodes = this.topLevelSelectedNodes().filter((node) => !node.locked);
+		const nodes = this.topLevelSelectedNodes().filter((node) => !this.isNodeLocked(node));
 		if (nodes.length === 0) return;
 		if (from.width <= 0 || from.height <= 0) return;
 		if (to.width <= 0 || to.height <= 0) return;
@@ -1422,7 +1514,7 @@ class EditorState {
 			originNewX: number,
 			originNewY: number
 		) => {
-			if (node.locked) return;
+			if (this.isNodeLocked(node)) return;
 			const { x, y, width, height } = node.transform;
 			const newX = originNewX + (x - originOldX) * scaleX;
 			const newY = originNewY + (y - originOldY) * scaleY;
@@ -1439,14 +1531,14 @@ class EditorState {
 	/** Asks the inspector to focus the text content field of a node. */
 	focusTextContent(nodeId: string) {
 		const node = this.findNode(nodeId);
-		if (!node || node.type !== 'text' || !node.textProps) return;
+		if (!node || node.type !== 'text' || !node.textProps || this.isNodeLocked(node)) return;
 		this.selectNode(nodeId);
 		this.textContentFocusRequest++;
 	}
 
 	/** Asks the layers panel to start renaming a node. */
 	requestRename(nodeId: string) {
-		if (!this.findNode(nodeId)) return;
+		if (!this.findNode(nodeId) || this.isNodeLocked(nodeId)) return;
 		this.renameRequestId = nodeId;
 	}
 
@@ -1484,7 +1576,7 @@ class EditorState {
 
 	/** Duplicates every top-level selected node and selects the copies. */
 	duplicateSelected(offset = 15) {
-		const nodes = this.topLevelSelectedNodes();
+		const nodes = this.topLevelSelectedNodes().filter((node) => !this.isNodeLocked(node));
 		if (nodes.length === 0) return;
 		this.recordHistory(true);
 		const copies: UINode[] = [];
@@ -1511,10 +1603,10 @@ class EditorState {
 	/** Reparents/reorders a node while preserving its absolute coordinates. */
 	reparentNode(id: string, parentId: string | null, index: number) {
 		const node = this.findNode(id);
-		if (!node || node.locked) return;
+		if (!node || this.isNodeLocked(node)) return;
 		if (parentId === id) return;
 		if (parentId && this.isDescendant(id, parentId)) return;
-		if (parentId && this.findNode(parentId)?.locked) return;
+		if (parentId && this.isNodeLocked(parentId)) return;
 
 		const source = this.findSiblingList(id);
 		if (!source) return;
@@ -1533,7 +1625,7 @@ class EditorState {
 
 	/** Aligns multiple selected nodes to their shared selection bounds. */
 	alignSelection(horizontal?: AlignHorizontal, vertical?: AlignVertical) {
-		const nodes = this.topLevelSelectedNodes().filter((node) => !node.locked);
+		const nodes = this.topLevelSelectedNodes().filter((node) => !this.isNodeLocked(node));
 		if (nodes.length < 2) {
 			this.alignSelected(horizontal, vertical, 'parent');
 			return;
@@ -1570,7 +1662,7 @@ class EditorState {
 
 	/** Distributes 3+ selected nodes with equal gaps between the outer two. */
 	distributeSelection(axis: 'horizontal' | 'vertical') {
-		const nodes = this.topLevelSelectedNodes().filter((node) => !node.locked);
+		const nodes = this.topLevelSelectedNodes().filter((node) => !this.isNodeLocked(node));
 		if (nodes.length < 3) return;
 		const sorted = [...nodes].sort((a, b) =>
 			axis === 'horizontal'
@@ -1608,7 +1700,7 @@ class EditorState {
 	/** Wraps the selection in a transparent frame tagged as a group. */
 	groupSelected() {
 		const selected = this.topLevelSelectedNodes().filter(
-			(node) => !node.locked && !this.hasLockedAncestor(node.id)
+			(node) => !this.isNodeLocked(node)
 		);
 		if (selected.length === 0) return;
 		const bounds = this.boundsOf(selected);
@@ -1656,7 +1748,7 @@ class EditorState {
 	/** Dissolves selected groups, leaving their children in the parent. */
 	ungroupSelected() {
 		const groups = this.topLevelSelectedNodes().filter(
-			(node) => node.group === true && !node.locked && !this.hasLockedAncestor(node.id)
+			(node) => node.group === true && !this.isNodeLocked(node)
 		);
 		if (groups.length === 0) return;
 
@@ -1676,7 +1768,7 @@ class EditorState {
 
 	duplicateNode(id: string) {
 		const node = this.findNode(id);
-		if (!node) return;
+		if (!node || this.isNodeLocked(node)) return;
 		this.recordHistory(true);
 
 		const copy = JSON.parse(JSON.stringify(node)) as UINode;
@@ -1765,11 +1857,11 @@ class EditorState {
 
 		const selected = this.selectedNode;
 		let parent: UINode | null = null;
-		if (selected && (selected.type === 'panel' || selected.type === 'frame')) {
+		if (selected && (selected.type === 'panel' || selected.type === 'frame') && !this.isNodeLocked(selected)) {
 			parent = selected;
 		} else if (selected) {
 			const candidate = this.findParent(selected.id)?.parent;
-			if (candidate && (candidate.type === 'panel' || candidate.type === 'frame')) {
+			if (candidate && (candidate.type === 'panel' || candidate.type === 'frame') && !this.isNodeLocked(candidate)) {
 				parent = candidate;
 			}
 		}
@@ -1794,7 +1886,7 @@ class EditorState {
 		relativeTo: 'parent' | 'screen' = 'parent'
 	) {
 		const node = this.findNode(id);
-		if (!node) return;
+		if (!node || this.isNodeLocked(node)) return;
 		const bounds = this.boundsFor(node, relativeTo);
 		if (!bounds) return;
 
@@ -1826,7 +1918,7 @@ class EditorState {
 
 	setAnchor(id: string, axis: 'horizontal' | 'vertical', value: string) {
 		const node = this.findNode(id);
-		if (!node) return;
+		if (!node || this.isNodeLocked(node)) return;
 		this.recordHistory(true);
 		if (axis === 'horizontal') {
 			node.anchors.horizontal = value as UINode['anchors']['horizontal'];
@@ -1839,7 +1931,7 @@ class EditorState {
 
 	applyAnchor(id: string, axis: 'horizontal' | 'vertical') {
 		const node = this.findNode(id);
-		if (!node) return;
+		if (!node || this.isNodeLocked(node)) return;
 		this.recordHistory(true);
 		this.snapToAnchor(node, axis);
 		this.touch();
@@ -1965,6 +2057,7 @@ class EditorState {
 	}
 
 	bringForward(id: string) {
+		if (this.isNodeLocked(id)) return;
 		const location = this.findSiblingList(id);
 		if (!location || location.index >= location.list.length - 1) return;
 		this.recordHistory(true);
@@ -1974,6 +2067,7 @@ class EditorState {
 	}
 
 	sendBackward(id: string) {
+		if (this.isNodeLocked(id)) return;
 		const location = this.findSiblingList(id);
 		if (!location || location.index <= 0) return;
 		this.recordHistory(true);
@@ -1983,6 +2077,7 @@ class EditorState {
 	}
 
 	bringToFront(id: string) {
+		if (this.isNodeLocked(id)) return;
 		const location = this.findSiblingList(id);
 		if (!location || location.index >= location.list.length - 1) return;
 		this.recordHistory(true);
@@ -1992,6 +2087,7 @@ class EditorState {
 	}
 
 	sendToBack(id: string) {
+		if (this.isNodeLocked(id)) return;
 		const location = this.findSiblingList(id);
 		if (!location || location.index <= 0) return;
 		this.recordHistory(true);
@@ -2055,7 +2151,7 @@ class EditorState {
 
 	/** Rotates selected nodes by a delta angle (degrees), e.g. 90 or -90. */
 	rotateSelectedBy(delta: number) {
-		const nodes = this.topLevelSelectedNodes().filter((node) => !node.locked);
+		const nodes = this.topLevelSelectedNodes().filter((node) => !this.isNodeLocked(node));
 		if (nodes.length === 0) return;
 		this.recordHistory(true);
 		for (const node of nodes) {
@@ -2074,7 +2170,7 @@ class EditorState {
 
 	/** Adjusts opacity for all selected nodes. */
 	setSelectedOpacity(opacity: number) {
-		const nodes = this.topLevelSelectedNodes().filter((node) => !node.locked);
+		const nodes = this.topLevelSelectedNodes().filter((node) => !this.isNodeLocked(node));
 		if (nodes.length === 0) return;
 		this.recordHistory(false, 'opacity');
 		const safeOpacity = Number.isFinite(opacity) ? opacity : 1;

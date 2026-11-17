@@ -1745,8 +1745,9 @@ export class CanvasRenderer {
 		ctx.strokeRect(x - pad, y - pad, width + pad * 2, height + pad * 2);
 
 		const hasAncestorRotation = ancestors.some((a) => Boolean(a.transform.rotation));
+		const isLocked = node.locked || ancestors.some((a) => a.locked);
 
-		if (!node.locked && !hasAncestorRotation) {
+		if (!isLocked && !hasAncestorRotation) {
 			const handles: { type: HandleType; cx: number; cy: number }[] = [
 				{ type: 'tl', cx: x, cy: y },
 				{ type: 't', cx: x + width / 2, cy: y },
@@ -1769,7 +1770,7 @@ export class CanvasRenderer {
 		}
 
 		// The rotate handle sits above the node and turns with it.
-		if (!node.locked) {
+		if (!isLocked) {
 			const anchor = rotateHandlePoint(node.transform, zoom);
 			const radius = ROTATE_HANDLE_RADIUS / zoom;
 			ctx.strokeStyle = palette.selection;
@@ -1920,13 +1921,17 @@ export class CanvasRenderer {
 		// 1. Handles of the selected node win over everything else.
 		// Rotated nodes keep their handles hidden; their resize math is not
 		// implemented yet, so we do not advertise handles we cannot honour.
+		const selectedPath = selectedNode ? this.findVisibleNodePath(selectedNode.id, nodes) : null;
+		const ancestors = selectedPath ? selectedPath.slice(0, -1) : [];
+		const isSelectedLocked = selectedNode
+			? selectedNode.locked || ancestors.some((a) => a.locked)
+			: false;
+
 		if (
 			selectedNode &&
 			selectedNode.visible &&
-			!selectedNode.locked
+			!isSelectedLocked
 		) {
-			const selectedPath = this.findVisibleNodePath(selectedNode.id, nodes);
-			const ancestors = selectedPath ? selectedPath.slice(0, -1) : [];
 			// A rotated ancestor still breaks the resize maths, but the node's own
 			// rotation is handled by rotating the drag along its local axes.
 			const hasAncestorRotation = ancestors.some((a) => Boolean(a.transform.rotation));

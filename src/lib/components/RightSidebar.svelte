@@ -92,7 +92,9 @@
 
 	const selected = $derived(editor.selectedNode);
 	const selectedCount = $derived(editor.selectedIds.length);
-	const canUngroup = $derived(editor.selectedNodes.some((node) => node.group === true));
+	const isAncestorLocked = $derived(selected ? editor.hasLockedAncestor(selected.id) : false);
+	const isEffectiveLocked = $derived(selected ? editor.isNodeLocked(selected) : false);
+	const canUngroup = $derived(editor.selectedNodes.some((node) => node.group === true && !editor.isNodeLocked(node)));
 	const selectionOpacity = $derived.by(() => {
 		const values = new Set(
 			editor.topLevelSelectedNodes().map((node) => Math.round((node.style.opacity ?? 1) * 100))
@@ -169,12 +171,12 @@
 
 	function update(mutator: (node: UINode) => void) {
 		const node = editor.selectedNode;
-		if (node) editor.updateNode(node.id, mutator);
+		if (node && !editor.isNodeLocked(node)) editor.updateNode(node.id, mutator);
 	}
 
 	function updateAnimation(mutator: (animation: NodeAnimation) => void) {
 		const node = editor.selectedNode;
-		if (!node) return;
+		if (!node || editor.isNodeLocked(node)) return;
 		editor.updateNode(node.id, (target) => {
 			target.animation ??= createAnimation();
 			mutator(target.animation);
@@ -186,7 +188,7 @@
 
 	function updateTransform(key: TransformKey, raw: string) {
 		const node = editor.selectedNode;
-		if (!node) return;
+		if (!node || editor.isNodeLocked(node)) return;
 		const value = parseFloat(raw);
 		if (!Number.isFinite(value)) return;
 
@@ -250,7 +252,7 @@
 
 	function insertMcCode(code: string) {
 		const node = editor.selectedNode;
-		if (!node?.textProps) return;
+		if (!node?.textProps || editor.isNodeLocked(node)) return;
 		const current = node.textProps.content;
 		const start = contentEl?.selectionStart ?? current.length;
 		const end = contentEl?.selectionEnd ?? current.length;
@@ -731,11 +733,12 @@
 					<Input
 						type="text"
 						value={selected.name}
+						disabled={isEffectiveLocked}
 						oninput={(e) => {
 							const value = e.currentTarget.value;
 							update((node) => (node.name = value));
 						}}
-						class="h-8 flex-1 text-xs font-medium"
+						class="h-8 flex-1 text-xs font-medium disabled:opacity-60"
 						aria-label="Element name"
 					/>
 					<Badge
@@ -745,14 +748,23 @@
 						{nodeTypeLabel(selected.type)}
 					</Badge>
 					<Button
-						variant={selected.locked ? 'secondary' : 'ghost'}
+						variant={isEffectiveLocked ? 'secondary' : 'ghost'}
 						size="icon-xs"
-						onclick={() => update((node) => (node.locked = !node.locked))}
-						title={selected.locked ? 'Unlock element' : 'Lock element'}
-						aria-label={selected.locked ? 'Unlock element' : 'Lock element'}
-						aria-pressed={selected.locked}
+						disabled={isAncestorLocked}
+						onclick={() => editor.toggleNodeLock(selected.id)}
+						title={isAncestorLocked
+							? 'Locked by parent layer (unlock parent to edit)'
+							: selected.locked
+								? 'Unlock element'
+								: 'Lock element'}
+						aria-label={isAncestorLocked
+							? 'Locked by parent layer'
+							: selected.locked
+								? 'Unlock element'
+								: 'Lock element'}
+						aria-pressed={isEffectiveLocked}
 					>
-						{#if selected.locked}
+						{#if isEffectiveLocked}
 							<Lock class="size-3.5" />
 						{:else}
 							<Unlock class="size-3.5" />
@@ -760,6 +772,19 @@
 					</Button>
 				</section>
 
+				{#if isAncestorLocked}
+					<div class="mx-3 mt-2.5 flex items-center gap-2 rounded-md border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-xs text-amber-500">
+						<Lock class="size-4 shrink-0" />
+						<span>This layer is locked because its parent is locked. Unlock the parent to edit.</span>
+					</div>
+				{:else if selected.locked}
+					<div class="mx-3 mt-2.5 flex items-center gap-2 rounded-md border border-border/60 bg-muted/60 px-3 py-2 text-xs text-muted-foreground">
+						<Lock class="size-4 shrink-0" />
+						<span>This layer is locked. Unlock it to edit properties.</span>
+					</div>
+				{/if}
+
+				<div class={isEffectiveLocked ? 'pointer-events-none opacity-50 select-none' : ''}>
 				<!-- Arrange -->
 				<InspectorSection title="Arrange" icon={LayoutGrid}>
 					<div class="space-y-2">
@@ -3582,6 +3607,7 @@
 						</div>
 					</InspectorSection>
 				{/if}
+				</div>
 			{/if}
 	</div>
 </aside>

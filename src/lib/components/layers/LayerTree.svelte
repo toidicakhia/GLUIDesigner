@@ -33,6 +33,10 @@
 	}
 
 	function handleDragStart(event: DragEvent, node: UINode) {
+		if (editor.isNodeLocked(node)) {
+			event.preventDefault();
+			return;
+		}
 		dragId = node.id;
 		if (event.dataTransfer) {
 			event.dataTransfer.effectAllowed = 'move';
@@ -44,7 +48,7 @@
 		if (
 			!dragId ||
 			dragId === node.id ||
-			node.locked ||
+			editor.isNodeLocked(node) ||
 			editor.isDescendant(dragId, node.id)
 		) {
 			dropTarget = null;
@@ -99,6 +103,7 @@
 	}
 
 	function startRename(node: UINode) {
+		if (editor.isNodeLocked(node)) return;
 		renamingId = node.id;
 		renameValue = node.name;
 	}
@@ -178,9 +183,11 @@
 			{@const hasChildren = node.children.length > 0}
 			{@const isExpanded = expanded.has(node.id)}
 			{@const isSelected = editor.selectedIds.includes(node.id)}
+			{@const isLocked = editor.isNodeLocked(node)}
+			{@const isAncestorLocked = editor.hasLockedAncestor(node.id)}
 			<li>
 				<div
-					draggable={!node.locked && renamingId !== node.id}
+					draggable={!isLocked && renamingId !== node.id}
 					ondragstart={(event) => handleDragStart(event, node)}
 					ondragover={(event) => handleDragOver(event, node)}
 					ondrop={(event) => handleDrop(event, node)}
@@ -227,7 +234,7 @@
 							onclick={(event) => handleSelect(event, node)}
 									ondblclick={(event) => {
 										event.stopPropagation();
-										startRename(node);
+										if (!isLocked) startRename(node);
 									}}
 									title="Double-click to rename"
 							data-layer-select
@@ -245,7 +252,7 @@
 							{#if !node.visible}
 								<EyeOff class="size-3 shrink-0 text-ps-muted" />
 							{/if}
-							{#if node.locked}
+							{#if isLocked}
 								<Lock class="size-3 shrink-0 text-ps-muted" />
 							{/if}
 							{#if hasChildren}
@@ -272,12 +279,21 @@
 						</button>
 
 						<button
-							onclick={() => editor.updateNode(node.id, (target) => (target.locked = !target.locked))}
-							class="flex size-4 items-center justify-center rounded-md text-ps-muted transition-colors hover:bg-ps-field hover:text-ps-text"
-							title={node.locked ? 'Unlock layer' : 'Lock layer'}
-							aria-label={node.locked ? 'Unlock layer' : 'Lock layer'}
+							disabled={isAncestorLocked}
+							onclick={() => editor.toggleNodeLock(node.id)}
+							class="flex size-4 items-center justify-center rounded-md text-ps-muted transition-colors hover:bg-ps-field hover:text-ps-text disabled:opacity-40 disabled:hover:bg-transparent"
+							title={isAncestorLocked
+								? 'Locked by parent layer (unlock parent to edit)'
+								: node.locked
+									? 'Unlock layer'
+									: 'Lock layer'}
+							aria-label={isAncestorLocked
+								? 'Locked by parent layer'
+								: node.locked
+									? 'Unlock layer'
+									: 'Lock layer'}
 						>
-							{#if node.locked}
+							{#if isLocked}
 								<Lock class="size-3" />
 							{:else}
 								<Unlock class="size-3" />
@@ -285,8 +301,9 @@
 						</button>
 
 						<button
+							disabled={isLocked}
 							onclick={() => editor.duplicateNode(node.id)}
-							class="flex size-4 items-center justify-center rounded-md text-ps-muted transition-colors hover:bg-ps-field hover:text-ps-text"
+							class="flex size-4 items-center justify-center rounded-md text-ps-muted transition-colors hover:bg-ps-field hover:text-ps-text disabled:opacity-40 disabled:hover:bg-transparent"
 							title="Duplicate layer"
 							aria-label="Duplicate layer"
 						>
@@ -294,8 +311,9 @@
 						</button>
 
 						<button
+							disabled={isLocked}
 							onclick={() => editor.removeNode(node.id)}
-							class="flex size-4 items-center justify-center rounded-md text-ps-muted transition-colors hover:bg-ps-field hover:text-destructive"
+							class="flex size-4 items-center justify-center rounded-md text-ps-muted transition-colors hover:bg-ps-field hover:text-destructive disabled:opacity-40 disabled:hover:bg-transparent"
 							title="Delete layer"
 							aria-label="Delete layer"
 						>

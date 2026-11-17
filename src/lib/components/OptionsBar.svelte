@@ -109,19 +109,19 @@
 
 	function updateX(value: string) {
 		const num = parseFloat(value);
-		if (!Number.isFinite(num) || !selected) return;
+		if (!Number.isFinite(num) || !selected || editor.isNodeLocked(selected)) return;
 		editor.moveNode(selected.id, num, selected.transform.y);
 	}
 
 	function updateY(value: string) {
 		const num = parseFloat(value);
-		if (!Number.isFinite(num) || !selected) return;
+		if (!Number.isFinite(num) || !selected || editor.isNodeLocked(selected)) return;
 		editor.moveNode(selected.id, selected.transform.x, num);
 	}
 
 	function updateW(value: string) {
 		const num = parseFloat(value);
-		if (!Number.isFinite(num) || !selected) return;
+		if (!Number.isFinite(num) || !selected || editor.isNodeLocked(selected)) return;
 		editor.updateNode(selected.id, (node) => {
 			node.transform.width = Math.max(1, num);
 		});
@@ -129,7 +129,7 @@
 
 	function updateH(value: string) {
 		const num = parseFloat(value);
-		if (!Number.isFinite(num) || !selected) return;
+		if (!Number.isFinite(num) || !selected || editor.isNodeLocked(selected)) return;
 		editor.updateNode(selected.id, (node) => {
 			node.transform.height = Math.max(1, num);
 		});
@@ -213,8 +213,9 @@
 						<Input
 							type="number"
 							value={Math.round(selected.transform.x)}
+							disabled={editor.isNodeLocked(selected)}
 							onchange={(event) => updateX(event.currentTarget.value)}
-							class="h-6 w-12 rounded-md border-ps-border bg-ps-field px-1 text-right font-mono text-[11px] text-ps-text focus-visible:border-ps-accent focus-visible:ring-1 focus-visible:ring-ps-accent/50"
+							class="h-6 w-12 rounded-md border-ps-border bg-ps-field px-1 text-right font-mono text-[11px] text-ps-text focus-visible:border-ps-accent focus-visible:ring-1 focus-visible:ring-ps-accent/50 disabled:opacity-50"
 							aria-label="X position"
 						/>
 					</label>
@@ -223,8 +224,9 @@
 						<Input
 							type="number"
 							value={Math.round(selected.transform.y)}
+							disabled={editor.isNodeLocked(selected)}
 							onchange={(event) => updateY(event.currentTarget.value)}
-							class="h-6 w-12 rounded-md border-ps-border bg-ps-field px-1 text-right font-mono text-[11px] text-ps-text focus-visible:border-ps-accent focus-visible:ring-1 focus-visible:ring-ps-accent/50"
+							class="h-6 w-12 rounded-md border-ps-border bg-ps-field px-1 text-right font-mono text-[11px] text-ps-text focus-visible:border-ps-accent focus-visible:ring-1 focus-visible:ring-ps-accent/50 disabled:opacity-50"
 							aria-label="Y position"
 						/>
 					</label>
@@ -233,8 +235,9 @@
 						<Input
 							type="number"
 							value={Math.round(selected.transform.width)}
+							disabled={editor.isNodeLocked(selected)}
 							onchange={(event) => updateW(event.currentTarget.value)}
-							class="h-6 w-12 rounded-md border-ps-border bg-ps-field px-1 text-right font-mono text-[11px] text-ps-text focus-visible:border-ps-accent focus-visible:ring-1 focus-visible:ring-ps-accent/50"
+							class="h-6 w-12 rounded-md border-ps-border bg-ps-field px-1 text-right font-mono text-[11px] text-ps-text focus-visible:border-ps-accent focus-visible:ring-1 focus-visible:ring-ps-accent/50 disabled:opacity-50"
 							aria-label="Width"
 						/>
 					</label>
@@ -243,8 +246,9 @@
 						<Input
 							type="number"
 							value={Math.round(selected.transform.height)}
+							disabled={editor.isNodeLocked(selected)}
 							onchange={(event) => updateH(event.currentTarget.value)}
-							class="h-6 w-12 rounded-md border-ps-border bg-ps-field px-1 text-right font-mono text-[11px] text-ps-text focus-visible:border-ps-accent focus-visible:ring-1 focus-visible:ring-ps-accent/50"
+							class="h-6 w-12 rounded-md border-ps-border bg-ps-field px-1 text-right font-mono text-[11px] text-ps-text focus-visible:border-ps-accent focus-visible:ring-1 focus-visible:ring-ps-accent/50 disabled:opacity-50"
 							aria-label="Height"
 						/>
 					</label>
