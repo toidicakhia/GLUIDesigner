@@ -507,6 +507,8 @@ export interface GLUIDocument {
 	resolution: ResolutionPreset;
 	guiScale: GuiScale;
 	background?: DocumentBackground;
+	/** Ruler guides are document state so they survive export/import and tab switches. */
+	persistentGuides?: { x: number[]; y: number[] };
 	nodes: UINode[];
 }
 

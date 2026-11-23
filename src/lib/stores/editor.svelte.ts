@@ -33,6 +33,7 @@ import {
 	normalizeSingleNode,
 	regenerateNodeIds,
 	sanitizeBackground,
+	sanitizeGuides,
 } from '../utils/nodes';
 
 const SESSION_KEY = 'gl-ui-session';
@@ -54,6 +55,9 @@ interface SessionSnapshot {
 	guiScale: GuiScale;
 	resolution: ResolutionPreset;
 	background?: DocumentBackground;
+	persistentGuides?: { x: number[]; y: number[] };
+	documents?: { name: string; data: string }[];
+	activeDocumentIndex?: number;
 	showGrid: boolean;
 	snapToGrid: boolean;
 	smartGuides: boolean;
@@ -65,6 +69,7 @@ interface SessionSnapshot {
 
 type AlignHorizontal = 'left' | 'center' | 'right';
 type AlignVertical = 'top' | 'middle' | 'bottom';
+type Bounds = { x: number; y: number; width: number; height: number };
 
 function numberOr(value: unknown, fallback: number, min = -Infinity, max = Infinity): number {
 	const numeric = typeof value === 'number' && Number.isFinite(value) ? value : fallback;
@@ -232,6 +237,11 @@ class EditorState {
 			guiScale: this.guiScale,
 			resolution: this.resolution,
 			background: this.background,
+			persistentGuides: JSON.parse(
+				JSON.stringify(this.persistentGuides)
+			) as { x: number[]; y: number[] },
+			documents: this.documents.map((document) => ({ ...document })),
+			activeDocumentIndex: this.activeDocumentIndex,
 			showGrid: this.showGrid,
 			snapToGrid: this.snapToGrid,
 			smartGuides: this.smartGuides,
@@ -240,6 +250,52 @@ class EditorState {
 			showRightSidebar: this.showRightSidebar,
 			gridSize: this.gridSize,
 		};
+	}
+
+	private restoreGuides(raw: unknown) {
+		this.persistentGuides = sanitizeGuides(raw);
+	}
+
+	/** Restores the tab strip saved with the session, keeping the active slot in sync. */
+	private restoreDocuments(raw: unknown, activeIndex: unknown) {
+		const documents: { name: string; data: string }[] = [];
+		if (Array.isArray(raw)) {
+			for (const entry of raw) {
+				if (!entry || typeof entry !== 'object') continue;
+				const source = entry as { name?: unknown; data?: unknown };
+				const data = typeof source.data === 'string' ? source.data : null;
+				if (!data) continue;
+				try {
+					if (!normalizeDocument(JSON.parse(data)).ok) continue;
+				} catch {
+					continue;
+				}
+				documents.push({
+					name:
+						typeof source.name === 'string' && source.name.trim()
+							? source.name.trim().slice(0, 80)
+							: 'Untitled UI',
+					data,
+				});
+			}
+		}
+
+		if (documents.length === 0) {
+			this.documents = [];
+			this.activeDocumentIndex = 0;
+			this.initDocuments();
+			this.saveCurrentDocumentSlot();
+			return;
+		}
+
+		const index =
+			typeof activeIndex === 'number' && Number.isFinite(activeIndex)
+				? Math.max(0, Math.min(documents.length - 1, Math.floor(activeIndex)))
+				: 0;
+		this.documents = documents;
+		this.activeDocumentIndex = index;
+		// The session body is the newest copy of the active tab.
+		this.saveCurrentDocumentSlot();
 	}
 
 	saveSession(): boolean {
@@ -350,6 +406,8 @@ class EditorState {
 			this.recordHistory(true);
 			this.applyDocument(result.document);
 			this.restoreSelection(data);
+			if (data.persistentGuides !== undefined) this.restoreGuides(data.persistentGuides);
+			this.restoreDocuments(data.documents, data.activeDocumentIndex);
 			this.zoom = numberOr(data.zoom, this.zoom, 0.1, 8);
 			this.panX = numberOr(data.panX, this.panX);
 			this.panY = numberOr(data.panY, this.panY);
@@ -403,6 +461,8 @@ class EditorState {
 
 			this.applyDocument(result.document);
 			this.restoreSelection(data);
+			if (data.persistentGuides !== undefined) this.restoreGuides(data.persistentGuides);
+			this.restoreDocuments(data.documents, data.activeDocumentIndex);
 
 			this.zoom = numberOr(data.zoom, 1, 0.1, 8);
 			this.panX = numberOr(data.panX, 80);
@@ -417,10 +477,7 @@ class EditorState {
 				typeof data.showRightSidebar === 'boolean' ? data.showRightSidebar : true;
 			this.gridSize = numberOr(data.gridSize, 10, 1, 100);
 
-			this.historyPast = [];
-			this.historyFuture = [];
-			this.lastHistoryAt = 0;
-			this.lastHistoryKey = '';
+			this.clearHistory();
 			this.lastSavedAt = typeof data.savedAt === 'number' ? data.savedAt : null;
 			this.touch();
 			this.unsavedChanges = false;
@@ -454,6 +511,7 @@ class EditorState {
 		this.resolution = document.resolution;
 		this.guiScale = document.guiScale;
 		this.background = document.background ?? { ...DEFAULT_DOCUMENT_BACKGROUND };
+		this.persistentGuides = sanitizeGuides(document.persistentGuides);
 		this.documentName = document.name ?? 'Untitled UI';
 		this.selectedId = this.nodes[0]?.id ?? null;
 		this.selectedIds = this.selectedId ? [this.selectedId] : [];
@@ -558,12 +616,32 @@ class EditorState {
 			return;
 		}
 
-		this.historyPast.push(this.snapshotHistory());
+		this.pushHistorySnapshot(this.snapshotHistory());
+		this.lastHistoryAt = now;
+		this.lastHistoryKey = key;
+	}
+
+	/**
+	 * Pushes an already-captured snapshot. Used when a mutation must run before
+	 * we know whether it changed anything (locked-node visibility toggles).
+	 */
+	private pushHistorySnapshot(snapshot: string) {
+		this.historyPast.push(snapshot);
 		if (this.historyPast.length > 80) this.historyPast.shift();
 		this.historyFuture = [];
 		this.trimHistory();
-		this.lastHistoryAt = now;
-		this.lastHistoryKey = key;
+		// A fresh snapshot starts a new coalescing window unless the caller
+		// immediately records a continuous-edit key.
+		this.lastHistoryAt = 0;
+		this.lastHistoryKey = '';
+	}
+
+	/** Clears undo/redo so history cannot leak between document tabs. */
+	private clearHistory() {
+		this.historyPast = [];
+		this.historyFuture = [];
+		this.lastHistoryAt = 0;
+		this.lastHistoryKey = '';
 	}
 
 	/** Drops the oldest snapshots when embedded images make history too large. */
@@ -608,6 +686,9 @@ class EditorState {
 			resolution: { ...this.resolution },
 			guiScale: this.guiScale,
 			background: JSON.parse(JSON.stringify(this.background)) as DocumentBackground,
+			persistentGuides: JSON.parse(
+				JSON.stringify(this.persistentGuides)
+			) as { x: number[]; y: number[] },
 		});
 	}
 
@@ -620,6 +701,7 @@ class EditorState {
 			resolution?: unknown;
 			guiScale?: unknown;
 			background?: unknown;
+			persistentGuides?: unknown;
 		};
 		const nodes = Array.isArray(parsed.nodes) ? (parsed.nodes as UINode[]) : [];
 		this.nodes = nodes;
@@ -669,6 +751,7 @@ class EditorState {
 			this.guiScale = parsed.guiScale as GuiScale;
 		}
 		this.background = sanitizeBackground(parsed.background);
+		this.persistentGuides = sanitizeGuides(parsed.persistentGuides);
 		this.sanitizeSelectedKeyframe();
 	}
 
@@ -727,13 +810,19 @@ class EditorState {
 		this.activeDocumentIndex = this.documents.length - 1;
 		this.resetCanvas();
 		this.saveCurrentDocumentSlot();
+		// A fresh tab starts a fresh undo chain.
+		this.clearHistory();
 	}
 
 	switchDocument(index: number): void {
 		if (index === this.activeDocumentIndex || !this.documents[index]) return;
 		this.saveCurrentDocumentSlot();
 		const error = this.loadDocument(JSON.parse(this.documents[index].data));
-		if (!error) this.activeDocumentIndex = index;
+		if (!error) {
+			this.activeDocumentIndex = index;
+			// Undo must never replay the previous tab's document into this one.
+			this.clearHistory();
+		}
 	}
 
 	closeDocument(index: number): void {
@@ -743,6 +832,7 @@ class EditorState {
 			const next = Math.min(index, this.documents.length - 1);
 			this.activeDocumentIndex = next;
 			this.loadDocument(JSON.parse(this.documents[next].data));
+			this.clearHistory();
 		} else if (index < this.activeDocumentIndex) {
 			this.activeDocumentIndex -= 1;
 		}
@@ -1230,22 +1320,184 @@ class EditorState {
 		return result;
 	}
 
-	private boundsOf(nodes: UINode[]): { x: number; y: number; width: number; height: number } | null {
+	/**
+	 * Ancestors from the node's parent up to the root, i.e. the order their
+	 * transforms compose when the renderer draws the node.
+	 */
+	private ancestorChainOf(nodeId: string): UINode[] {
+		const chain: UINode[] = [];
+		let current = this.findParent(nodeId)?.parent ?? null;
+		while (current) {
+			chain.push(current);
+			current = this.findParent(current.id)?.parent ?? null;
+		}
+		return chain;
+	}
+
+	/** Rotates a point around a node's centre, in that node's parent space. */
+	private rotateAroundNode(node: UINode, px: number, py: number): { x: number; y: number } {
+		const rotation = node.transform.rotation ?? 0;
+		if (!rotation) return { x: px, y: py };
+		const cx = node.transform.x + node.transform.width / 2;
+		const cy = node.transform.y + node.transform.height / 2;
+		const radians = (rotation * Math.PI) / 180;
+		const dx = px - cx;
+		const dy = py - cy;
+		return {
+			x: cx + dx * Math.cos(radians) - dy * Math.sin(radians),
+			y: cy + dx * Math.sin(radians) + dy * Math.cos(radians),
+		};
+	}
+
+	/** Maps a point from a node's local (unrotated) frame to world space. */
+	worldPointOf(nodeId: string, localX: number, localY: number): { x: number; y: number } | null {
+		const node = this.findNode(nodeId);
+		if (!node) return null;
+		let point = this.rotateAroundNode(node, localX, localY);
+		for (const ancestor of this.ancestorChainOf(nodeId)) {
+			point = this.rotateAroundNode(ancestor, point.x, point.y);
+		}
+		return point;
+	}
+
+	/** World-space axis-aligned bounds of one node, including rotations. */
+	worldBoundsOf(nodeId: string): Bounds | null {
+		const node = this.findNode(nodeId);
+		if (!node) return null;
+		const { x, y, width, height } = node.transform;
+		const corners = [
+			[x, y],
+			[x + width, y],
+			[x + width, y + height],
+			[x, y + height],
+		];
+		let minX = Infinity;
+		let minY = Infinity;
+		let maxX = -Infinity;
+		let maxY = -Infinity;
+		for (const [cornerX, cornerY] of corners) {
+			const point = this.worldPointOf(nodeId, cornerX, cornerY);
+			if (!point) continue;
+			minX = Math.min(minX, point.x);
+			minY = Math.min(minY, point.y);
+			maxX = Math.max(maxX, point.x);
+			maxY = Math.max(maxY, point.y);
+		}
+		if (!Number.isFinite(minX)) return null;
+		return { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
+	}
+
+	/** World-space corners of a node, including its own and ancestor rotations. */
+	private worldCornersOf(nodeId: string): { x: number; y: number }[] | null {
+		const node = this.findNode(nodeId);
+		if (!node) return null;
+		const { x, y, width, height } = node.transform;
+		const corners: { x: number; y: number }[] = [];
+		for (const [localX, localY] of [
+			[x, y],
+			[x + width, y],
+			[x + width, y + height],
+			[x, y + height],
+		]) {
+			const point = this.worldPointOf(nodeId, localX, localY);
+			if (!point) return null;
+			corners.push(point);
+		}
+		return corners;
+	}
+
+	/** Separating-axis test between an axis-aligned rect and a convex quad. */
+	private quadIntersectsRect(quad: { x: number; y: number }[], rect: Bounds): boolean {
+		const rectCorners = [
+			{ x: rect.x, y: rect.y },
+			{ x: rect.x + rect.width, y: rect.y },
+			{ x: rect.x + rect.width, y: rect.y + rect.height },
+			{ x: rect.x, y: rect.y + rect.height },
+		];
+		const axes = [
+			{ x: 1, y: 0 },
+			{ x: 0, y: 1 },
+		];
+		for (let index = 0; index < quad.length; index++) {
+			const a = quad[index];
+			const b = quad[(index + 1) % quad.length];
+			axes.push({ x: -(b.y - a.y), y: b.x - a.x });
+		}
+		const project = (points: { x: number; y: number }[], axis: { x: number; y: number }) => {
+			let min = Infinity;
+			let max = -Infinity;
+			for (const point of points) {
+				const value = point.x * axis.x + point.y * axis.y;
+				min = Math.min(min, value);
+				max = Math.max(max, value);
+			}
+			return { min, max };
+		};
+		for (const axis of axes) {
+			if (axis.x === 0 && axis.y === 0) continue;
+			const a = project(rectCorners, axis);
+			const b = project(quad, axis);
+			if (a.max < b.min || b.max < a.min) return false;
+		}
+		return true;
+	}
+
+	/** Bounds in the selected nodes' shared parent frame (no ancestor transforms). */
+	private parentSpaceBoundsOf(nodes: UINode[]): Bounds | null {
 		if (nodes.length === 0) return null;
 		let minX = Infinity;
 		let minY = Infinity;
 		let maxX = -Infinity;
 		let maxY = -Infinity;
 		for (const node of nodes) {
-			minX = Math.min(minX, node.transform.x);
-			minY = Math.min(minY, node.transform.y);
-			maxX = Math.max(maxX, node.transform.x + node.transform.width);
-			maxY = Math.max(maxY, node.transform.y + node.transform.height);
+			const { x, y, width, height } = node.transform;
+			const corners = [
+				[x, y],
+				[x + width, y],
+				[x + width, y + height],
+				[x, y + height],
+			];
+			for (const [cornerX, cornerY] of corners) {
+				const point = this.rotateAroundNode(node, cornerX, cornerY);
+				minX = Math.min(minX, point.x);
+				minY = Math.min(minY, point.y);
+				maxX = Math.max(maxX, point.x);
+				maxY = Math.max(maxY, point.y);
+			}
 		}
+		if (!Number.isFinite(minX)) return null;
 		return { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
 	}
 
-	selectionBounds(): { x: number; y: number; width: number; height: number } | null {
+	/** Moves a node by a world-space delta while keeping its local rotation. */
+	private moveNodeByWorld(node: UINode, dx: number, dy: number) {
+		if (dx === 0 && dy === 0) return;
+		const parentRotation = this.rotationFromRootTo(this.findParent(node.id)?.parent?.id ?? null);
+		const radians = (-parentRotation * Math.PI) / 180;
+		const localDx = dx * Math.cos(radians) - dy * Math.sin(radians);
+		const localDy = dx * Math.sin(radians) + dy * Math.cos(radians);
+		this.offsetSubtree(node, localDx, localDy);
+	}
+
+	private boundsOf(nodes: UINode[]): Bounds | null {
+		if (nodes.length === 0) return null;
+		let minX = Infinity;
+		let minY = Infinity;
+		let maxX = -Infinity;
+		let maxY = -Infinity;
+		for (const node of nodes) {
+			const bounds = this.worldBoundsOf(node.id);
+			if (!bounds) continue;
+			minX = Math.min(minX, bounds.x);
+			minY = Math.min(minY, bounds.y);
+			maxX = Math.max(maxX, bounds.x + bounds.width);
+			maxY = Math.max(maxY, bounds.y + bounds.height);
+		}
+		if (!Number.isFinite(minX)) return null;
+		return { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
+	}
+
+	selectionBounds(): Bounds | null {
 		return this.boundsOf(this.topLevelSelectedNodes());
 	}
 
@@ -1293,15 +1545,19 @@ class EditorState {
 		rect: { x: number; y: number; width: number; height: number },
 		additive = false
 	) {
-		const right = rect.x + rect.width;
-		const bottom = rect.y + rect.height;
-		const hits = this.nodes
-			.filter((node) => {
-				if (!node.visible || this.isNodeLocked(node)) return false;
-				const { x, y, width, height } = node.transform;
-				return x < right && x + width > rect.x && y < bottom && y + height > rect.y;
-			})
-			.map((node) => node.id);
+		const hits: string[] = [];
+		// Walk the whole tree: nested layers are directly selectable by clicking,
+		// so marquee must reach them too. Hidden and locked subtrees are skipped,
+		// matching what the renderer draws and what the user can edit.
+		const visit = (list: UINode[]) => {
+			for (const node of list) {
+				if (!node.visible || this.isNodeLocked(node)) continue;
+				const corners = this.worldCornersOf(node.id);
+				if (corners && this.quadIntersectsRect(corners, rect)) hits.push(node.id);
+				visit(node.children);
+			}
+		};
+		visit(this.nodes);
 		if (additive) {
 			this.setSelection([...this.selectedIds, ...hits], hits[hits.length - 1] ?? this.selectedId);
 		} else {
@@ -1371,6 +1627,20 @@ class EditorState {
 		return this.addNode(type, parentId);
 	}
 
+	/**
+	 * Resolves where a new node may be inserted. A locked parent (directly or
+	 * through an ancestor) is skipped in favour of its nearest unlocked
+	 * ancestor, so insertion never silently falls back to the document root.
+	 */
+	private resolveInsertParent(parentId?: string | null): UINode | null {
+		let current = parentId ? this.findNode(parentId) : null;
+		while (current) {
+			if (!this.isNodeLocked(current)) return current;
+			current = this.findParent(current.id)?.parent ?? null;
+		}
+		return null;
+	}
+
 	/** Creates a node with explicit bounds, used by the canvas drawing tools. */
 	addNodeAt(
 		type: NodeType,
@@ -1387,13 +1657,9 @@ class EditorState {
 		node.transform.height = Math.max(1, Math.round(bounds.height));
 		this.offsetSubtree(node, targetX - baseX, targetY - baseY);
 
-		if (parentId) {
-			const parent = this.findNode(parentId);
-			if (parent && !this.isNodeLocked(parent)) parent.children.push(node);
-			else this.nodes.push(node);
-		} else {
-			this.nodes.push(node);
-		}
+		const parent = this.resolveInsertParent(parentId);
+		if (parent) parent.children.push(node);
+		else this.nodes.push(node);
 
 		this.selectNode(node.id);
 		this.touch();
@@ -1409,8 +1675,15 @@ class EditorState {
 				const deeper = visit(node.children);
 				if (deeper) return deeper;
 				if (node.type === 'panel' || node.type === 'frame') {
-					const { x: nx, y: ny, width, height } = node.transform;
-					if (x >= nx && x <= nx + width && y >= ny && y <= ny + height) {
+					// World bounds keep rotated containers and their ancestors correct.
+					const bounds = this.worldBoundsOf(node.id);
+					if (
+						bounds &&
+						x >= bounds.x &&
+						x <= bounds.x + bounds.width &&
+						y >= bounds.y &&
+						y <= bounds.y + bounds.height
+					) {
 						return node;
 					}
 				}
@@ -1562,9 +1835,13 @@ class EditorState {
 					return true;
 				}
 			});
+			// The updater may mutate the allowed fields, so capture the state
+			// before it runs; otherwise undo would restore the already-changed
+			// visibility/lock value.
+			const before = this.snapshotHistory();
 			updater(proxy as UINode);
 			if (changed) {
-				this.recordHistory(true);
+				this.pushHistorySnapshot(before);
 				this.touch();
 			}
 			return;
@@ -1579,31 +1856,29 @@ class EditorState {
 		this.recordHistory(true);
 		const node = createNode(type);
 
-		if (parentId) {
-			const parent = this.findNode(parentId);
-			if (parent && !this.isNodeLocked(parent)) {
-				const inset = 16;
-				const cascade = parent.children.length * 14;
-				const maxX = Math.max(
-					parent.transform.x + inset,
-					parent.transform.x + parent.transform.width - node.transform.width - inset
-				);
-				const maxY = Math.max(
-					parent.transform.y + inset,
-					parent.transform.y + parent.transform.height - node.transform.height - inset
-				);
-				const targetX = Math.min(parent.transform.x + inset + cascade, maxX);
-				const targetY = Math.min(parent.transform.y + inset + cascade, maxY);
-				this.offsetSubtree(
-					node,
-					targetX - node.transform.x,
-					targetY - node.transform.y
-				);
-				parent.children.push(node);
-				this.selectNode(node.id);
-				this.touch();
-				return node;
-			}
+		const parent = this.resolveInsertParent(parentId);
+		if (parent) {
+			const inset = 16;
+			const cascade = parent.children.length * 14;
+			const maxX = Math.max(
+				parent.transform.x + inset,
+				parent.transform.x + parent.transform.width - node.transform.width - inset
+			);
+			const maxY = Math.max(
+				parent.transform.y + inset,
+				parent.transform.y + parent.transform.height - node.transform.height - inset
+			);
+			const targetX = Math.min(parent.transform.x + inset + cascade, maxX);
+			const targetY = Math.min(parent.transform.y + inset + cascade, maxY);
+			this.offsetSubtree(
+				node,
+				targetX - node.transform.x,
+				targetY - node.transform.y
+			);
+			parent.children.push(node);
+			this.selectNode(node.id);
+			this.touch();
+			return node;
 		}
 
 		const cascade = (this.nodes.length % 8) * 12;
@@ -1674,10 +1949,7 @@ class EditorState {
 	 * Scales the selection from one bounding box to another.
 	 * `from` must describe the current selection bounds, `to` the new ones.
 	 */
-	scaleSelectionTo(
-		from: { x: number; y: number; width: number; height: number },
-		to: { x: number; y: number; width: number; height: number }
-	) {
+	scaleSelectionTo(from: Bounds, to: Bounds) {
 		const nodes = this.topLevelSelectedNodes().filter((node) => !this.isNodeLocked(node));
 		if (nodes.length === 0) return;
 		if (from.width <= 0 || from.height <= 0) return;
@@ -1691,26 +1963,101 @@ class EditorState {
 			.join(',');
 		this.recordHistory(false, `scale:${key}`);
 
-		// Child coordinates are absolute, so each child scales around its own
-		// parent to keep the relative layout intact.
+		// Child coordinates live in the parent's frame, so scaling them around
+		// the parent's old origin keeps the relative layout intact.
 		const applyScale = (
 			node: UINode,
 			originOldX: number,
 			originOldY: number,
 			originNewX: number,
-			originNewY: number
+			originNewY: number,
+			localScaleX: number,
+			localScaleY: number,
+			locked: boolean
 		) => {
-			if (this.isNodeLocked(node)) return;
-			const { x, y, width, height } = node.transform;
-			const newX = originNewX + (x - originOldX) * scaleX;
-			const newY = originNewY + (y - originOldY) * scaleY;
+			const oldX = node.transform.x;
+			const oldY = node.transform.y;
+			const newX = originNewX + (oldX - originOldX) * localScaleX;
+			const newY = originNewY + (oldY - originOldY) * localScaleY;
+			if (locked) {
+				// Locked descendants keep their size but follow the resized parent,
+				// otherwise they would drift out of the group.
+				this.offsetSubtree(node, newX - oldX, newY - oldY);
+				return;
+			}
+			node.transform.width = Math.max(1, node.transform.width * localScaleX);
+			node.transform.height = Math.max(1, node.transform.height * localScaleY);
 			node.transform.x = newX;
 			node.transform.y = newY;
-			node.transform.width = Math.max(1, width * scaleX);
-			node.transform.height = Math.max(1, height * scaleY);
-			for (const child of node.children) applyScale(child, x, y, newX, newY);
+			for (const child of node.children) {
+				applyScale(
+					child,
+					oldX,
+					oldY,
+					newX,
+					newY,
+					localScaleX,
+					localScaleY,
+					this.isNodeLocked(child)
+				);
+			}
 		};
-		for (const node of nodes) applyScale(node, from.x, from.y, to.x, to.y);
+
+		for (const node of nodes) {
+			const before = this.worldBoundsOf(node.id);
+			if (!before) continue;
+			const centerBefore = {
+				x: before.x + before.width / 2,
+				y: before.y + before.height / 2,
+			};
+			const desiredCenter = {
+				x: to.x + (centerBefore.x - from.x) * scaleX,
+				y: to.y + (centerBefore.y - from.y) * scaleY,
+			};
+
+			// World-axis scaling cannot be represented exactly on a rotated node
+			// without shearing. Axis-aligned nodes scale per axis; 90-degree
+			// rotations swap axes; other angles use a uniform factor.
+			const totalRotation = ((this.rotationFromRootTo(node.id) % 360) + 360) % 360;
+			const near = (value: number, target: number) => Math.abs(value - target) < 0.01;
+			let localScaleX = scaleX;
+			let localScaleY = scaleY;
+			if (near(totalRotation, 90) || near(totalRotation, 270)) {
+				localScaleX = scaleY;
+				localScaleY = scaleX;
+			} else if (!near(totalRotation, 0) && !near(totalRotation, 180)) {
+				const uniform = Math.sqrt(scaleX * scaleY);
+				localScaleX = uniform;
+				localScaleY = uniform;
+			}
+
+			const oldX = node.transform.x;
+			const oldY = node.transform.y;
+			node.transform.width = Math.max(1, node.transform.width * localScaleX);
+			node.transform.height = Math.max(1, node.transform.height * localScaleY);
+
+			const afterResize = this.worldCenterOf(node.id);
+			if (afterResize) {
+				this.moveNodeByWorld(
+					node,
+					desiredCenter.x - afterResize.x,
+					desiredCenter.y - afterResize.y
+				);
+			}
+
+			for (const child of node.children) {
+				applyScale(
+					child,
+					oldX,
+					oldY,
+					node.transform.x,
+					node.transform.y,
+					localScaleX,
+					localScaleY,
+					this.isNodeLocked(child)
+				);
+			}
+		}
 		this.touch();
 	}
 
@@ -1858,10 +2205,10 @@ class EditorState {
 		};
 		const ids = this.nodes
 			.filter((node) => {
-				if (!node.visible || node.locked) return false;
-				const cx = node.transform.x + node.transform.width / 2;
-				const cy = node.transform.y + node.transform.height / 2;
-				return inside(cx, cy);
+				if (!node.visible || this.isNodeLocked(node)) return false;
+				const center = this.worldCenterOf(node.id);
+				if (!center) return false;
+				return inside(center.x, center.y);
 			})
 			.map((node) => node.id);
 		this.setSelection(ids, ids[0] ?? null);
@@ -1876,7 +2223,7 @@ class EditorState {
 			.filter(
 				(node) =>
 					node.visible &&
-					!node.locked &&
+					!this.isNodeLocked(node) &&
 					node.style.fillColor.slice(0, 7).toLowerCase() === color
 			)
 			.map((node) => node.id);
@@ -1973,28 +2320,37 @@ class EditorState {
 				: this.boundsOf(nodes);
 		if (!bounds) return;
 
+		const worldBounds = new Map<string, Bounds>();
+		for (const node of nodes) {
+			const nodeBounds = this.worldBoundsOf(node.id);
+			if (nodeBounds) worldBounds.set(node.id, nodeBounds);
+		}
+		if (worldBounds.size === 0) return;
+
 		this.recordHistory(true);
 		for (const node of nodes) {
+			const nodeBounds = worldBounds.get(node.id);
+			if (!nodeBounds) continue;
 			const newX =
 				horizontal === 'left'
 					? bounds.x
 					: horizontal === 'center'
-						? bounds.x + (bounds.width - node.transform.width) / 2
+						? bounds.x + (bounds.width - nodeBounds.width) / 2
 						: horizontal === 'right'
-							? bounds.x + bounds.width - node.transform.width
-							: node.transform.x;
+							? bounds.x + bounds.width - nodeBounds.width
+							: nodeBounds.x;
 			const newY =
 				vertical === 'top'
 					? bounds.y
 					: vertical === 'middle'
-						? bounds.y + (bounds.height - node.transform.height) / 2
+						? bounds.y + (bounds.height - nodeBounds.height) / 2
 						: vertical === 'bottom'
-							? bounds.y + bounds.height - node.transform.height
-							: node.transform.y;
-			this.offsetSubtree(
+							? bounds.y + bounds.height - nodeBounds.height
+							: nodeBounds.y;
+			this.moveNodeByWorld(
 				node,
-				Math.round(newX - node.transform.x),
-				Math.round(newY - node.transform.y)
+				Math.round(newX - nodeBounds.x),
+				Math.round(newY - nodeBounds.y)
 			);
 		}
 		this.touch();
@@ -2004,35 +2360,45 @@ class EditorState {
 	distributeSelection(axis: 'horizontal' | 'vertical') {
 		const nodes = this.topLevelSelectedNodes().filter((node) => !this.isNodeLocked(node));
 		if (nodes.length < 3) return;
-		const sorted = [...nodes].sort((a, b) =>
-			axis === 'horizontal'
-				? a.transform.x - b.transform.x
-				: a.transform.y - b.transform.y
+		const entries = nodes
+			.map((node) => ({ node, bounds: this.worldBoundsOf(node.id) }))
+			.filter(
+				(entry): entry is { node: UINode; bounds: Bounds } => entry.bounds !== null
+			)
+			.sort((a, b) =>
+				axis === 'horizontal' ? a.bounds.x - b.bounds.x : a.bounds.y - b.bounds.y
+			);
+		if (entries.length < 3) return;
+		const start = Math.min(
+			...entries.map((entry) => (axis === 'horizontal' ? entry.bounds.x : entry.bounds.y))
 		);
-		const start =
-			axis === 'horizontal'
-				? Math.min(...sorted.map((node) => node.transform.x))
-				: Math.min(...sorted.map((node) => node.transform.y));
-		const end =
-			axis === 'horizontal'
-				? Math.max(...sorted.map((node) => node.transform.x + node.transform.width))
-				: Math.max(...sorted.map((node) => node.transform.y + node.transform.height));
-		const totalSize = sorted.reduce(
-			(sum, node) =>
-				sum + (axis === 'horizontal' ? node.transform.width : node.transform.height),
+		const end = Math.max(
+			...entries.map((entry) =>
+				axis === 'horizontal'
+					? entry.bounds.x + entry.bounds.width
+					: entry.bounds.y + entry.bounds.height
+			)
+		);
+		const totalSize = entries.reduce(
+			(sum, entry) =>
+				sum + (axis === 'horizontal' ? entry.bounds.width : entry.bounds.height),
 			0
 		);
-		const gap = (end - start - totalSize) / (sorted.length - 1);
+		const gap = (end - start - totalSize) / (entries.length - 1);
 		if (!Number.isFinite(gap)) return;
 
 		this.recordHistory(true);
 		let cursor = start;
-		for (const node of sorted) {
-			const current = axis === 'horizontal' ? node.transform.x : node.transform.y;
+		for (const entry of entries) {
+			const current = axis === 'horizontal' ? entry.bounds.x : entry.bounds.y;
 			const delta = Math.round(cursor - current);
-			this.offsetSubtree(node, axis === 'horizontal' ? delta : 0, axis === 'horizontal' ? 0 : delta);
+			this.moveNodeByWorld(
+				entry.node,
+				axis === 'horizontal' ? delta : 0,
+				axis === 'horizontal' ? 0 : delta
+			);
 			cursor +=
-				(axis === 'horizontal' ? node.transform.width : node.transform.height) + gap;
+				(axis === 'horizontal' ? entry.bounds.width : entry.bounds.height) + gap;
 		}
 		this.touch();
 	}
@@ -2043,8 +2409,6 @@ class EditorState {
 			(node) => !this.isNodeLocked(node)
 		);
 		if (selected.length === 0) return;
-		const bounds = this.boundsOf(selected);
-		if (!bounds) return;
 
 		const firstParent = this.findParent(selected[0].id)?.parent ?? null;
 		const sameParent = selected.every(
@@ -2058,16 +2422,22 @@ class EditorState {
 		const insertIndex =
 			sameParent && indices.length > 0 ? Math.min(...indices) : parentList.length;
 
+		// Children are drawn in their parent's coordinate frame, so a group that
+		// stays in the shared parent uses that frame's bounds. Mixed-parent
+		// selections move to the root and are converted below.
+		const bounds = parent ? this.parentSpaceBoundsOf(selected) : this.boundsOf(selected);
+		if (!bounds) return;
+
 		this.recordHistory(true);
 		const group = createNode('frame');
 		group.name = 'Group';
 		group.group = true;
 		group.clipContent = false;
 		group.transform = {
-			x: bounds.x,
-			y: bounds.y,
-			width: Math.max(1, bounds.width),
-			height: Math.max(1, bounds.height),
+			x: Math.round(bounds.x),
+			y: Math.round(bounds.y),
+			width: Math.max(1, Math.round(bounds.width)),
+			height: Math.max(1, Math.round(bounds.height)),
 		};
 		group.anchors = { horizontal: 'left', vertical: 'top' };
 		group.style.fillType = 'none';
@@ -2077,9 +2447,43 @@ class EditorState {
 		group.style.border = undefined;
 		group.style.shadow = undefined;
 
-		for (const node of selected) this.detachNode(node.id);
-		for (const node of selected) group.children.push(node);
-		parentList.splice(Math.max(0, Math.min(insertIndex, parentList.length)), 0, group);
+		if (parent) {
+			for (const node of selected) this.detachNode(node.id);
+			for (const node of selected) group.children.push(node);
+			parentList.splice(Math.max(0, Math.min(insertIndex, parentList.length)), 0, group);
+		} else {
+			// Bake each node's inherited rotation and offset it back to its
+			// previous world centre, so grouping is visually a no-op. The group
+			// must already be in the tree for worldCentreOf() to resolve children.
+			const worldCenters = new Map<string, { x: number; y: number }>();
+			const inheritedRotations = new Map<string, number>();
+			for (const node of selected) {
+				const center = this.worldCenterOf(node.id);
+				if (center) worldCenters.set(node.id, center);
+				inheritedRotations.set(
+					node.id,
+					this.rotationFromRootTo(this.findParent(node.id)?.parent?.id ?? null)
+				);
+			}
+			parentList.push(group);
+			// Mutate the reactive instance stored in the tree, not the raw
+			// object created above: `$state` arrays wrap inserted objects.
+			const liveGroup = this.findNode(group.id) ?? group;
+			for (const node of selected) this.detachNode(node.id);
+			for (const node of selected) {
+				const rotation = inheritedRotations.get(node.id) ?? 0;
+				if (rotation !== 0) {
+					node.transform.rotation =
+						(((node.transform.rotation ?? 0) + rotation) % 360 + 360) % 360;
+				}
+				liveGroup.children.push(node);
+				const before = worldCenters.get(node.id);
+				const after = this.worldCenterOf(node.id);
+				if (before && after) {
+					this.offsetSubtree(node, before.x - after.x, before.y - after.y);
+				}
+			}
+		}
 
 		this.selectNode(group.id);
 		this.touch();
@@ -2184,7 +2588,27 @@ class EditorState {
 		let raw = this.clipboard;
 		try {
 			const text = await navigator.clipboard?.readText();
-			if (text && text.includes('gl-ui-node')) raw = text;
+			if (text) {
+				// Only trust the system clipboard when it actually contains our
+				// payload; unrelated text mentioning "gl-ui-node" must not replace
+				// the in-memory clipboard and break paste.
+				try {
+					const candidate = JSON.parse(text) as {
+						kind?: unknown;
+						nodes?: unknown;
+					};
+					if (
+						candidate &&
+						typeof candidate === 'object' &&
+						candidate.kind === 'gl-ui-nodes' &&
+						Array.isArray(candidate.nodes)
+					) {
+						raw = text;
+					}
+				} catch {
+					// Not JSON: keep the in-memory clipboard.
+				}
+			}
 		} catch {
 			// Fall back to the in-memory clipboard.
 		}
@@ -2493,6 +2917,7 @@ class EditorState {
 		this.selectedKeyframe = null;
 		this.documentName = 'Untitled UI';
 		this.background = { ...DEFAULT_DOCUMENT_BACKGROUND };
+		this.persistentGuides = { x: [], y: [] };
 		this.touch();
 	}
 
@@ -2524,6 +2949,9 @@ class EditorState {
 			resolution: { ...this.resolution },
 			guiScale: this.guiScale,
 			background: JSON.parse(JSON.stringify(this.background)) as DocumentBackground,
+			persistentGuides: JSON.parse(
+				JSON.stringify(this.persistentGuides)
+			) as { x: number[]; y: number[] },
 			nodes: JSON.parse(JSON.stringify(this.nodes)) as UINode[],
 		};
 	}
@@ -2561,7 +2989,11 @@ class EditorState {
 	setSelectedOpacity(opacity: number) {
 		const nodes = this.topLevelSelectedNodes().filter((node) => !this.isNodeLocked(node));
 		if (nodes.length === 0) return;
-		this.recordHistory(false, 'opacity');
+		const key = nodes
+			.map((node) => node.id)
+			.sort()
+			.join(',');
+		this.recordHistory(false, `opacity:${key}`);
 		const safeOpacity = Number.isFinite(opacity) ? opacity : 1;
 		const clamped = Math.max(0, Math.min(1, safeOpacity));
 		for (const node of nodes) {

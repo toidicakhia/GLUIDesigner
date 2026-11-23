@@ -347,9 +347,25 @@
 	}
 
 	function handleWindowKeyDown(event: KeyboardEvent) {
-		// Don't intercept if user is typing in an input
-		const tag = (event.target as HTMLElement)?.tagName?.toLowerCase();
+		// Don't intercept while the user is typing or navigating a menu/dialog:
+		// Space and arrows belong to those widgets there.
+		const target = event.target as HTMLElement | null;
+		const tag = target?.tagName?.toLowerCase();
 		if (tag === 'input' || tag === 'select' || tag === 'textarea') return;
+		if (target?.isContentEditable) return;
+		const insideTimeline = Boolean(target?.closest('[aria-label="Animation timeline"]'));
+		const interactive = target?.closest(
+			'button, [role="menu"], [role="menuitem"], [role="listbox"], [role="option"], [role="combobox"], [role="dialog"], [role="alertdialog"]'
+		);
+		// Timeline controls keep the shortcuts (the play button is focused after
+		// clicking it), but a focused button elsewhere must keep its native
+		// Space activation instead of toggling playback globally.
+		if (interactive && !insideTimeline) return;
+		if (
+			target?.closest('[role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"]')
+		) {
+			return;
+		}
 
 		if (event.code === 'Space') {
 			event.preventDefault();

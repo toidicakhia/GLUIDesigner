@@ -231,8 +231,10 @@ function sanitizeImageProps(raw: unknown, base: ImageProps): ImageProps {
 	const rawSrc = typeof source.src === 'string' ? source.src : '';
 	// Data URLs and same-origin paths only; remote URLs would taint the canvas
 	// and break PNG export.
+	// Reject protocol-relative URLs too: browsers normalize `/\host` to `//host`,
+	// which would reintroduce remote images and canvas tainting.
 	const src =
-		/^(data:image\/|\/(?!\/))/i.test(rawSrc) && rawSrc.length <= MAX_IMAGE_DATA_URL
+		/^(data:image\/|\/(?![/\\]))/i.test(rawSrc) && rawSrc.length <= MAX_IMAGE_DATA_URL
 			? rawSrc
 			: base.src;
 	const hasAssetPath = typeof source.assetPath === 'string';
@@ -670,6 +672,45 @@ export function sanitizeBackground(raw: unknown): DocumentBackground {
 	return background;
 }
 
+/** Ruler guides are document state, so imports and sessions sanitize them too. */
+export function sanitizeGuides(raw: unknown): { x: number[]; y: number[] } {
+	const source = isRecord(raw) ? raw : {};
+	const clean = (value: unknown): number[] => {
+		if (!Array.isArray(value)) return [];
+		const numbers = value
+			.filter((item): item is number => typeof item === 'number' && Number.isFinite(item))
+			.map((item) => Math.round(item))
+			.filter((item) => Math.abs(item) <= 100000);
+		return [...new Set(numbers)].sort((a, b) => a - b).slice(0, 200);
+	};
+	return { x: clean(source.x), y: clean(source.y) };
+}
+
+/** Counts every node in a raw import, including descendants, for the drop warning. */
+function countRawNodes(
+	raw: unknown,
+	seen: WeakSet<object> = new WeakSet(),
+	depth = 0
+): number {
+	if (!Array.isArray(raw) || depth > 64) return 0;
+	let count = 0;
+	for (const item of raw) {
+		if (isRecord(item)) {
+			if (seen.has(item)) continue;
+			seen.add(item);
+			count += 1;
+			if (Array.isArray(item.children)) {
+				count += countRawNodes(item.children, seen, depth + 1);
+			}
+		} else {
+			// Invalid entries are dropped by normalization too, so they count
+			// towards the dropped total.
+			count += 1;
+		}
+	}
+	return count;
+}
+
 /** Accepts either a full document or a bare node array (legacy JSON export). */
 export function normalizeDocument(
 	raw: unknown,
@@ -685,7 +726,7 @@ export function normalizeDocument(
 		return { ok: false, error: 'This file does not contain a "nodes" array.' };
 	}
 
-	const rawCount = source.nodes.length;
+	const rawCount = countRawNodes(source.nodes);
 	const nodes = normalizeNodes(source.nodes, existingIds);
 	if (rawCount > 0 && nodes.length === 0) {
 		return { ok: false, error: 'No valid UI nodes could be read from this file.' };
@@ -704,10 +745,15 @@ export function normalizeDocument(
 		resolution: sanitizeResolution(source.resolution),
 		guiScale: sanitizeGuiScale(source.guiScale),
 		background: sanitizeBackground(source.background),
+		persistentGuides: sanitizeGuides(source.persistentGuides),
 		nodes,
 	};
 
-	return { ok: true, document, dropped: Math.max(0, rawCount - nodes.length) };
+	return {
+		ok: true,
+		document,
+		dropped: Math.max(0, rawCount - countNodesDeep(nodes)),
+	};
 }
 
 export function countNodesDeep(nodes: UINode[]): number {

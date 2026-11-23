@@ -12,7 +12,8 @@ export async function renderScreenPng(
 	width: number,
 	height: number,
 	pixelRatio = 2,
-	background?: DocumentBackground
+	background?: DocumentBackground,
+	origin?: { x: number; y: number }
 ): Promise<string> {
 	if (typeof document === 'undefined') return '';
 
@@ -30,6 +31,6 @@ export async function renderScreenPng(
 	if (!ctx) return '';
 
 	const renderer = new CanvasRenderer(ctx);
-	renderer.renderScreenImage(nodes, ratio, background);
+	renderer.renderScreenImage(nodes, ratio, background, origin);
 	return canvas.toDataURL('image/png');
 }

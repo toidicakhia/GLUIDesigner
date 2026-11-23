@@ -389,7 +389,12 @@ export class CanvasRenderer {
 	 * Renders only the UI content, without workspace, screen frame, grid or
 	 * selection, using a 1:1 Minecraft coordinate space. Used for PNG export.
 	 */
-	renderScreenImage(nodes: UINode[], pixelRatio = 1, background?: DocumentBackground) {
+	renderScreenImage(
+		nodes: UINode[],
+		pixelRatio = 1,
+		background?: DocumentBackground,
+		origin?: { x: number; y: number }
+	) {
 		const { ctx } = this;
 		const canvas = ctx.canvas;
 		ctx.save();
@@ -397,6 +402,10 @@ export class CanvasRenderer {
 		ctx.clearRect(0, 0, canvas.width, canvas.height);
 		ctx.scale(pixelRatio, pixelRatio);
 		this.drawDocumentBackground(background, canvas.width / pixelRatio, canvas.height / pixelRatio);
+		// Frame exports render one subtree that may live at a non-zero world
+		// position; shift it so its top-left lands on the export canvas. The
+		// background stays in canvas space, above this translation.
+		if (origin) ctx.translate(-origin.x, -origin.y);
 		for (const node of nodes) this.renderNode(node, 1);
 		ctx.restore();
 	}
@@ -617,9 +626,16 @@ export class CanvasRenderer {
 
 		ctx.save();
 		ctx.shadowColor = safeColor(shadow.color, 'rgba(0, 0, 0, 0.5)');
-		ctx.shadowBlur = Math.max(0, shadow.blur);
-		ctx.shadowOffsetX = shadow.offsetX;
-		ctx.shadowOffsetY = shadow.offsetY;
+		// Canvas shadow lengths are device pixels and ignore the CTM, so scale
+		// them with zoom/export density like the blur filter above.
+		const matrix = ctx.getTransform();
+		const ctmScale = Math.max(
+			Math.hypot(matrix.a, matrix.b),
+			Math.hypot(matrix.c, matrix.d)
+		);
+		ctx.shadowBlur = Math.max(0, shadow.blur) * Math.max(0.01, ctmScale);
+		ctx.shadowOffsetX = shadow.offsetX * Math.max(0.01, ctmScale);
+		ctx.shadowOffsetY = shadow.offsetY * Math.max(0.01, ctmScale);
 		const radius = node.style.radius.map((value) => value + spread) as [
 			number,
 			number,
@@ -2025,12 +2041,52 @@ export class CanvasRenderer {
 		}
 
 		// 2. Nodes, topmost first, children before their parent.
-		const checkNode = (node: UINode, px: number, py: number): UINode | null => {
+		const checkNode = (
+			node: UINode,
+			px: number,
+			py: number,
+			inheritedAlpha = 1
+		): UINode | null => {
 			if (!node.visible || node.locked) return null;
+
+			const anim = node.animation
+				? animationTransform(
+						node.animation,
+						animation?.timeMs ?? 0,
+						animation?.active ?? false
+					)
+				: null;
+			const alpha = clamp01(inheritedAlpha * clamp01(node.style.opacity) * (anim?.alpha ?? 1));
+			if (alpha <= 0.001) return null;
 
 			const { lx: localX, ly: localY } = toLocalCoords(node, px, py);
 
 			const { x, y, width, height } = node.transform;
+
+			// A mask clips the node itself and everything below it, so points
+			// outside the mask must not hit the subtree either.
+			const mask = node.style.mask;
+			if (mask?.enabled) {
+				const inset = Math.max(
+					0,
+					Math.min(mask.inset ?? 0, Math.min(width, height) / 2)
+				);
+				if (mask.shape === 'ellipse') {
+					const rx = Math.max(1, width / 2 - inset);
+					const ry = Math.max(1, height / 2 - inset);
+					const nx = (localX - (x + width / 2)) / rx;
+					const ny = (localY - (y + height / 2)) / ry;
+					if (nx * nx + ny * ny > 1) return null;
+				} else if (
+					localX < x + inset ||
+					localX > x + width - inset ||
+					localY < y + inset ||
+					localY > y + height - inset
+				) {
+					return null;
+				}
+			}
+
 			const inside =
 				localX >= x && localX <= x + width && localY >= y && localY <= y + height;
 			const insideClip = !node.clipContent
@@ -2041,7 +2097,7 @@ export class CanvasRenderer {
 			// exposes children that fall inside its rounded bounds.
 			if (insideClip) {
 				for (let i = node.children.length - 1; i >= 0; i--) {
-					const found = checkNode(node.children[i], localX, localY);
+					const found = checkNode(node.children[i], localX, localY, alpha);
 					if (found) return found;
 				}
 			}

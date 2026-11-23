@@ -74,8 +74,11 @@ export async function exportAllFramesPng(): Promise<number> {
 	let saved = 0;
 	for (const [index, frame] of frames.entries()) {
 		try {
-			const { width, height } = frame.transform;
-			const url = await renderScreenPng([frame], width, height, 2);
+			const { width, height, x, y } = frame.transform;
+			const url = await renderScreenPng([frame], width, height, 2, editor.background, {
+				x,
+				y,
+			});
 			if (!url) continue;
 			const name =
 				frame.name.trim().replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '') || 'frame';
