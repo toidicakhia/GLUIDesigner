@@ -157,7 +157,7 @@
 ## 🚀 Getting Started
 
 ### Prerequisites
-- Node.js 20+ or Bun
+- [Bun](https://bun.sh/) 1.x
 
 ### Installation
 
@@ -167,10 +167,10 @@ git clone https://github.com/BlossomProjects/gl-ui-designer.git
 cd gl-ui-designer
 
 # Install dependencies
-npm install
+bun install
 
 # Start local development server
-npm run dev
+bun run dev
 ```
 
 Visit `http://localhost:5173` (or the port specified in terminal) to start designing!
@@ -178,7 +178,7 @@ Visit `http://localhost:5173` (or the port specified in terminal) to start desig
 ### Building for Production
 
 ```bash
-npm run build
+bun run build
 ```
 
 ---
