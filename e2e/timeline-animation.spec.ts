@@ -378,4 +378,23 @@ test.describe('Animation & Keyframe Timeline E2E', () => {
 		const updatedVal = await valueInput.inputValue();
 		expect(Number(updatedVal)).not.toBe(Number(initialVal));
 	});
+
+	test('Space with the timeline open plays animation without arming canvas pan', async ({ page }) => {
+		await page
+			.getByRole('contentinfo')
+			.getByRole('button', { name: 'Toggle animation timeline' })
+			.click();
+		const timeline = page.getByRole('region', { name: 'Animation timeline' });
+		await expect(timeline).toBeVisible();
+
+		const canvas = page.locator('canvas').first();
+		await page.keyboard.down('Space');
+
+		// Timeline receives Space for playback...
+		await expect(timeline.getByRole('button', { name: 'Pause animation', exact: true })).toBeVisible();
+		// ...but the canvas must not enter pan mode (which would grab the next drag).
+		await expect(canvas).not.toHaveCSS('cursor', 'grab');
+
+		await page.keyboard.up('Space');
+	});
 });

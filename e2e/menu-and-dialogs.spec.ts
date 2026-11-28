@@ -174,5 +174,41 @@ test.describe('Menu Bar, Command Palette & Modal Dialogs', () => {
 		await dialog.getByRole('button', { name: 'Rename' }).click();
 		await expect(dialog).not.toBeVisible();
 		await expect(page.getByText('My HUD').first()).toBeVisible();
+
+		// The document tab label and its persisted slot must rename too.
+		await expect(page.getByRole('button', { name: 'Switch to My HUD' })).toBeVisible();
+		await page.keyboard.press('Control+s');
+		await expect.poll(async () =>
+			page.evaluate(() => {
+				const raw = localStorage.getItem('gl-ui-session');
+				if (!raw) return null;
+				const data = JSON.parse(raw);
+				return data.documents?.[data.activeDocumentIndex]?.name ?? null;
+			})
+		).toBe('My HUD');
+	});
+
+	test('Paste and Paste style enable immediately after copying', async ({ page }) => {
+		// Create a node so there is something to copy.
+		await page.getByRole('button', { name: 'Rectangle tool' }).click();
+		const canvas = page.locator('canvas').first();
+		const box = await canvas.boundingBox();
+		expect(box).not.toBeNull();
+		if (!box) return;
+		await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+		await page.mouse.down();
+		await page.mouse.move(box.x + box.width / 2 + 90, box.y + box.height / 2 + 60, { steps: 5 });
+		await page.mouse.up();
+
+		await page.keyboard.press('Control+c');
+		const editMenu = page.getByRole('button', { name: 'Edit', exact: true });
+		await editMenu.click();
+		await expect(page.getByRole('menuitem', { name: /^Paste Ctrl\+V$/ })).toBeEnabled();
+		await page.keyboard.press('Escape');
+
+		await editMenu.click();
+		await page.getByRole('menuitem', { name: /Copy style/ }).click();
+		await editMenu.click();
+		await expect(page.getByRole('menuitem', { name: /Paste style/ })).toBeEnabled();
 	});
 });

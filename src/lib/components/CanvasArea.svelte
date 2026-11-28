@@ -1617,6 +1617,9 @@
 
 		if (
 			e.code === 'Space' &&
+			// With the timeline open, Space belongs to animation playback;
+			// arming canvas pan here would make the next drag pan instead of move.
+			!editor.timelineOpen &&
 			!isTypingTarget(e.target) &&
 			!isArrowWidget(e.target) &&
 			!isButtonTarget(e.target)

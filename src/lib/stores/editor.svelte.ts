@@ -197,8 +197,10 @@ class EditorState {
 	// Bumped on every document mutation so autosave also reacts to nested edits.
 	revision = $state(0);
 
-	private clipboard = '';
-	private styleClipboard: { style: UINode['style']; textProps?: UINode['textProps'] } | null = null;
+	// Reactive so menu items depending on hasClipboard / hasStyleClipboard
+	// enable immediately after a copy, without waiting for another mutation.
+	private clipboard = $state('');
+	private styleClipboard = $state<{ style: UINode['style']; textProps?: UINode['textProps'] } | null>(null);
 	private lastHistoryAt = 0;
 	private lastHistoryKey = '';
 	private playbackFrame = 0;
@@ -505,14 +507,15 @@ class EditorState {
 		}
 	}
 
-	private applyDocument(document: GLUIDocument) {
+	private applyDocument(document: GLUIDocument, syncSlotName = true) {
 		clearImageCache();
 		this.nodes = document.nodes;
 		this.resolution = document.resolution;
 		this.guiScale = document.guiScale;
 		this.background = document.background ?? { ...DEFAULT_DOCUMENT_BACKGROUND };
 		this.persistentGuides = sanitizeGuides(document.persistentGuides);
-		this.documentName = document.name ?? 'Untitled UI';
+		if (syncSlotName) this.setDocumentName(document.name ?? 'Untitled UI');
+		else this.documentName = document.name ?? 'Untitled UI';
 		this.selectedId = this.nodes[0]?.id ?? null;
 		this.selectedIds = this.selectedId ? [this.selectedId] : [];
 		this.selectedKeyframe = null;
@@ -727,7 +730,7 @@ class EditorState {
 				: (this.selectedIds[this.selectedIds.length - 1] ?? null);
 
 		if (typeof parsed.documentName === 'string') {
-			this.documentName = parsed.documentName;
+			this.setDocumentName(parsed.documentName);
 		}
 		const resolution = parsed.resolution as Partial<ResolutionPreset> | undefined;
 		if (
@@ -794,6 +797,13 @@ class EditorState {
 		}
 	}
 
+	/** Keeps the active tab label in sync with the edited document name. */
+	private setDocumentName(name: string): void {
+		this.documentName = name;
+		const slot = this.documents[this.activeDocumentIndex];
+		if (slot) slot.name = name;
+	}
+
 	private saveCurrentDocumentSlot(): void {
 		const slot = this.documents[this.activeDocumentIndex];
 		if (!slot) return;
@@ -808,16 +818,17 @@ class EditorState {
 			{ name: 'Untitled UI', data: JSON.stringify(this.exportDocument()) },
 		];
 		this.activeDocumentIndex = this.documents.length - 1;
+		// resetCanvas snapshots the previous document first, so undo can still
+		// bring it back as the dialog promises.
 		this.resetCanvas();
 		this.saveCurrentDocumentSlot();
-		// A fresh tab starts a fresh undo chain.
-		this.clearHistory();
 	}
 
 	switchDocument(index: number): void {
 		if (index === this.activeDocumentIndex || !this.documents[index]) return;
 		this.saveCurrentDocumentSlot();
-		const error = this.loadDocument(JSON.parse(this.documents[index].data));
+		// The active index still points at the old tab here: never rename its slot.
+		const error = this.loadDocument(JSON.parse(this.documents[index].data), false);
 		if (!error) {
 			this.activeDocumentIndex = index;
 			// Undo must never replay the previous tab's document into this one.
@@ -831,7 +842,7 @@ class EditorState {
 		if (index === this.activeDocumentIndex) {
 			const next = Math.min(index, this.documents.length - 1);
 			this.activeDocumentIndex = next;
-			this.loadDocument(JSON.parse(this.documents[next].data));
+			this.loadDocument(JSON.parse(this.documents[next].data), false);
 			this.clearHistory();
 		} else if (index < this.activeDocumentIndex) {
 			this.activeDocumentIndex -= 1;
@@ -2915,7 +2926,7 @@ class EditorState {
 		this.selectedId = null;
 		this.selectedIds = [];
 		this.selectedKeyframe = null;
-		this.documentName = 'Untitled UI';
+		this.setDocumentName('Untitled UI');
 		this.background = { ...DEFAULT_DOCUMENT_BACKGROUND };
 		this.persistentGuides = { x: [], y: [] };
 		this.touch();
@@ -2937,7 +2948,7 @@ class EditorState {
 		const next = name.trim().slice(0, 80);
 		if (!next || next === this.documentName) return;
 		this.recordHistory(true);
-		this.documentName = next;
+		this.setDocumentName(next);
 		this.touch();
 	}
 
@@ -2957,11 +2968,11 @@ class EditorState {
 	}
 
 	/** Returns an error message, or null on success. */
-	loadDocument(raw: unknown): string | null {
+	loadDocument(raw: unknown, syncSlotName = true): string | null {
 		const result = normalizeDocument(raw);
 		if (!result.ok) return result.error;
 		this.recordHistory(true);
-		this.applyDocument(result.document);
+		this.applyDocument(result.document, syncSlotName);
 		this.touch();
 		return null;
 	}

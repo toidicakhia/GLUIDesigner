@@ -136,11 +136,14 @@ describe('Bug fixes: persistence, transforms and selection', () => {
 		expect(editor.worldPointOf(leaf.id, 0, 0)).toEqual({ x: 100, y: 50 });
 	});
 
-	it('clears history between tabs and keeps tab contents', () => {
+	it('keeps undo after a new tab but clears history when switching tabs', () => {
 		const node = editor.addNodeAt('rect', { x: 0, y: 0, width: 20, height: 20 });
 		editor.newDocumentTab();
 		expect(editor.nodes.length).toBe(0);
-		expect(editor.canUndo).toBe(false);
+		// The New dialog promises the previous document can be undone.
+		expect(editor.canUndo).toBe(true);
+		editor.undo();
+		expect(editor.findNode(node.id)).not.toBeNull();
 
 		editor.switchDocument(0);
 		expect(editor.findNode(node.id)).not.toBeNull();

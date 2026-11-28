@@ -68,6 +68,36 @@ describe('Canvas Image Cache & Export (imageCache.ts, exportImage.ts)', () => {
 		expect(hitHandle.handle).toBe('tl');
 	});
 
+	// Regression guard: rendering composes base rotation -> anim translate ->
+	// anim scale -> anim rotation, so hit-testing must undo them in that order
+	// (base rotation first). Reversing the order breaks clicks on animated nodes.
+	it('hitTest inverts rotation and animation transforms in the correct order', () => {
+		const renderer = new CanvasRenderer({} as CanvasRenderingContext2D);
+		const node = createNode('rect');
+		node.transform = { x: 100, y: 100, width: 80, height: 40, rotation: 90 };
+		node.animation = createAnimation();
+		node.animation.duration = 100;
+		node.animation.tracks = {
+			x: [
+				{ id: 'kf1', time: 0, value: 200, easing: 'linear' },
+				{ id: 'kf2', time: 100, value: 200, easing: 'linear' },
+			],
+			y: [
+				{ id: 'kf3', time: 0, value: 0, easing: 'linear' },
+				{ id: 'kf4', time: 100, value: 0, easing: 'linear' },
+			],
+		};
+		const active = { timeMs: 50, active: true };
+
+		// A 90° base rotation turns the animation's +200px x offset into +200px y.
+		const expectedCenter = { x: 140, y: 320 };
+		expect(renderer.hitTest([node], null, expectedCenter.x, expectedCenter.y, 1, active).node?.id).toBe(
+			node.id
+		);
+		expect(renderer.hitTest([node], null, 340, 120, 1, active).node).toBeNull();
+		expect(renderer.hitTest([node], null, 140, 120, 1, active).node).toBeNull();
+	});
+
 	it('hitTest accurately detects elements and handles under ancestor animation transform', () => {
 		const mockCtx = {} as CanvasRenderingContext2D;
 		const renderer = new CanvasRenderer(mockCtx);

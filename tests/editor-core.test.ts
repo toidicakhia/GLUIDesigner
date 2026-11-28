@@ -45,6 +45,55 @@ describe('Editor Store Core State & Operations', () => {
 			expect(editor.documentName).toBe('Old name');
 		});
 
+		it('keeps the active tab label in sync with rename, import and undo', () => {
+			editor.historyPast = [];
+			editor.historyFuture = [];
+			editor.documents = [];
+			editor.activeDocumentIndex = 0;
+			editor.nodes = [];
+			editor.documentName = 'Original';
+			editor.initDocuments();
+
+			editor.renameDocument('Renamed');
+			expect(editor.documents[0].name).toBe('Renamed');
+
+			editor.undo();
+			expect(editor.documents[0].name).toBe('Original');
+
+			const imported = editor.exportDocument();
+			imported.name = 'Imported';
+			editor.loadDocument(imported);
+			expect(editor.documents[0].name).toBe('Imported');
+
+			editor.documents = [];
+			editor.activeDocumentIndex = 0;
+			editor.historyPast = [];
+			editor.historyFuture = [];
+		});
+
+		it('undoes a new document back to the previous document', () => {
+			editor.historyPast = [];
+			editor.historyFuture = [];
+			editor.documents = [];
+			editor.activeDocumentIndex = 0;
+			editor.nodes = [createNode('rect')];
+			editor.documentName = 'Old doc';
+			editor.initDocuments();
+
+			editor.newDocumentTab();
+			expect(editor.nodes).toHaveLength(0);
+			expect(editor.documentName).toBe('Untitled UI');
+
+			editor.undo();
+			expect(editor.documentName).toBe('Old doc');
+			expect(editor.nodes.length).toBeGreaterThan(0);
+
+			editor.documents = [];
+			editor.activeDocumentIndex = 0;
+			editor.historyPast = [];
+			editor.historyFuture = [];
+		});
+
 		it('clears nodes without resetting document settings', () => {
 			editor.addNodeSmart('rect');
 			editor.documentName = 'Keep this name';
