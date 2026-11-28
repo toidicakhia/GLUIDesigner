@@ -249,4 +249,28 @@ test.describe('Left Sidebar: Layers, Components & Presets', () => {
 		await elementNameInput.blur();
 		await expect(leftSidebar.locator('[role="treeitem"]').filter({ hasText: 'My Custom Rect' })).toBeVisible();
 	});
+
+	test('ctrl-click toggles individual layers into the selection', async ({ page }) => {
+		const leftSidebar = page.locator('aside').first();
+		await leftSidebar.getByRole('tab', { name: 'Assets' }).click();
+		const assets = leftSidebar.getByRole('tabpanel', { name: 'Assets' });
+		for (let i = 0; i < 3; i++) {
+			await assets.getByRole('button', { name: 'Rounded rect' }).first().click();
+		}
+
+		await leftSidebar.getByRole('tab', { name: 'Layers' }).click();
+		const rows = leftSidebar.locator('[role="treeitem"]');
+		await expect(rows).toHaveCount(3);
+
+		await rows.nth(0).click();
+		await rows.nth(2).click({ modifiers: ['Control'] });
+
+		await expect(rows.nth(0)).toHaveAttribute('aria-selected', 'true');
+		await expect(rows.nth(2)).toHaveAttribute('aria-selected', 'true');
+		await expect(rows.nth(1)).toHaveAttribute('aria-selected', 'false');
+
+		// A second ctrl-click removes the layer from the selection again.
+		await rows.nth(0).click({ modifiers: ['Control'] });
+		await expect(rows.nth(0)).toHaveAttribute('aria-selected', 'false');
+	});
 });

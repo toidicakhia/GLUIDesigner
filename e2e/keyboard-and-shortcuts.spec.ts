@@ -160,4 +160,24 @@ test.describe('Keyboard Shortcuts, Nudging & History (Undo/Redo)', () => {
 		await expect(page.getByRole('contentinfo')).toContainText('100%');
 	});
 
+	test('pasting a copied frame keeps it as a sibling', async ({ page }) => {
+		const leftSidebar = page.locator('aside').first();
+		await leftSidebar.getByRole('tab', { name: 'Assets' }).click();
+		await leftSidebar.getByRole('tabpanel', { name: 'Assets' }).getByRole('button', { name: 'Frame' }).first().click();
+		await leftSidebar.getByRole('tab', { name: 'Layers' }).click();
+
+		const rows = leftSidebar.locator('[role="treeitem"]');
+		await expect(rows).toHaveCount(1);
+		await rows.first().click();
+		await page.keyboard.press('ControlOrMeta+c');
+		await page.keyboard.press('ControlOrMeta+v');
+
+		await expect(rows).toHaveCount(2);
+		const sameLevel = await page.evaluate(() => {
+			const items = document.querySelectorAll('[role="treeitem"]');
+			return items[0]?.closest('ul') === items[1]?.closest('ul');
+		});
+		expect(sameLevel).toBe(true);
+	});
+
 });

@@ -2564,6 +2564,11 @@ class EditorState {
 
 	// ---------------------------------------------------------------- clipboard
 
+	/** True when at least one selected node can actually be cut/deleted. */
+	get hasEditableSelection(): boolean {
+		return this.topLevelSelectedNodes().some((node) => !this.isNodeLocked(node));
+	}
+
 	get hasClipboard(): boolean {
 		return this.clipboard.length > 0;
 	}
@@ -2572,13 +2577,15 @@ class EditorState {
 		return this.styleClipboard !== null;
 	}
 
-	async copySelected(): Promise<boolean> {
-		const nodes = this.topLevelSelectedNodes();
+	async copySelected(nodes = this.topLevelSelectedNodes()): Promise<boolean> {
 		if (nodes.length === 0) return false;
 		const payload = JSON.stringify({
 			kind: 'gl-ui-nodes',
 			version: DOCUMENT_VERSION,
 			nodes,
+			// Remember the originals so pasting a copied container while it is
+			// still selected does not nest the copy inside itself.
+			sourceIds: nodes.map((node) => node.id),
 		});
 		this.clipboard = payload;
 		try {
@@ -2590,7 +2597,12 @@ class EditorState {
 	}
 
 	async cutSelected(): Promise<boolean> {
-		const copied = await this.copySelected();
+		// Only copy what removeSelected() will actually delete. Otherwise a
+		// locked node in a mixed selection is copied but never cut, and pasting
+		// silently duplicates it.
+		const nodes = this.topLevelSelectedNodes().filter((node) => !this.isNodeLocked(node));
+		if (nodes.length === 0) return false;
+		const copied = await this.copySelected(nodes);
 		if (copied) this.removeSelected();
 		return copied;
 	}
@@ -2632,6 +2644,16 @@ class EditorState {
 			return false;
 		}
 
+		const rawSourceIds =
+			typeof parsed === 'object' && parsed !== null
+				? (parsed as { sourceIds?: unknown }).sourceIds
+				: undefined;
+		const sourceIds = new Set(
+			Array.isArray(rawSourceIds)
+				? rawSourceIds.filter((id): id is string => typeof id === 'string')
+				: []
+		);
+
 		let sources: unknown[];
 		if (Array.isArray(parsed)) {
 			sources = parsed;
@@ -2660,13 +2682,24 @@ class EditorState {
 		}
 
 		const selected = this.selectedNode;
+		// A copied container must not become its own paste target. When the
+		// selected frame is one of the copied originals, paste as its sibling
+		// (one level up) instead of nesting the duplicate inside it.
+		const pasteParent = (candidate: UINode | null): UINode | null => {
+			if (!candidate) return null;
+			if (!sourceIds.has(candidate.id)) return candidate;
+			const upstream = this.findParent(candidate.id)?.parent ?? null;
+			if (!upstream || this.isNodeLocked(upstream)) return null;
+			return upstream;
+		};
+
 		let parent: UINode | null = null;
 		if (selected && (selected.type === 'panel' || selected.type === 'frame') && !this.isNodeLocked(selected)) {
-			parent = selected;
+			parent = pasteParent(selected);
 		} else if (selected) {
 			const candidate = this.findParent(selected.id)?.parent;
 			if (candidate && (candidate.type === 'panel' || candidate.type === 'frame') && !this.isNodeLocked(candidate)) {
-				parent = candidate;
+				parent = pasteParent(candidate);
 			}
 		}
 

@@ -150,7 +150,9 @@
 
 	function handleSelect(event: MouseEvent, node: UINode) {
 		if (!event.shiftKey) {
-			editor.selectNode(node.id);
+			// Ctrl/Cmd-click toggles an individual layer in/out of the selection,
+			// matching the canvas and the documented multi-select behaviour.
+			editor.selectNode(node.id, event.ctrlKey || event.metaKey);
 			rangeAnchorId = node.id;
 			return;
 		}

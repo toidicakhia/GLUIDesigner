@@ -205,7 +205,7 @@
 					kind: 'action',
 					label: 'Cut',
 					shortcut: 'Ctrl+X',
-					disabled: !hasSelection,
+					disabled: !editor.hasEditableSelection,
 					run: () => editor.cutSelected(),
 				},
 				{

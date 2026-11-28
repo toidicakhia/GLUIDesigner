@@ -650,6 +650,56 @@ describe('Editor Store Core State & Operations', () => {
 			await editor.copySelected();
 			expect(editor.hasClipboard).toBe(true);
 		});
+
+		it('cuts only unlocked nodes from a mixed selection', async () => {
+			editor.nodes = [];
+			editor.clearSelection();
+			const unlocked = editor.addNodeAt('rect', { x: 0, y: 0, width: 20, height: 20 });
+			const locked = editor.addNodeAt('rect', { x: 100, y: 0, width: 20, height: 20 });
+			locked.locked = true;
+			editor.setSelection([unlocked.id, locked.id], unlocked.id);
+
+			expect(editor.hasEditableSelection).toBe(true);
+			await editor.cutSelected();
+			expect(editor.findNode(unlocked.id)).toBeNull();
+			expect(editor.findNode(locked.id)).not.toBeNull();
+
+			editor.clearSelection();
+			await editor.paste();
+			const pasted = editor.topLevelSelectedNodes();
+			expect(pasted).toHaveLength(1);
+			expect(pasted[0].locked).toBe(false);
+			expect(pasted[0].id).not.toBe(locked.id);
+			expect(editor.nodes.filter((node) => node.locked)).toHaveLength(1);
+		});
+
+		it('pastes a copied frame as a sibling instead of inside itself', async () => {
+			editor.nodes = [];
+			editor.clearSelection();
+			const frame = editor.addNodeAt('frame', { x: 40, y: 40, width: 300, height: 200 });
+			editor.selectNode(frame.id);
+			await editor.copySelected();
+			await editor.paste();
+
+			const pasted = editor.selectedNode!;
+			expect(editor.findParent(pasted.id)?.parent?.id ?? null).toBeNull();
+			expect(editor.nodes.filter((node) => node.type === 'frame')).toHaveLength(2);
+			expect(editor.nodes[0].children).toHaveLength(0);
+		});
+
+		it('still pastes into a different selected frame', async () => {
+			editor.nodes = [];
+			editor.clearSelection();
+			const frame = editor.addNodeAt('frame', { x: 40, y: 40, width: 300, height: 200 });
+			const rect = editor.addNodeAt('rect', { x: 10, y: 10, width: 20, height: 20 });
+			editor.selectNode(rect.id);
+			await editor.copySelected();
+			editor.selectNode(frame.id);
+			await editor.paste();
+
+			const pasted = editor.selectedNode!;
+			expect(editor.findParent(pasted.id)?.parent?.id).toBe(frame.id);
+		});
 	});
 
 	describe('Move & Rotate', () => {
