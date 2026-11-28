@@ -714,6 +714,23 @@ describe('Editor Store Core State & Operations', () => {
 			editor.rotateSelectedBy(90);
 			expect(editor.findNode(n.id)?.transform.rotation).toBe(90);
 		});
+
+		it('creates a child at the drawn world position inside a rotated frame', () => {
+			editor.nodes = [];
+			editor.clearSelection();
+			const frame = editor.addNodeAt('frame', { x: 300, y: 200, width: 300, height: 300 });
+			frame.transform.rotation = 45;
+
+			// World rect drawn by the user: (520, 280) .. (580, 320).
+			const child = editor.addNodeAt(
+				'rect',
+				{ x: 520, y: 280, width: 60, height: 40 },
+				frame.id
+			);
+			const centre = editor.worldCenterOf(child.id)!;
+			expect(centre.x).toBeCloseTo(550, 1);
+			expect(centre.y).toBeCloseTo(300, 1);
+		});
 	});
 
 	describe('Interactive Preview Mode', () => {

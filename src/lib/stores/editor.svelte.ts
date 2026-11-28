@@ -1360,6 +1360,32 @@ class EditorState {
 		};
 	}
 
+	/**
+	 * Maps a world point into a parent's local frame by undoing the rotations
+	 * of the parent and all of its ancestors (outermost first). Used when a
+	 * child is created inside a rotated container so it appears where drawn.
+	 */
+	worldToParentLocal(parentId: string | null, x: number, y: number): { x: number; y: number } {
+		const parent = parentId ? this.findNode(parentId) : null;
+		if (!parent) return { x, y };
+		const chain = [parent, ...this.ancestorChainOf(parentId!)].reverse();
+		let point = { x, y };
+		for (const node of chain) {
+			const rotation = node.transform.rotation ?? 0;
+			if (!rotation) continue;
+			const cx = node.transform.x + node.transform.width / 2;
+			const cy = node.transform.y + node.transform.height / 2;
+			const radians = (-rotation * Math.PI) / 180;
+			const dx = point.x - cx;
+			const dy = point.y - cy;
+			point = {
+				x: cx + dx * Math.cos(radians) - dy * Math.sin(radians),
+				y: cy + dx * Math.sin(radians) + dy * Math.cos(radians),
+			};
+		}
+		return point;
+	}
+
 	/** Maps a point from a node's local (unrotated) frame to world space. */
 	worldPointOf(nodeId: string, localX: number, localY: number): { x: number; y: number } | null {
 		const node = this.findNode(nodeId);
@@ -1664,13 +1690,22 @@ class EditorState {
 		const baseY = node.transform.y;
 		const targetX = Math.round(bounds.x);
 		const targetY = Math.round(bounds.y);
-		node.transform.width = Math.max(1, Math.round(bounds.width));
-		node.transform.height = Math.max(1, Math.round(bounds.height));
-		this.offsetSubtree(node, targetX - baseX, targetY - baseY);
+		const width = Math.max(1, Math.round(bounds.width));
+		const height = Math.max(1, Math.round(bounds.height));
+		node.transform.width = width;
+		node.transform.height = height;
 
 		const parent = this.resolveInsertParent(parentId);
-		if (parent) parent.children.push(node);
-		else this.nodes.push(node);
+		if (parent) {
+			// bounds are in world space; the renderer applies each ancestor's
+			// rotation, so convert the centre into the parent's local frame.
+			const centre = this.worldToParentLocal(parent.id, targetX + width / 2, targetY + height / 2);
+			this.offsetSubtree(node, centre.x - width / 2 - baseX, centre.y - height / 2 - baseY);
+			parent.children.push(node);
+		} else {
+			this.offsetSubtree(node, targetX - baseX, targetY - baseY);
+			this.nodes.push(node);
+		}
 
 		this.selectNode(node.id);
 		this.touch();
@@ -1881,10 +1916,15 @@ class EditorState {
 			);
 			const targetX = Math.min(parent.transform.x + inset + cascade, maxX);
 			const targetY = Math.min(parent.transform.y + inset + cascade, maxY);
+			const centre = this.worldToParentLocal(
+				parent.id,
+				targetX + node.transform.width / 2,
+				targetY + node.transform.height / 2
+			);
 			this.offsetSubtree(
 				node,
-				targetX - node.transform.x,
-				targetY - node.transform.y
+				centre.x - node.transform.width / 2 - node.transform.x,
+				centre.y - node.transform.height / 2 - node.transform.y
 			);
 			parent.children.push(node);
 			this.selectNode(node.id);
@@ -2262,6 +2302,13 @@ class EditorState {
 				node.transform.y = parent.y + parent.height - node.transform.y - node.transform.height;
 			}
 		}
+		// A mirror also negates the rotation angle, otherwise the shape stays
+		// tilted the wrong way after the bounding box is mirrored.
+		const rotation = node.transform.rotation ?? 0;
+		if (rotation) {
+			node.transform.rotation = (((360 - (rotation % 360)) % 360) + 360) % 360;
+		}
+
 		if (axis === 'horizontal') {
 			if (node.textProps) {
 				if (node.textProps.textAlign === 'left') node.textProps.textAlign = 'right';
@@ -2270,8 +2317,54 @@ class EditorState {
 			if (node.style.gradient?.angle !== undefined) {
 				node.style.gradient.angle = (180 - node.style.gradient.angle + 360) % 360;
 			}
-		} else if (node.style.gradient?.angle !== undefined) {
-			node.style.gradient.angle = (-node.style.gradient.angle + 360) % 360;
+			if (node.lineProps) {
+				node.lineProps.startX = 100 - node.lineProps.startX;
+				node.lineProps.endX = 100 - node.lineProps.endX;
+			}
+			if (node.triangleProps) {
+				node.triangleProps.ax = 100 - node.triangleProps.ax;
+				node.triangleProps.bx = 100 - node.triangleProps.bx;
+				node.triangleProps.cx = 100 - node.triangleProps.cx;
+			}
+			if (node.concaveCornerProps) {
+				const corner = node.concaveCornerProps.corner;
+				node.concaveCornerProps.corner =
+					corner === 'topLeft'
+						? 'topRight'
+						: corner === 'topRight'
+							? 'topLeft'
+							: corner === 'bottomLeft'
+								? 'bottomRight'
+								: 'bottomLeft';
+			}
+		} else {
+			if (node.style.gradient?.angle !== undefined) {
+				node.style.gradient.angle = (-node.style.gradient.angle + 360) % 360;
+			}
+			if (node.lineProps) {
+				node.lineProps.startY = 100 - node.lineProps.startY;
+				node.lineProps.endY = 100 - node.lineProps.endY;
+			}
+			if (node.triangleProps) {
+				node.triangleProps.ay = 100 - node.triangleProps.ay;
+				node.triangleProps.by = 100 - node.triangleProps.by;
+				node.triangleProps.cy = 100 - node.triangleProps.cy;
+			}
+			if (node.concaveCornerProps) {
+				const corner = node.concaveCornerProps.corner;
+				node.concaveCornerProps.corner =
+					corner === 'topLeft'
+						? 'bottomLeft'
+						: corner === 'bottomLeft'
+							? 'topLeft'
+							: corner === 'topRight'
+								? 'bottomRight'
+								: 'topRight';
+			}
+			if (node.textProps) {
+				if (node.textProps.verticalAlign === 'top') node.textProps.verticalAlign = 'bottom';
+				else if (node.textProps.verticalAlign === 'bottom') node.textProps.verticalAlign = 'top';
+			}
 		}
 		for (const child of node.children) this.flipSubtree(child, axis, node.transform);
 	}

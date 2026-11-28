@@ -25,6 +25,39 @@ describe('Photoshop-style additions', () => {
 		expect(editor.findNode(text.id)!.textProps!.textAlign).toBe('right');
 	});
 
+	it('mirrors rotation and primitive geometry when flipping', () => {
+		editor.nodes = [];
+		editor.clearSelection();
+		const node = editor.addNodeAt('rect', { x: 100, y: 100, width: 200, height: 100 });
+		const text = editor.addNodeAt('text', { x: 350, y: 100, width: 100, height: 40 });
+		editor.updateNode(node.id, (target) => {
+			target.transform.rotation = 30;
+			target.lineProps = { startX: 20, startY: 10, endX: 80, endY: 90, thickness: 2, color: '#fff' };
+			target.triangleProps = { ax: 10, ay: 20, bx: 80, by: 30, cx: 50, cy: 90 };
+			target.concaveCornerProps = { corner: 'topLeft', color: '#fff' };
+		});
+		editor.updateNode(text.id, (target) => {
+			if (target.textProps) target.textProps.verticalAlign = 'top';
+		});
+
+		editor.setSelection([node.id, text.id]);
+		editor.flipSelection('horizontal');
+		const flipped = editor.findNode(node.id)!;
+		expect(flipped.transform.rotation).toBe(330);
+		expect(flipped.lineProps!.startX).toBe(80);
+		expect(flipped.lineProps!.endX).toBe(20);
+		expect(flipped.triangleProps!.ax).toBe(90);
+		expect(flipped.concaveCornerProps!.corner).toBe('topRight');
+
+		editor.flipSelection('vertical');
+		const flippedAgain = editor.findNode(node.id)!;
+		expect(flippedAgain.transform.rotation).toBe(30);
+		expect(flippedAgain.lineProps!.startY).toBe(90);
+		expect(flippedAgain.triangleProps!.ay).toBe(80);
+		expect(flippedAgain.concaveCornerProps!.corner).toBe('bottomRight');
+		expect(editor.findNode(text.id)!.textProps!.verticalAlign).toBe('bottom');
+	});
+
 	it('adds, toggles and clears persistent ruler guides', () => {
 		editor.addGuide('x', 100);
 		editor.addGuide('y', 200);

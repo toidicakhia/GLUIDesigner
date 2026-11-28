@@ -379,6 +379,47 @@ test.describe('Animation & Keyframe Timeline E2E', () => {
 		expect(Number(updatedVal)).not.toBe(Number(initialVal));
 	});
 
+	test('rotate handle still rotates while a scale keyframe is selected', async ({ page }) => {
+		// Draw a rectangle to animate.
+		await page.getByRole('button', { name: 'Rectangle tool' }).click();
+		const canvas = page.locator('canvas').first();
+		const box = (await canvas.boundingBox())!;
+		await page.mouse.move(box.x + 150, box.y + 150);
+		await page.mouse.down();
+		await page.mouse.move(box.x + 250, box.y + 220, { steps: 5 });
+		await page.mouse.up();
+		await page.getByRole('button', { name: 'Move tool' }).click();
+
+		// Open timeline and enable animation with scale keyframes.
+		await page
+			.getByRole('contentinfo')
+			.getByRole('button', { name: 'Toggle animation timeline' })
+			.click();
+		const timeline = page.getByRole('region', { name: 'Animation timeline' });
+		await expect(timeline).toBeVisible();
+		const animateBtn = timeline.getByRole('button', { name: 'Animate selected layer' });
+		if (await animateBtn.isVisible()) await animateBtn.click();
+		await timeline.getByRole('button', { name: 'Toggle property tracks' }).click();
+
+		const scaleKeyframe = timeline.locator('button[aria-label*="Scale keyframe at"]').first();
+		await expect(scaleKeyframe).toBeVisible();
+		await scaleKeyframe.click();
+
+		// Drag the rotate handle above the node (22 world px above its top edge).
+		const rotationInput = page
+			.getByRole('complementary')
+			.last()
+			.getByRole('spinbutton', { name: 'Rotation angle in degrees' });
+		await expect(rotationInput).toHaveValue('0');
+		const handleX = box.x + 200;
+		const handleY = box.y + 128;
+		await page.mouse.move(handleX, handleY);
+		await page.mouse.down();
+		await page.mouse.move(handleX + 60, handleY - 40, { steps: 5 });
+		await page.mouse.up();
+		expect(Number(await rotationInput.inputValue())).not.toBe(0);
+	});
+
 	test('Space with the timeline open plays animation without arming canvas pan', async ({ page }) => {
 		await page
 			.getByRole('contentinfo')

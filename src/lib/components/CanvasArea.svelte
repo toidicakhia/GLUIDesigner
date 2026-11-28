@@ -780,9 +780,10 @@
 					? (Math.atan2(worldY - centre.y, worldX - centre.x) * 180) / Math.PI
 					: 0;
 				dragTargets = collectSnapTargets([selected]);
-				// Check if this selected node has an active scale keyframe selected
+				// A selected scale keyframe only drives resize handles; the
+				// rotate handle must keep rotating the node itself.
 				const kf = editor.selectedKeyframe;
-				if (kf && kf.nodeId === selected.id && kf.property === 'scale') {
+				if (hit.handle !== 'rotate' && kf && kf.nodeId === selected.id && kf.property === 'scale') {
 					const track = selected.animation?.tracks?.scale;
 					const item = track?.find((t) => t.id === kf.id);
 					if (item) {
