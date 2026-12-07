@@ -4,9 +4,9 @@ import path from 'path'
 import { defineConfig } from 'vite'
 
 // https://vite.dev/config/
-// GitHub Pages serves project sites from /<repo>/, so the Pages workflow
-// sets VITE_BASE_PATH=/GLUIDesigner/. Local dev and the rsync deploy keep
-// the root base (/).
+// This repo's GitHub Pages custom domain serves the app at the domain root
+// (https://ui.bloomprojects.indevs.in/), so the Pages workflow keeps the
+// root base (/), same as local dev and the rsync deploy.
 export default defineConfig({
   base: process.env.VITE_BASE_PATH || '/',
   plugins: [svelte(), tailwindcss()],

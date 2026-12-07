@@ -31,9 +31,12 @@ jobs:
         run: bun install --frozen-lockfile
 
       - name: Build
+        # The Pages custom domain serves this repo at the domain root
+        # (https://ui.bloomprojects.indevs.in/), so asset paths must be
+        # root-based rather than under /<repo>/.
         run: bun run build
         env:
-          VITE_BASE_PATH: /${{ github.event.repository.name }}/
+          VITE_BASE_PATH: /
 
       - uses: actions/configure-pages@v5
 
