@@ -271,6 +271,11 @@ describe('Editor Store Core State & Operations', () => {
 			editor.moveSelectedBy(50, 50);
 			expect(editor.findNode(child.id)?.transform.x).toBe(initialChildX);
 
+			// Canvas context actions target the locked ancestor: the child
+			// cannot unlock itself, but the parent that owns the lock can.
+			expect(editor.lockedAncestorOf(child.id)?.id).toBe(parent.id);
+			expect(editor.lockedAncestorOf(parent.id)?.id).toBe(parent.id);
+
 			// Child cannot unlock itself while parent is locked
 			editor.updateNode(child.id, (n) => {
 				n.locked = false;

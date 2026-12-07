@@ -1534,14 +1534,9 @@
 								checked={selected.animation?.enabled ?? false}
 								aria-label="Enable animation"
 								onCheckedChange={(checked) => {
-									if (!selected.animation) {
-										update(
-											(node) =>
-												(node.animation = createAnimation({ enabled: checked }))
-										);
-										return;
-									}
-									updateAnimation((animation) => (animation.enabled = checked));
+									updateAnimation((animation) => {
+										animation.enabled = checked;
+									});
 								}}
 							/>
 						</div>
@@ -3356,6 +3351,12 @@
 										list="font-family-datalist"
 										placeholder="e.g. Arial, Segoe UI, Roboto..."
 										onchange={(e) => handleCustomFontSubmit(e.currentTarget.value)}
+										onkeydown={(e) => {
+											if (e.key === 'Enter') {
+												e.preventDefault();
+												handleCustomFontSubmit(e.currentTarget.value);
+											}
+										}}
 										class="h-8 font-mono text-xs"
 										aria-label="Custom font name"
 									/>

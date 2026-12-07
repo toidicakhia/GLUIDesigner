@@ -139,6 +139,35 @@ describe('Canvas Image Cache & Export (imageCache.ts, exportImage.ts)', () => {
 		expect(hitHandleBr.handle).toBe('br');
 	});
 
+	it('hitTest excludes locked nodes by default but can include them for context menus', () => {
+		const renderer = new CanvasRenderer({} as CanvasRenderingContext2D);
+
+		const locked = createNode('rect');
+		locked.transform = { x: 100, y: 100, width: 80, height: 40, rotation: 0 };
+		locked.locked = true;
+
+		// Ordinary picking keeps locked layers unselectable on the canvas.
+		expect(renderer.hitTest([locked], null, 140, 120, 1).node).toBeNull();
+
+		// Context-menu picking can still identify the locked layer so the
+		// user has a canvas path to its Unlock action.
+		expect(
+			renderer.hitTest([locked], null, 140, 120, 1, undefined, { includeLocked: true }).node?.id
+		).toBe(locked.id);
+
+		const parent = createNode('frame');
+		parent.transform = { x: 50, y: 50, width: 300, height: 200, rotation: 0 };
+		parent.locked = true;
+		const child = createNode('rect');
+		child.transform = { x: 100, y: 100, width: 80, height: 40, rotation: 0 };
+		parent.children = [child];
+
+		expect(renderer.hitTest([parent], null, 140, 120, 1).node).toBeNull();
+		expect(
+			renderer.hitTest([parent], null, 140, 120, 1, undefined, { includeLocked: true }).node?.id
+		).toBe(child.id);
+	});
+
 	it('hides handles and detects hit properly when ancestor has rotation', () => {
 		const mockCtx = {} as CanvasRenderingContext2D;
 		const renderer = new CanvasRenderer(mockCtx);

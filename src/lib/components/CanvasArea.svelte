@@ -612,12 +612,19 @@
 			{
 				timeMs: editor.playhead,
 				active: editor.animationActive,
-			}
+			},
+			// Right-click must also find locked layers; otherwise locking a
+			// layer makes its own Unlock context item unreachable from canvas.
+			{ includeLocked: true }
 		);
 		const targetNode = hit.node ? editor.resolveGroupClickTarget(hit.node) : null;
-		if (targetNode) {
-			if (!editor.selectedIds.includes(targetNode.id)) {
-				editor.selectNode(targetNode.id);
+		const selectionTarget =
+			targetNode && editor.isNodeLocked(targetNode)
+				? (editor.lockedAncestorOf(targetNode) ?? targetNode)
+				: targetNode;
+		if (selectionTarget) {
+			if (!editor.selectedIds.includes(selectionTarget.id)) {
+				editor.selectNode(selectionTarget.id);
 			}
 		} else {
 			editor.clearSelection();
@@ -1025,7 +1032,13 @@
 		}
 
 		if (activeHandle && !editor.isNodeLocked(selected)) {
-			if (dragKeyframeTarget && dragKeyframeTarget.nodeId === selected.id && dragKeyframeTarget.property === 'scale' && dragKeyframeTarget.idScale) {
+			if (
+				activeHandle !== 'rotate' &&
+				dragKeyframeTarget &&
+				dragKeyframeTarget.nodeId === selected.id &&
+				dragKeyframeTarget.property === 'scale' &&
+				dragKeyframeTarget.idScale
+			) {
 				let effectiveRatio = 1;
 				const hasX = activeHandle.includes('r') || activeHandle.includes('l');
 				const hasY = activeHandle.includes('b') || activeHandle.includes('t');

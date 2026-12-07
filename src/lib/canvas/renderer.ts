@@ -1934,7 +1934,8 @@ export class CanvasRenderer {
 		worldX: number,
 		worldY: number,
 		zoom: number,
-		animation?: AnimationContext
+		animation?: AnimationContext,
+		options?: { includeLocked?: boolean }
 	): HitResult {
 		// Helper to transform world coords (px, py) to node's local coords by undoing anim and rotation
 		const toLocalCoords = (
@@ -2047,7 +2048,10 @@ export class CanvasRenderer {
 			py: number,
 			inheritedAlpha = 1
 		): UINode | null => {
-			if (!node.visible || node.locked) return null;
+			// Locked nodes are invisible to ordinary picking so they cannot be
+			// accidentally moved. Context menus opt into locked hits so a user
+			// can select a locked layer on the canvas and unlock it there.
+			if (!node.visible || (node.locked && !options?.includeLocked)) return null;
 
 			const anim = node.animation
 				? animationTransform(

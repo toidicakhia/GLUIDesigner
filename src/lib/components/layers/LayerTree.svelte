@@ -117,7 +117,10 @@
 	}
 
 	function cancelRename() {
+		// Clear the id first so the blur that follows Escape does not commit the
+		// cancelled value (commitRename no-ops when renamingId is null).
 		renamingId = null;
+		renameValue = '';
 	}
 
 	function focusRename(node: HTMLInputElement) {

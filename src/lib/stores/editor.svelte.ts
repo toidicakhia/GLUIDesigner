@@ -1555,6 +1555,24 @@ class EditorState {
 		return this.hasLockedAncestor(id);
 	}
 
+	/**
+	 * The nearest ancestor (or the node itself) that carries the lock flag.
+	 * A child of a locked container cannot unlock itself, so canvas context
+	 * actions need to target this ancestor instead of the hit child.
+	 */
+	lockedAncestorOf(nodeOrId: string | UINode): UINode | null {
+		const id = typeof nodeOrId === 'string' ? nodeOrId : nodeOrId.id;
+		const node = typeof nodeOrId === 'string' ? this.findNode(nodeOrId) : nodeOrId;
+		if (!node) return null;
+		if (node.locked) return node;
+		let location = this.findParent(id);
+		while (location?.parent) {
+			if (location.parent.locked) return location.parent;
+			location = this.findParent(location.parent.id);
+		}
+		return null;
+	}
+
 	setNodeLocked(id: string, locked: boolean) {
 		const node = this.findNode(id);
 		if (!node) return;
