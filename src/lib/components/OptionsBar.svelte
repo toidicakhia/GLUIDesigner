@@ -4,6 +4,7 @@
 	import type { EditorTool, GuiScale } from '$lib/types/schema';
 	import Button from '$lib/components/ui/button/button.svelte';
 	import Input from '$lib/components/ui/input/input.svelte';
+	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
 	import {
 		AlignCenterHorizontal,
 		AlignCenterVertical,
@@ -28,6 +29,7 @@
 		Lock,
 		Magnet,
 		Maximize2,
+		MoreHorizontal,
 		MousePointer2,
 	Pipette,
 		Ruler,
@@ -152,6 +154,29 @@
 	function setGuiScale(scale: GuiScale) {
 		editor.setGuiScale(scale);
 	}
+
+	// Overflow menu entries mirroring the toolbar actions that are hidden
+	// below the 2xl breakpoint, so they stay reachable on narrower windows.
+	const overflowAlignItems = $derived([
+		{ label: 'Align left', shortcut: '', disabled: !hasSelection, run: () => editor.alignSelection('left') },
+		{ label: 'Align horizontal center', shortcut: '', disabled: !hasSelection, run: () => editor.alignSelection('center') },
+		{ label: 'Align right', shortcut: '', disabled: !hasSelection, run: () => editor.alignSelection('right') },
+		{ label: 'Align top', shortcut: '', disabled: !hasSelection, run: () => editor.alignSelection(undefined, 'top') },
+		{ label: 'Align vertical center', shortcut: '', disabled: !hasSelection, run: () => editor.alignSelection(undefined, 'middle') },
+		{ label: 'Align bottom', shortcut: '', disabled: !hasSelection, run: () => editor.alignSelection(undefined, 'bottom') },
+		{ label: 'Distribute horizontally', shortcut: '', disabled: selectedCount < 3, run: () => editor.distributeSelection('horizontal') },
+		{ label: 'Distribute vertically', shortcut: '', disabled: selectedCount < 3, run: () => editor.distributeSelection('vertical') },
+	]);
+	const overflowLayerItems = $derived([
+		{ label: 'Group layers', shortcut: 'Ctrl+G', disabled: !hasSelection, run: () => editor.groupSelected() },
+		{ label: 'Ungroup layers', shortcut: 'Ctrl+Shift+G', disabled: !canUngroup, run: () => editor.ungroupSelected() },
+		{ label: isAllLocked ? 'Unlock layers' : 'Lock layers', shortcut: 'Ctrl+L', disabled: !hasSelection, run: () => editor.toggleSelectionLock() },
+		{ label: isAllVisible ? 'Hide layers' : 'Show layers', shortcut: '', disabled: !hasSelection, run: () => editor.toggleSelectionVisibility() },
+		{ label: 'Bring to front', shortcut: 'Ctrl+Shift+]', disabled: !hasSelection, run: () => editor.orderSelection('front') },
+		{ label: 'Bring forward', shortcut: 'Ctrl+]', disabled: !hasSelection, run: () => editor.orderSelection('forward') },
+		{ label: 'Send backward', shortcut: 'Ctrl+[', disabled: !hasSelection, run: () => editor.orderSelection('backward') },
+		{ label: 'Send to back', shortcut: 'Ctrl+Shift+[', disabled: !hasSelection, run: () => editor.orderSelection('back') },
+	]);
 
 	function zoomIn() {
 		window.dispatchEvent(new CustomEvent('gl-ui:zoom-in'));
@@ -336,6 +361,58 @@
 				<SendToBack class="size-3.5" />
 			</Button>
 		</div>
+
+		<!-- Overflow: same actions as the groups above, for narrower windows -->
+		<DropdownMenu.Root>
+			<DropdownMenu.Trigger>
+				{#snippet child({ props })}
+					<Button
+						{...props}
+						variant="ghost"
+						size="icon-xs"
+						class={iconButton(false, '2xl:hidden')}
+						title="More actions"
+						aria-label="More actions"
+					>
+						<MoreHorizontal class="size-3.5" />
+					</Button>
+				{/snippet}
+			</DropdownMenu.Trigger>
+			<DropdownMenu.Content
+				align="start"
+				sideOffset={4}
+				class="ps-menu-surface !w-auto outline-none ring-0"
+			>
+				<DropdownMenu.Label class="px-2 pb-0.5 pt-1 text-[9px] font-medium uppercase tracking-wider text-ps-muted">
+					Align &amp; distribute
+				</DropdownMenu.Label>
+				{#each overflowAlignItems as item (item.label)}
+					<DropdownMenu.Item
+						disabled={item.disabled}
+						class="ps-menu-item text-[11px]"
+						onSelect={() => item.run()}
+					>
+						<span class="truncate">{item.label}</span>
+					</DropdownMenu.Item>
+				{/each}
+				<DropdownMenu.Separator class="bg-ps-border" />
+				<DropdownMenu.Label class="px-2 pb-0.5 pt-1 text-[9px] font-medium uppercase tracking-wider text-ps-muted">
+					Layers
+				</DropdownMenu.Label>
+				{#each overflowLayerItems as item (item.label)}
+					<DropdownMenu.Item
+						disabled={item.disabled}
+						class="ps-menu-item text-[11px]"
+						onSelect={() => item.run()}
+					>
+						<span class="truncate">{item.label}</span>
+						{#if item.shortcut}
+							<DropdownMenu.Shortcut class="ps-menu-shortcut text-[10px]">{item.shortcut}</DropdownMenu.Shortcut>
+						{/if}
+					</DropdownMenu.Item>
+				{/each}
+			</DropdownMenu.Content>
+		</DropdownMenu.Root>
 
 		<div class="ps-divider hidden xl:block"></div>
 

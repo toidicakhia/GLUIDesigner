@@ -1,7 +1,21 @@
 import { editor } from '$lib/stores/editor.svelte';
-import { generateKotlinNanoVG } from '$lib/codegen/kotlinNanoVG';
-import { generateVanillaMinecraft } from '$lib/codegen/vanillaOpenGL';
-import { renderScreenPng } from '$lib/canvas/exportImage';
+
+// Code generators and the PNG renderer are loaded lazily so they stay out
+// of the initial bundle; they are only needed when the user exports.
+async function loadKotlinGenerator() {
+	const { generateKotlinNanoVG } = await import('$lib/codegen/kotlinNanoVG');
+	return generateKotlinNanoVG;
+}
+
+async function loadVanillaGenerator() {
+	const { generateVanillaMinecraft } = await import('$lib/codegen/vanillaOpenGL');
+	return generateVanillaMinecraft;
+}
+
+async function loadPngRenderer() {
+	const { renderScreenPng } = await import('$lib/canvas/exportImage');
+	return renderScreenPng;
+}
 
 export function getExportFileName(format: 'kotlin' | 'vanilla' | 'json' | 'png'): string {
 	const base =
@@ -32,12 +46,14 @@ export function exportDocumentJson() {
 	downloadBlob(content, getExportFileName('json'), 'application/json');
 }
 
-export function exportKotlinFile() {
+export async function exportKotlinFile(): Promise<void> {
+	const generateKotlinNanoVG = await loadKotlinGenerator();
 	const code = generateKotlinNanoVG(editor.nodes);
 	downloadBlob(code, getExportFileName('kotlin'), 'text/x-kotlin;charset=utf-8');
 }
 
-export function exportJavaFile() {
+export async function exportJavaFile(): Promise<void> {
+	const generateVanillaMinecraft = await loadVanillaGenerator();
 	const code = generateVanillaMinecraft(editor.nodes);
 	downloadBlob(code, getExportFileName('vanilla'), 'text/x-java;charset=utf-8');
 }
@@ -45,6 +61,7 @@ export function exportJavaFile() {
 export async function exportPngFile(): Promise<boolean> {
 	if (typeof document === 'undefined') return false;
 	try {
+		const renderScreenPng = await loadPngRenderer();
 		const screen = editor.scaledResolution;
 		const url = await renderScreenPng(
 			editor.nodes,
@@ -68,6 +85,7 @@ export async function exportPngFile(): Promise<boolean> {
 /** Exports every top-level frame/panel as its own 2x PNG. */
 export async function exportAllFramesPng(): Promise<number> {
 	if (typeof document === 'undefined') return 0;
+	const renderScreenPng = await loadPngRenderer();
 	const frames = editor.nodes.filter(
 		(node) => node.visible && (node.type === 'frame' || node.type === 'panel')
 	);

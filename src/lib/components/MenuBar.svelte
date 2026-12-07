@@ -157,8 +157,8 @@
 					kind: 'submenu',
 					label: 'Export to file',
 					items: [
-						{ kind: 'action', label: 'Kotlin screen (.kt)', run: exportKotlinFile },
-						{ kind: 'action', label: 'Java GuiScreen (.java)', run: exportJavaFile },
+						{ kind: 'action', label: 'Kotlin screen (.kt)', run: () => void exportKotlinFile() },
+						{ kind: 'action', label: 'Java GuiScreen (.java)', run: () => void exportJavaFile() },
 						{ kind: 'action', label: 'Document JSON (.json)', run: exportDocumentJson },
 						{ kind: 'action', label: 'Rendered PNG (.png)', run: () => void exportPngFile() },
 						{ kind: 'action', label: 'All frames as PNG (batch)', run: () => void exportAllFramesPng() },

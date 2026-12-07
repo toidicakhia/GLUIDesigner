@@ -1,5 +1,14 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	// Dialogs and the timeline load on demand so their code (and the code
+	// generators behind Export) stays out of the initial bundle.
+	const ExportModal = () => import('$lib/components/ExportModal.svelte');
+	const ImportDialog = () => import('$lib/components/ImportDialog.svelte');
+	const ShortcutsDialog = () => import('$lib/components/ShortcutsDialog.svelte');
+	const CommandPalette = () => import('$lib/components/CommandPalette.svelte');
+	const ConfirmDialog = () => import('$lib/components/ConfirmDialog.svelte');
+	const RenameDocumentDialog = () => import('$lib/components/RenameDocumentDialog.svelte');
+	const TimelinePanel = () => import('$lib/components/TimelinePanel.svelte');
 	import MenuBar from '$lib/components/MenuBar.svelte';
 	import OptionsBar from '$lib/components/OptionsBar.svelte';
 	import ToolRail from '$lib/components/ToolRail.svelte';
@@ -9,13 +18,6 @@
 	import RightSidebar from '$lib/components/RightSidebar.svelte';
 	import BackgroundSection from '$lib/components/inspector/BackgroundSection.svelte';
 	import StatusBar from '$lib/components/StatusBar.svelte';
-	import TimelinePanel from '$lib/components/TimelinePanel.svelte';
-	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
-	import RenameDocumentDialog from '$lib/components/RenameDocumentDialog.svelte';
-	import ExportModal from '$lib/components/ExportModal.svelte';
-	import ImportDialog from '$lib/components/ImportDialog.svelte';
-	import ShortcutsDialog from '$lib/components/ShortcutsDialog.svelte';
-	import CommandPalette from '$lib/components/CommandPalette.svelte';
 	import { editor } from '$lib/stores/editor.svelte';
 	import { theme } from '$lib/stores/theme.svelte';
 	import { fontManager } from '$lib/stores/fonts.svelte';
@@ -224,15 +226,35 @@
 				<CanvasArea />
 			</div>
 			{#if editor.timelineOpen && !editor.previewMode}
-				<TimelinePanel />
+				{#await TimelinePanel()}<!-- loading -->{:then module}
+						<module.default />
+				{/await}
 			{/if}
 		</main>
 
 		{#if hasDock && !editor.previewMode}
+			<!-- Narrow windows: the dock floats over the canvas instead of
+			     permanently stealing its width. Under 900px (arbitrary
+			     variant, since the dock layout has no Tailwind breakpoint)
+			     it becomes a right-anchored overlay with a close button. -->
 			<aside
-				class="flex w-80 shrink-0 flex-col border-l border-ps-border bg-ps-panel"
+				class="flex w-80 shrink-0 flex-col border-l border-ps-border bg-ps-panel max-[900px]:fixed max-[900px]:top-16 max-[900px]:bottom-0 max-[900px]:right-0 max-[900px]:z-40 max-[900px]:shadow-[var(--ps-shadow)] max-[900px]:w-[min(320px,92vw)]"
 				aria-label="Panels"
 			>
+				<div class="hidden shrink-0 items-center justify-between border-b border-ps-border px-2.5 py-1.5 max-[900px]:flex">
+					<span class="text-[11px] font-medium text-ps-text">Panels</span>
+					<button
+						type="button"
+						onclick={() => {
+							editor.showLeftSidebar = false;
+							editor.showRightSidebar = false;
+						}}
+						class="flex size-5 items-center justify-center rounded-md text-ps-muted transition-colors hover:bg-ps-hover hover:text-ps-text"
+						aria-label="Close panels"
+					>
+						<X class="size-3.5" />
+					</button>
+				</div>
 				{#if editor.showLeftSidebar}
 					<div
 						class="flex min-h-0 flex-col {editor.showRightSidebar
@@ -295,43 +317,75 @@
 	</div>
 {/if}
 
-<ConfirmDialog
-	bind:open={isNewOpen}
-	title="New document?"
-	description="This starts a blank document named Untitled UI. Your current work can be restored with undo."
-	confirmLabel="New document"
-	destructive
-	onconfirm={() => editor.newDocumentTab()}
-/>
-<ConfirmDialog
-	bind:open={isClearOpen}
-	title="Clear canvas?"
-	description="This removes every element but keeps the document name and settings. You can undo it."
-	confirmLabel="Clear canvas"
-	destructive
-	onconfirm={() => editor.clearNodes()}
-/>
-<ConfirmDialog
-	bind:open={isResetOpen}
-	title="Reset to starter template?"
-	description="This replaces the current canvas with the default Modern Client Watermark template. You can undo it."
-	confirmLabel="Reset template"
-	destructive
-	onconfirm={resetToTemplate}
-/>
-<ExportModal open={isExportOpen} onClose={() => (isExportOpen = false)} />
-<RenameDocumentDialog
-	bind:open={isRenameOpen}
-	name={editor.documentName}
-	onRename={(name) => editor.renameDocument(name)}
-/>
-<ImportDialog bind:open={isImportOpen} />
-<ShortcutsDialog bind:open={isShortcutsOpen} />
-<CommandPalette
-	bind:open={isCommandOpen}
-	onImport={() => (isImportOpen = true)}
-	onExport={() => (isExportOpen = true)}
-/>
+{#if isNewOpen}
+	{#await ConfirmDialog()}<!-- loading -->{:then module}
+		<module.default
+			bind:open={isNewOpen}
+			title="New document?"
+			description="This starts a blank document named Untitled UI. Your current work can be restored with undo."
+			confirmLabel="New document"
+			destructive
+			onconfirm={() => editor.newDocumentTab()}
+		/>
+	{/await}
+{/if}
+{#if isClearOpen}
+	{#await ConfirmDialog()}<!-- loading -->{:then module}
+		<module.default
+			bind:open={isClearOpen}
+			title="Clear canvas?"
+			description="This removes every element but keeps the document name and settings. You can undo it."
+			confirmLabel="Clear canvas"
+			destructive
+			onconfirm={() => editor.clearNodes()}
+		/>
+	{/await}
+{/if}
+{#if isResetOpen}
+	{#await ConfirmDialog()}<!-- loading -->{:then module}
+		<module.default
+			bind:open={isResetOpen}
+			title="Reset to starter template?"
+			description="This replaces the current canvas with the default Modern Client Watermark template. You can undo it."
+			confirmLabel="Reset template"
+			destructive
+			onconfirm={resetToTemplate}
+		/>
+	{/await}
+{/if}
+{#if isExportOpen}
+	{#await ExportModal()}<!-- loading -->{:then module}
+		<module.default open={isExportOpen} onClose={() => (isExportOpen = false)} />
+	{/await}
+{/if}
+{#if isRenameOpen}
+	{#await RenameDocumentDialog()}<!-- loading -->{:then module}
+		<module.default
+			bind:open={isRenameOpen}
+			name={editor.documentName}
+			onRename={(name) => editor.renameDocument(name)}
+		/>
+	{/await}
+{/if}
+{#if isImportOpen}
+	{#await ImportDialog()}<!-- loading -->{:then module}
+		<module.default bind:open={isImportOpen} />
+	{/await}
+{/if}
+{#if isShortcutsOpen}
+	{#await ShortcutsDialog()}<!-- loading -->{:then module}
+		<module.default bind:open={isShortcutsOpen} />
+	{/await}
+{/if}
+{#if isCommandOpen}
+	{#await CommandPalette()}<!-- loading -->{:then module}
+		<module.default
+			bind:open={isCommandOpen}
+			onImport={() => (isImportOpen = true)}
+			onExport={() => (isExportOpen = true)}
+		/>
+	{/await}
+{/if}
 
 {#if editor.showHistoryPanel}
 	<div class="fixed right-4 top-12 z-40 w-72 rounded-lg border border-border bg-card p-3 shadow-xl">
