@@ -120,6 +120,12 @@
 
 		const findVal = (prop: 'x' | 'y' | 'scale' | 'opacity' | 'rotation') => {
 			if (activeKeyframe.property === prop) return kfItem.value;
+			// Rotation is the exception: the canvas rotate handle always writes
+			// transform.rotation, even while another property's keyframe at the
+			// same timestamp is selected (see CanvasArea). Borrowing the
+			// rotation keyframe here would hide that authored rotation behind
+			// the keyframe value, so only a selected rotation keyframe overrides.
+			if (prop === 'rotation') return undefined;
 			const match = tracks[prop]?.find((t) => Math.abs(t.time - kfTime) <= 5);
 			return match?.value;
 		};
@@ -948,20 +954,14 @@
 								value={Math.round(keyframeDisplayValues?.rotation ?? selected.transform.rotation ?? 0)}
 								onchange={(e) => {
 									const val = parseFloat(e.currentTarget.value) || 0;
-									if (activeKeyframe) {
-										const anim = selected.animation;
-										const kfItem = anim?.tracks?.[activeKeyframe.property]?.find((t) => t.id === activeKeyframe.id);
-										if (kfItem) {
-											const kfTime = kfItem.time;
-											let targetKfId = activeKeyframe.property === 'rotation' ? activeKeyframe.id : undefined;
-											if (!targetKfId && anim?.tracks?.rotation) {
-												targetKfId = anim.tracks.rotation.find((t) => Math.abs(t.time - kfTime) <= 5)?.id;
-											}
-											if (targetKfId) {
-												editor.updateKeyframe(selected.id, 'rotation', targetKfId, { value: Math.round(val) });
-												return;
-											}
-										}
+									// Only a selected rotation keyframe captures this field;
+									// with any other keyframe selected, Rot edits the
+									// authored transform, matching the canvas rotate handle.
+									if (activeKeyframe?.property === 'rotation') {
+										editor.updateKeyframe(selected.id, 'rotation', activeKeyframe.id, {
+											value: Math.round(val),
+										});
+										return;
 									}
 									update((node) => {
 										node.transform.rotation = val;
