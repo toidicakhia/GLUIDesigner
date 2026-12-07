@@ -1099,6 +1099,10 @@
 									<Input type="number" min="0" max="500" value={selected.style.mask.inset} onchange={(e) => update((node) => { if (node.style.mask) node.style.mask.inset = Math.min(500, Math.max(0, parseFloat(e.currentTarget.value) || 0)); })} class="h-8 font-mono text-xs" aria-label="Mask inset" />
 								</label>
 							</div>
+							<label class="block space-y-1">
+								<span class="block text-[10px] text-muted-foreground">Feather</span>
+								<Input type="number" min="0" max="100" value={selected.style.mask.feather ?? 0} onchange={(e) => update((node) => { if (node.style.mask) node.style.mask.feather = Math.min(100, Math.max(0, parseFloat(e.currentTarget.value) || 0)); })} class="h-8 font-mono text-xs" aria-label="Mask feather" />
+							</label>
 						{/if}
 					</div>
 				</InspectorSection>

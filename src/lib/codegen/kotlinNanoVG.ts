@@ -1218,7 +1218,7 @@ export function generateKotlinNanoVG(nodes: UINode[]): string {
 		}
 
 		if (node.style.mask?.enabled) {
-			lines.push(`${p}// Reveal mask (${node.style.mask.shape}, inset ${node.style.mask.inset}px) is preview-only.`);
+			lines.push(`${p}// Reveal mask (${node.style.mask.shape}, inset ${node.style.mask.inset}px, feather ${node.style.mask.feather ?? 0}px) is preview-only.`);
 		}
 		if (node.clipContent && node.children.length > 0 && activeClip) {
 			lines.push(`${p}// Clip children to this container.`);

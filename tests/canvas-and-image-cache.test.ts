@@ -168,6 +168,26 @@ describe('Canvas Image Cache & Export (imageCache.ts, exportImage.ts)', () => {
 		).toBe(child.id);
 	});
 
+	it('hitTest softens the mask edge when feather is set', () => {
+		const renderer = new CanvasRenderer({} as CanvasRenderingContext2D);
+
+		const node = createNode('rect');
+		node.transform = { x: 100, y: 100, width: 80, height: 40, rotation: 0 };
+		node.style.mask = { enabled: true, shape: 'rect', inset: 0, feather: 20 };
+
+		// Hard edge at x=100: the feather band starts 10px outside it.
+		// Centre (140, 120) is fully visible, the edge itself is half faded,
+		// and 10px outside the edge the mask has fully faded away.
+		expect(renderer.hitTest([node], null, 140, 120, 1).node?.id).toBe(node.id);
+		expect(renderer.hitTest([node], null, 100, 120, 1).node?.id).toBe(node.id);
+		expect(renderer.hitTest([node], null, 90, 120, 1).node).toBeNull();
+
+		// Without feather the hard clip rejects anything outside the inset.
+		node.style.mask.feather = 0;
+		expect(renderer.hitTest([node], null, 100, 120, 1).node?.id).toBe(node.id);
+		expect(renderer.hitTest([node], null, 99, 120, 1).node).toBeNull();
+	});
+
 	it('hides handles and detects hit properly when ancestor has rotation', () => {
 		const mockCtx = {} as CanvasRenderingContext2D;
 		const renderer = new CanvasRenderer(mockCtx);

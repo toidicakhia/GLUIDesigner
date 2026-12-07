@@ -99,7 +99,7 @@ describe('Photoshop-style additions', () => {
 		expect(node.textProps!.letterSpacing).toBe(-20);
 		expect(node.textProps!.verticalAlign).toBe('top');
 		expect(node.style.blendMode).toBe('multiply');
-		expect(node.style.mask).toMatchObject({ enabled: true, shape: 'ellipse', inset: 12 });
+		expect(node.style.mask).toMatchObject({ enabled: true, shape: 'ellipse', inset: 12, feather: 5 });
 	});
 
 	it('keeps multiple document tabs and switches between them', () => {

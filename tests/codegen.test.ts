@@ -162,6 +162,24 @@ describe('Fidelity Analysis (fidelity.ts)', () => {
 		expect(issues.some((i) => i.losses.includes('rotation is not emitted'))).toBe(true);
 	});
 
+	it('warns about reveal masks and feather in codegen fidelity', () => {
+		const masked = createNode('panel');
+		masked.style.mask = { enabled: true, shape: 'rect', inset: 10, feather: 8 };
+
+		const kotlin = generateKotlinNanoVG([masked]);
+		expect(kotlin).toContain('feather 8px');
+
+		const vanilla = generateVanillaMinecraft([masked]);
+		expect(vanilla).toContain('feather 8px');
+
+		const kotlinIssues = analyzeFidelity([masked], 'kotlin');
+		expect(kotlinIssues.some((i) => i.losses.includes('reveal mask is preview-only'))).toBe(true);
+		expect(kotlinIssues.some((i) => i.losses.includes('mask feather is preview-only'))).toBe(true);
+
+		const vanillaIssues = analyzeFidelity([masked], 'vanilla');
+		expect(vanillaIssues.some((i) => i.losses.includes('mask feather is preview-only'))).toBe(true);
+	});
+
 	it('warns about anchors that are not emitted', () => {
 		const anchored = createNode('panel');
 		anchored.anchors = { horizontal: 'center', vertical: 'middle' };

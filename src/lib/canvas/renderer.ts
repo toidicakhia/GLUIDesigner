@@ -509,6 +509,171 @@ export class CanvasRenderer {
 		const alpha = clamp01(inheritedAlpha * clamp01(style.opacity) * (anim?.alpha ?? 1));
 		if (alpha <= 0.001) return;
 
+		ctx.save();
+		ctx.globalAlpha = alpha;
+		if (style.blendMode && style.blendMode !== 'normal') {
+			ctx.globalCompositeOperation = style.blendMode;
+		}
+
+		this.applyNodeTransform(node, animation);
+
+		// A mask with feather softens the clip edge, which ctx.clip() cannot
+		// do, so the subtree is rendered into an offscreen layer and
+		// composited back through a blurred alpha mask. Falls back to the
+		// hard clip when an offscreen canvas is unavailable.
+		const mask = node.style.mask;
+		const feather = mask?.enabled ? Math.max(0, Math.min(mask.feather ?? 0, 100)) : 0;
+		const feathered =
+			feather > 0 && this.renderWithFeatheredMask(node, feather, animation);
+		if (!feathered) {
+			if (mask?.enabled) this.clipToMask(node);
+			this.drawSubtreeBody(node, alpha, animation);
+		}
+		ctx.restore();
+	}
+
+	private clipToMask(node: UINode) {
+		const { ctx } = this;
+		this.traceMaskPath(ctx, node);
+		ctx.clip();
+	}
+
+	private traceMaskPath(ctx: CanvasRenderingContext2D, node: UINode) {
+		const mask = node.style.mask;
+		if (!mask?.enabled) return;
+		const { x, y, width, height } = node.transform;
+		const inset = Math.max(
+			0,
+			Math.min(mask.inset ?? 0, Math.min(width, height) / 2)
+		);
+		ctx.beginPath();
+		if (mask.shape === 'ellipse') {
+			ctx.ellipse(
+				x + width / 2,
+				y + height / 2,
+				Math.max(1, width / 2 - inset),
+				Math.max(1, height / 2 - inset),
+				0,
+				0,
+				Math.PI * 2
+			);
+		} else {
+			ctx.rect(
+				x + inset,
+				y + inset,
+				Math.max(1, width - inset * 2),
+				Math.max(1, height - inset * 2)
+			);
+		}
+	}
+
+	/**
+	 * Renders the node subtree into an offscreen layer and composites it
+	 * back with the mask edge softened by `feather` GUI pixels. The layer
+	 * reproduces the current transform, so drawing commands are identical
+	 * to the hard-clip path; only the alpha along the mask edge differs.
+	 * Returns false (hard clip fallback) when no layer can be created.
+	 */
+	private renderWithFeatheredMask(
+		node: UINode,
+		feather: number,
+		animation: AnimationContext | undefined
+	): boolean {
+		const { ctx } = this;
+		if (typeof document === 'undefined' || typeof ctx.getTransform !== 'function') {
+			return false;
+		}
+
+		let layer: HTMLCanvasElement;
+		try {
+			layer = document.createElement('canvas');
+		} catch {
+			return false;
+		}
+		if (!layer || typeof layer.getContext !== 'function') return false;
+
+		const { x, y, width, height } = node.transform;
+		const matrix = ctx.getTransform();
+		const scale = Math.max(
+			Math.hypot(matrix.a, matrix.b),
+			Math.hypot(matrix.c, matrix.d),
+			0.01
+		);
+		// Pad by the feather so the soft edge is not cut off at the layer bounds.
+		const pad = feather + 2;
+		const corners: Array<[number, number]> = [
+			[x - pad, y - pad],
+			[x + width + pad, y - pad],
+			[x - pad, y + height + pad],
+			[x + width + pad, y + height + pad],
+		].map(([cx, cy]) => [
+			matrix.a * cx + matrix.c * cy + matrix.e,
+			matrix.b * cx + matrix.d * cy + matrix.f,
+		]);
+		const minX = Math.floor(Math.min(...corners.map((corner) => corner[0])));
+		const minY = Math.floor(Math.min(...corners.map((corner) => corner[1])));
+		const maxX = Math.ceil(Math.max(...corners.map((corner) => corner[0])));
+		const maxY = Math.ceil(Math.max(...corners.map((corner) => corner[1])));
+		const layerWidth = maxX - minX;
+		const layerHeight = maxY - minY;
+		if (
+			layerWidth <= 0 ||
+			layerHeight <= 0 ||
+			layerWidth * layerHeight > 268435456
+		) {
+			return false;
+		}
+		layer.width = layerWidth;
+		layer.height = layerHeight;
+
+		const layerCtx = layer.getContext('2d');
+		if (!layerCtx) return false;
+		layerCtx.setTransform(
+			matrix.a,
+			matrix.b,
+			matrix.c,
+			matrix.d,
+			matrix.e - minX,
+			matrix.f - minY
+		);
+
+		// Draw the subtree at full alpha into the layer; the node alpha is
+		// still on the main context and applies to the composite below.
+		const previousCtx = this.ctx;
+		this.ctx = layerCtx;
+		try {
+			this.drawSubtreeBody(node, 1, animation);
+		} finally {
+			this.ctx = previousCtx;
+		}
+
+		// Keep the layer where the blurred mask shape is opaque, fading the
+		// edge over roughly the feather band.
+		layerCtx.save();
+		layerCtx.globalCompositeOperation = 'destination-in';
+		layerCtx.filter = `blur(${(feather * 0.5 * scale).toFixed(2)}px)`;
+		layerCtx.fillStyle = '#ffffff';
+		this.traceMaskPath(layerCtx, node);
+		layerCtx.fill();
+		layerCtx.restore();
+
+		ctx.save();
+		ctx.setTransform(1, 0, 0, 1, 0, 0);
+		ctx.drawImage(layer, minX, minY);
+		ctx.restore();
+		return true;
+	}
+
+	/** Paints the node fill/component/text and its children in the current transform. */
+	private drawSubtreeBody(
+		node: UINode,
+		inheritedAlpha: number,
+		animation?: AnimationContext
+	) {
+		const { ctx } = this;
+		const { x, y, width, height } = node.transform;
+		const { style } = node;
+
 		const drawsOwnBase =
 			node.type === 'switch' ||
 			node.type === 'checkbox' ||
@@ -519,33 +684,6 @@ export class CanvasRenderer {
 			node.type === 'rangeProgress' ||
 			node.type === 'glass' ||
 			node.type === 'concaveCorner';
-
-		ctx.save();
-		ctx.globalAlpha = alpha;
-		if (style.blendMode && style.blendMode !== 'normal') {
-			ctx.globalCompositeOperation = style.blendMode;
-		}
-
-		this.applyNodeTransform(node, animation);
-		const mask = node.style.mask;
-		if (mask?.enabled) {
-			const inset = Math.max(0, Math.min(mask.inset ?? 0, Math.min(width, height) / 2));
-			ctx.beginPath();
-			if (mask.shape === 'ellipse') {
-				ctx.ellipse(
-					x + width / 2,
-					y + height / 2,
-					Math.max(1, width / 2 - inset),
-					Math.max(1, height / 2 - inset),
-					0,
-					0,
-					Math.PI * 2
-				);
-			} else {
-				ctx.rect(x + inset, y + inset, Math.max(1, width - inset * 2), Math.max(1, height - inset * 2));
-			}
-			ctx.clip();
-		}
 
 		const blur = style.blur;
 		if (blur?.enabled && blur.radius > 0) {
@@ -604,16 +742,48 @@ export class CanvasRenderer {
 			this.drawRoundedPath(x, y, width, height, style.radius);
 			ctx.clip();
 			for (const child of node.children) {
-				this.renderNode(child, alpha, animation);
+				this.renderNode(child, inheritedAlpha, animation);
 			}
 			ctx.restore();
 		} else {
 			for (const child of node.children) {
-				this.renderNode(child, alpha, animation);
+				this.renderNode(child, inheritedAlpha, animation);
 			}
 		}
+	}
 
-		ctx.restore();
+	/**
+	 * Alpha multiplier (0..1) of the mask at a point in the node's parent
+	 * frame. With feather 0 this is the hard clip (1 inside, 0 outside);
+	 * with feather it ramps linearly across the feather band centred on
+	 * the hard edge, matching the blurred composite in the renderer.
+	 */
+	private maskAlphaAt(node: UINode, localX: number, localY: number): number {
+		const mask = node.style.mask;
+		if (!mask?.enabled) return 1;
+		const { x, y, width, height } = node.transform;
+		const feather = Math.max(0, Math.min(mask.feather ?? 0, 100));
+		const inset = Math.max(
+			0,
+			Math.min(mask.inset ?? 0, Math.min(width, height) / 2)
+		);
+
+		// Signed distance to the mask edge: positive inside, negative outside.
+		let distance: number;
+		if (mask.shape === 'ellipse') {
+			const rx = Math.max(1, width / 2 - inset);
+			const ry = Math.max(1, height / 2 - inset);
+			const nx = (localX - (x + width / 2)) / rx;
+			const ny = (localY - (y + height / 2)) / ry;
+			distance = (1 - Math.hypot(nx, ny)) * Math.min(rx, ry);
+		} else {
+			const dx = Math.min(localX - (x + inset), x + width - inset - localX);
+			const dy = Math.min(localY - (y + inset), y + height - inset - localY);
+			distance = Math.min(dx, dy);
+		}
+
+		if (feather <= 0) return distance >= 0 ? 1 : 0;
+		return clamp01(0.5 + distance / feather);
 	}
 
 	/** Draws a blurred, spread-expanded shadow copy behind the node fill. */
@@ -2068,28 +2238,9 @@ export class CanvasRenderer {
 			const { x, y, width, height } = node.transform;
 
 			// A mask clips the node itself and everything below it, so points
-			// outside the mask must not hit the subtree either.
-			const mask = node.style.mask;
-			if (mask?.enabled) {
-				const inset = Math.max(
-					0,
-					Math.min(mask.inset ?? 0, Math.min(width, height) / 2)
-				);
-				if (mask.shape === 'ellipse') {
-					const rx = Math.max(1, width / 2 - inset);
-					const ry = Math.max(1, height / 2 - inset);
-					const nx = (localX - (x + width / 2)) / rx;
-					const ny = (localY - (y + height / 2)) / ry;
-					if (nx * nx + ny * ny > 1) return null;
-				} else if (
-					localX < x + inset ||
-					localX > x + width - inset ||
-					localY < y + inset ||
-					localY > y + height - inset
-				) {
-					return null;
-				}
-			}
+			// that the feathered mask has fully faded must not hit the subtree.
+			// Points in the soft band still hit, matching the visible pixels.
+			if (this.maskAlphaAt(node, localX, localY) <= 0.001) return null;
 
 			const inside =
 				localX >= x && localX <= x + width && localY >= y && localY <= y + height;

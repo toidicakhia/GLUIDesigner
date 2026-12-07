@@ -646,12 +646,14 @@ test.describe('UI exploration: every operation', () => {
 		await toggleSwitch(side.getByRole('switch', { name: 'Clip content' }));
 		await toggleSwitch(side.getByRole('switch', { name: 'Clip content' }));
 
-		// Reveal mask + shape + inset
+		// Reveal mask + shape + inset + feather
 		await toggleSwitch(side.getByRole('switch', { name: 'Reveal mask' }));
 		await expect(side.getByLabel('Mask shape')).toBeVisible();
 		await side.getByLabel('Mask shape').selectOption('ellipse');
 		await fillSpin(side.getByRole('spinbutton', { name: 'Mask inset' }), '12');
+		await fillSpin(side.getByRole('spinbutton', { name: 'Mask feather' }), '8');
 		await side.getByLabel('Mask shape').selectOption('rect');
+		await fillSpin(side.getByRole('spinbutton', { name: 'Mask feather' }), '0');
 		await toggleSwitch(side.getByRole('switch', { name: 'Reveal mask' }));
 
 		// Blend mode (native <select> or bits-ui select: exercise whichever exists)

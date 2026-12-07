@@ -116,6 +116,12 @@ function kotlinLosses(node: UINode, alpha: number): string[] {
 	if (node.style.blur?.enabled && node.style.blur.radius > 0) {
 		losses.add('layer blur is preview-only');
 	}
+	if (node.style.mask?.enabled) {
+		losses.add('reveal mask is preview-only');
+		if ((node.style.mask.feather ?? 0) > 0) {
+			losses.add('mask feather is preview-only');
+		}
+	}
 	if (node.clipContent && node.style.radius.some((value) => value > 0)) {
 		losses.add('rounded clipping becomes a rectangular scissor');
 	}
@@ -246,6 +252,12 @@ function vanillaLosses(node: UINode): string[] {
 	if (hasCustomAnchors(node)) losses.add('anchors are resolved at design time and not emitted');
 	if (node.style.blur?.enabled && node.style.blur.radius > 0) {
 		losses.add('layer blur is preview-only');
+	}
+	if (node.style.mask?.enabled) {
+		losses.add('reveal mask is preview-only');
+		if ((node.style.mask.feather ?? 0) > 0) {
+			losses.add('mask feather is preview-only');
+		}
 	}
 	if (node.animation?.enabled) {
 		losses.add('animation is not emitted (use the Kotlin/NanoVG target)');
