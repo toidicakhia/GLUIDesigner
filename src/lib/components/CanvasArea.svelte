@@ -394,18 +394,11 @@
 		}
 		if (editor.previewMode) {
 			const { worldX: px, worldY: py } = getCanvasCoords(e);
-			const previewHit = renderer.hitTest(
-				editor.nodes,
-				null,
-				px,
-				py,
-				editor.zoom,
-				{
-					timeMs: editor.playhead, clickStarts: editor.clickTriggerStarts,
-					active: editor.animationActive,
-				}
-			);
-			cursor = previewHit.node && editor.hasClickTrigger(previewHit.node.id)
+			const previewHits = renderer.hitTestAll(editor.nodes, px, py, {
+				timeMs: editor.playhead, clickStarts: editor.clickTriggerStarts,
+				active: editor.animationActive,
+			});
+			cursor = previewHits.some((node) => editor.hasClickTrigger(node.id))
 				? 'pointer'
 				: 'grab';
 			return;
@@ -701,26 +694,25 @@
 
 		// Preview is the slideshow: clicking a click-trigger object fires its
 		// animations instead of starting a pan. Misses fall through to pan.
+		// Every node under the point is considered (not just the topmost), so
+		// a source covered by another element still fires when its visible
+		// overlap is clicked.
 		if (editor.previewMode && e.button === 0 && renderer) {
-			const previewHit = renderer.hitTest(
-				editor.nodes,
-				null,
-				worldX,
-				worldY,
-				editor.zoom,
-				{
-					timeMs: editor.playhead, clickStarts: editor.clickTriggerStarts,
-					active: editor.animationActive,
+			const previewHits = renderer.hitTestAll(editor.nodes, worldX, worldY, {
+				timeMs: editor.playhead, clickStarts: editor.clickTriggerStarts,
+				active: editor.animationActive,
+			});
+			if (previewHits.length > 0) {
+				const chain = new Set<string>();
+				for (const hit of previewHits) {
+					chain.add(hit.id);
+					let ancestor = editor.findParent(hit.id)?.parent ?? null;
+					while (ancestor) {
+						chain.add(ancestor.id);
+						ancestor = editor.findParent(ancestor.id)?.parent ?? null;
+					}
 				}
-			);
-			if (previewHit.node) {
-				const chain: string[] = [];
-				let ancestor = editor.findParent(previewHit.node.id)?.parent ?? null;
-				while (ancestor) {
-					chain.push(ancestor.id);
-					ancestor = editor.findParent(ancestor.id)?.parent ?? null;
-				}
-				if (editor.fireClickTriggers([previewHit.node.id, ...chain])) {
+				if (editor.fireClickTriggers([...chain])) {
 					e.preventDefault();
 					requestDraw();
 					return;

@@ -2272,6 +2272,78 @@ export class CanvasRenderer {
 		return { node: null, handle: null };
 	}
 
+	/**
+	 * Every node containing a world point, topmost first (children before
+	 * parents). Unlike `hitTest`, this does not stop at the first hit, so
+	 * Preview click triggers still fire when their source is covered by a
+	 * later-painted element. Handles/selection are ignored.
+	 */
+	hitTestAll(
+		nodes: UINode[],
+		worldX: number,
+		worldY: number,
+		animation?: AnimationContext
+	): UINode[] {
+		const toLocalCoords = (node: UINode, px: number, py: number): { lx: number; ly: number } => {
+			let x = px;
+			let y = py;
+			const anim = this.nodeAnimTransform(node, animation);
+			if (node.transform.rotation) {
+				const cx = node.transform.x + node.transform.width / 2;
+				const cy = node.transform.y + node.transform.height / 2;
+				const angle = (-node.transform.rotation * Math.PI) / 180;
+				const dx = x - cx;
+				const dy = y - cy;
+				x = cx + dx * Math.cos(angle) - dy * Math.sin(angle);
+				y = cy + dx * Math.sin(angle) + dy * Math.cos(angle);
+			}
+			if (anim) {
+				if (anim.dx !== 0 || anim.dy !== 0) {
+					x -= anim.dx;
+					y -= anim.dy;
+				}
+				const cx = node.transform.x + node.transform.width / 2;
+				const cy = node.transform.y + node.transform.height / 2;
+				if (anim.scale !== 1 && anim.scale !== 0) {
+					x = cx + (x - cx) / anim.scale;
+					y = cy + (y - cy) / anim.scale;
+				}
+				if (anim.rotate !== 0) {
+					const angle = (-anim.rotate * Math.PI) / 180;
+					const dx = x - cx;
+					const dy = y - cy;
+					x = cx + dx * Math.cos(angle) - dy * Math.sin(angle);
+					y = cy + dx * Math.sin(angle) + dy * Math.cos(angle);
+				}
+			}
+			return { lx: x, ly: y };
+		};
+
+		const hits: UINode[] = [];
+		const visit = (node: UINode, px: number, py: number, inheritedAlpha = 1): void => {
+			if (!node.visible || node.locked) return;
+			const anim = this.nodeAnimTransform(node, animation);
+			const alpha = clamp01(inheritedAlpha * clamp01(node.style.opacity) * (anim?.alpha ?? 1));
+			if (alpha <= 0.001) return;
+			const { lx: localX, ly: localY } = toLocalCoords(node, px, py);
+			const { x, y, width, height } = node.transform;
+			if (this.maskAlphaAt(node, localX, localY) <= 0.001) return;
+			const inside =
+				localX >= x && localX <= x + width && localY >= y && localY <= y + height;
+			const insideClip = !node.clipContent
+				? true
+				: this.pointInClip(localX, localY, x, y, width, height, node.style.radius);
+			if (insideClip) {
+				for (let i = node.children.length - 1; i >= 0; i--) {
+					visit(node.children[i], localX, localY, alpha);
+				}
+			}
+			if (inside) hits.push(node);
+		};
+		for (let i = nodes.length - 1; i >= 0; i--) visit(nodes[i], worldX, worldY);
+		return hits;
+	}
+
 	findVisibleNodePath(
 		targetId: string,
 		list: UINode[],

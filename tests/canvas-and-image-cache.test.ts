@@ -217,6 +217,31 @@ describe('Canvas Image Cache & Export (imageCache.ts, exportImage.ts)', () => {
 		expect(renderer.hitTest([node], null, 60, 120, 1, fired).node?.id).toBe(node.id);
 	});
 
+	it('hitTestAll returns covered nodes topmost-first for Preview triggers', () => {
+		const renderer = new CanvasRenderer({} as CanvasRenderingContext2D);
+
+		const below = createNode('rect');
+		below.name = 'Below';
+		below.transform = { x: 100, y: 100, width: 100, height: 60, rotation: 0 };
+		const above = createNode('rect');
+		above.name = 'Above';
+		above.transform = { x: 120, y: 110, width: 100, height: 60, rotation: 0 };
+
+		// Ordinary picking still returns only the topmost node.
+		expect(renderer.hitTest([below, above], null, 150, 130, 1).node?.id).toBe(above.id);
+
+		// Preview trigger picking sees through the covering element.
+		expect(renderer.hitTestAll([below, above], 150, 130).map((node) => node.id)).toEqual([
+			above.id,
+			below.id,
+		]);
+
+		// A point only inside the lower node returns just that node.
+		expect(renderer.hitTestAll([below, above], 105, 115).map((node) => node.id)).toEqual([
+			below.id,
+		]);
+	});
+
 	it('hides handles and detects hit properly when ancestor has rotation', () => {
 		const mockCtx = {} as CanvasRenderingContext2D;
 		const renderer = new CanvasRenderer(mockCtx);
