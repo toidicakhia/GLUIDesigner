@@ -188,6 +188,35 @@ describe('Canvas Image Cache & Export (imageCache.ts, exportImage.ts)', () => {
 		expect(renderer.hitTest([node], null, 99, 120, 1).node).toBeNull();
 	});
 
+	it('hitTest respects click-trigger clocks per node', () => {
+		const renderer = new CanvasRenderer({} as CanvasRenderingContext2D);
+
+		const node = createNode('rect');
+		node.transform = { x: 100, y: 100, width: 80, height: 40, rotation: 0 };
+		node.animation = createAnimation({
+			preset: 'slide',
+			trigger: 'click',
+			duration: 400,
+			direction: 'right',
+			distance: 100,
+			easing: 'linear',
+		});
+
+		const active = { timeMs: 1000, active: true };
+
+		// Not fired: rests at its authored bounds.
+		expect(
+			renderer.hitTest([node], null, 140, 120, 1, { ...active }).node?.id
+		).toBe(node.id);
+
+		// Fired at t=1000, at t=1100 the slide is 25% done: dx = -75.
+		const fired = { ...active, timeMs: 1100, clickStarts: { [node.id]: 1000 } };
+		// Bounds now (25..105, 100..140): centre of the authored rect misses,
+		// a point inside the shifted rect hits.
+		expect(renderer.hitTest([node], null, 140, 120, 1, fired).node).toBeNull();
+		expect(renderer.hitTest([node], null, 60, 120, 1, fired).node?.id).toBe(node.id);
+	});
+
 	it('hides handles and detects hit properly when ancestor has rotation', () => {
 		const mockCtx = {} as CanvasRenderingContext2D;
 		const renderer = new CanvasRenderer(mockCtx);

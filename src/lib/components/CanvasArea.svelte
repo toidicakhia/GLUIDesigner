@@ -252,6 +252,7 @@
 			persistentGuides: editor.persistentGuides,
 			animationTime: editor.playhead,
 			animationActive: editor.animationActive,
+			clickTriggerStarts: editor.clickTriggerStarts,
 		});
 	}
 
@@ -282,6 +283,7 @@
 		void editor.previewMode;
 		void editor.playhead;
 		void editor.animationActive;
+		void editor.clickTriggerStarts;
 		void hoveredId;
 		void theme.current;
 		requestDraw();
@@ -391,7 +393,21 @@
 			return;
 		}
 		if (editor.previewMode) {
-			cursor = 'grab';
+			const { worldX: px, worldY: py } = getCanvasCoords(e);
+			const previewHit = renderer.hitTest(
+				editor.nodes,
+				null,
+				px,
+				py,
+				editor.zoom,
+				{
+					timeMs: editor.playhead, clickStarts: editor.clickTriggerStarts,
+					active: editor.animationActive,
+				}
+			);
+			cursor = previewHit.node && editor.hasClickTrigger(previewHit.node.id)
+				? 'pointer'
+				: 'grab';
 			return;
 		}
 		if (editor.activeTool !== 'select') {
@@ -419,7 +435,7 @@
 			worldY,
 			editor.zoom,
 			{
-				timeMs: editor.playhead,
+				timeMs: editor.playhead, clickStarts: editor.clickTriggerStarts,
 				active: editor.animationActive,
 			}
 		);
@@ -610,7 +626,7 @@
 			worldY,
 			editor.zoom,
 			{
-				timeMs: editor.playhead,
+				timeMs: editor.playhead, clickStarts: editor.clickTriggerStarts,
 				active: editor.animationActive,
 			},
 			// Right-click must also find locked layers; otherwise locking a
@@ -669,7 +685,7 @@
 				worldX,
 				worldY,
 				editor.zoom,
-				{ timeMs: editor.playhead, active: editor.animationActive }
+				{ timeMs: editor.playhead, clickStarts: editor.clickTriggerStarts, active: editor.animationActive }
 			);
 			if (hit.node) editor.selectSameColor(hit.node.id);
 			return;
@@ -682,6 +698,35 @@
 		}
 		startMouseX = e.clientX;
 		startMouseY = e.clientY;
+
+		// Preview is the slideshow: clicking a click-trigger object fires its
+		// animations instead of starting a pan. Misses fall through to pan.
+		if (editor.previewMode && e.button === 0 && renderer) {
+			const previewHit = renderer.hitTest(
+				editor.nodes,
+				null,
+				worldX,
+				worldY,
+				editor.zoom,
+				{
+					timeMs: editor.playhead, clickStarts: editor.clickTriggerStarts,
+					active: editor.animationActive,
+				}
+			);
+			if (previewHit.node) {
+				const chain: string[] = [];
+				let ancestor = editor.findParent(previewHit.node.id)?.parent ?? null;
+				while (ancestor) {
+					chain.push(ancestor.id);
+					ancestor = editor.findParent(ancestor.id)?.parent ?? null;
+				}
+				if (editor.fireClickTriggers([previewHit.node.id, ...chain])) {
+					e.preventDefault();
+					requestDraw();
+					return;
+				}
+			}
+		}
 
 		if (
 			e.button === 1 ||
@@ -705,7 +750,7 @@
 			worldY,
 			editor.zoom,
 			{
-				timeMs: editor.playhead,
+				timeMs: editor.playhead, clickStarts: editor.clickTriggerStarts,
 				active: editor.animationActive,
 			}
 		);
@@ -1216,7 +1261,7 @@
 			worldY,
 			editor.zoom,
 			{
-				timeMs: editor.playhead,
+				timeMs: editor.playhead, clickStarts: editor.clickTriggerStarts,
 				active: editor.animationActive,
 			}
 		);

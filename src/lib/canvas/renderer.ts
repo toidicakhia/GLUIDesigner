@@ -9,7 +9,11 @@ import {
 } from '../types/schema';
 import { ensureImage, getTintedImage, isImageReady } from './imageCache';
 import { fitImageRect } from '../utils/imageFit';
-import { animationTransform, type AnimationTransform } from '../utils/animation';
+import {
+	animationTransform,
+	nodeAnimationTime,
+	type AnimationTransform,
+} from '../utils/animation';
 import { svgToDataUrl } from '../utils/svg';
 import { parseTabLabels, layoutTabs } from '../utils/tabs';
 import {
@@ -56,6 +60,11 @@ export interface CanvasViewport {
 	animationTime?: number;
 	/** When false, animated nodes are drawn in their resting state. */
 	animationActive?: boolean;
+	/**
+	 * When each click-triggered animation last fired (playhead ms, keyed by
+	 * animated node id). Click animations not in this map rest at identity.
+	 */
+	clickTriggerStarts?: Readonly<Record<string, number>>;
 }
 
 interface CanvasPalette {
@@ -73,6 +82,8 @@ interface CanvasPalette {
 interface AnimationContext {
 	timeMs: number;
 	active: boolean;
+	/** Per-node click start times (playhead ms), keyed by animated node id. */
+	clickStarts?: Readonly<Record<string, number>>;
 }
 
 const PALETTES: Record<CanvasTheme, CanvasPalette> = {
@@ -201,6 +212,7 @@ export class CanvasRenderer {
 			this.renderNode(node, 1, {
 				timeMs: viewport.animationTime ?? 0,
 				active: viewport.animationActive ?? false,
+				clickStarts: viewport.clickTriggerStarts,
 			});
 		}
 
@@ -236,6 +248,7 @@ export class CanvasRenderer {
 			const animCtx = {
 				timeMs: viewport.animationTime ?? 0,
 				active: viewport.animationActive ?? false,
+				clickStarts: viewport.clickTriggerStarts,
 			};
 			const selectedIds =
 				viewport.selectedIds ?? (selectedId ? [selectedId] : []);
@@ -300,16 +313,25 @@ export class CanvasRenderer {
 		ctx.restore();
 	}
 
+	/** Resolves a node's animation transform honouring its click-trigger clock. */
+	private nodeAnimTransform(
+		node: UINode,
+		animation?: AnimationContext
+	): AnimationTransform | null {
+		if (!node.animation) return null;
+		const local = nodeAnimationTime(
+			node.animation,
+			animation?.timeMs ?? 0,
+			animation?.active ?? false,
+			animation?.clickStarts?.[node.id] ?? null
+		);
+		return animationTransform(node.animation, local.timeMs, local.active);
+	}
+
 	private applyNodeTransform(node: UINode, animation?: AnimationContext) {
 		const { ctx } = this;
 		const { x, y, width, height, rotation } = node.transform;
-		const anim: AnimationTransform | null = node.animation
-			? animationTransform(
-					node.animation,
-					animation?.timeMs ?? 0,
-					animation?.active ?? false
-				)
-			: null;
+		const anim: AnimationTransform | null = this.nodeAnimTransform(node, animation);
 
 		if (rotation) {
 			const cx = x + width / 2;
@@ -499,13 +521,7 @@ export class CanvasRenderer {
 		const { ctx } = this;
 		const { x, y, width, height } = node.transform;
 		const { style } = node;
-		const anim: AnimationTransform | null = node.animation
-			? animationTransform(
-					node.animation,
-					animation?.timeMs ?? 0,
-					animation?.active ?? false
-				)
-			: null;
+		const anim: AnimationTransform | null = this.nodeAnimTransform(node, animation);
 		const alpha = clamp01(inheritedAlpha * clamp01(style.opacity) * (anim?.alpha ?? 1));
 		if (alpha <= 0.001) return;
 
@@ -2115,13 +2131,7 @@ export class CanvasRenderer {
 		): { lx: number; ly: number } => {
 			let x = px;
 			let y = py;
-			const anim = node.animation
-				? animationTransform(
-						node.animation,
-						animation?.timeMs ?? 0,
-						animation?.active ?? false
-					)
-				: null;
+			const anim = this.nodeAnimTransform(node, animation);
 
 			// Invert base rotation first
 			if (node.transform.rotation) {
@@ -2223,13 +2233,7 @@ export class CanvasRenderer {
 			// can select a locked layer on the canvas and unlock it there.
 			if (!node.visible || (node.locked && !options?.includeLocked)) return null;
 
-			const anim = node.animation
-				? animationTransform(
-						node.animation,
-						animation?.timeMs ?? 0,
-						animation?.active ?? false
-					)
-				: null;
+			const anim = this.nodeAnimTransform(node, animation);
 			const alpha = clamp01(inheritedAlpha * clamp01(node.style.opacity) * (anim?.alpha ?? 1));
 			if (alpha <= 0.001) return null;
 

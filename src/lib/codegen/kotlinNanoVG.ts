@@ -18,7 +18,11 @@ import {
 	type StateSuffix,
 } from './runtime';
 import { layoutTabs, parseTabLabels } from '../utils/tabs';
-import { hasAnimationTracks } from '../utils/animation';
+import {
+	clickTriggerSourceId,
+	collectClickTriggers,
+	hasAnimationTracks,
+} from '../utils/animation';
 
 function kotlinFieldType(state: ControlState): string {
 	if (state.suffix === 'Checked') return 'Boolean';
@@ -168,7 +172,8 @@ function keyframeAnimationLines(
 	y: number,
 	width: number,
 	height: number,
-	fields: string[]
+	fields: string[],
+	startExpr: string
 ): AnimationLines {
 	const loop = animation.trigger === 'loop';
 	const duration = Math.max(1, Math.round(animation.duration));
@@ -202,7 +207,9 @@ function keyframeAnimationLines(
 	};
 
 	lines.push(
-		`${p}val ${timeVar} = this.animationElapsed(${delay}, ${duration}, ${loop})`
+		startExpr === 'this.animationStart'
+			? `${p}val ${timeVar} = this.animationElapsed(${delay}, ${duration}, ${loop})`
+			: `${p}val ${timeVar} = this.clickAnimationElapsed(${startExpr}, ${delay}, ${duration}, ${loop})`
 	);
 	const opacity = emitTrack('opacity', 'Opacity');
 	if (opacity) alphaExpr = opacity;
@@ -336,7 +343,23 @@ export function generateKotlinNanoVG(nodes: UINode[]): string {
 	const presetAnimated = hasPresetAnimations(nodes);
 	const animVariables = new Map<string, string>();
 	const keyframeFields: string[] = [];
-	let animCounter = 0;
+	const clickBindings = collectClickTriggers(nodes);
+	const clickStartFields = new Map<string, string>();
+	const clickStartsBySource = new Map<string, string[]>();
+	for (const binding of clickBindings) {
+		let variable = animVariables.get(binding.targetId);
+		if (!variable) {
+			variable = `anim${animVariables.size + 1}`;
+			animVariables.set(binding.targetId, variable);
+		}
+		const field = `${variable}ClickStart`;
+		clickStartFields.set(binding.targetId, field);
+		const targets = clickStartsBySource.get(binding.sourceId);
+		if (targets) targets.push(field);
+		else clickStartsBySource.set(binding.sourceId, [field]);
+	}
+	const hasClickTriggers = clickStartFields.size > 0;
+	let animCounter = animVariables.size;
 	const animVarFor = (node: UINode): string => {
 		let variable = animVariables.get(node.id);
 		if (!variable) {
@@ -346,6 +369,12 @@ export function generateKotlinNanoVG(nodes: UINode[]): string {
 		}
 		return variable;
 	};
+	// Click-triggered animations read their own start timestamp instead of
+	// the shared animationStart; untriggered ones rest at t=0.
+	const animStartExprFor = (node: UINode): string =>
+		node.animation?.trigger === 'click'
+			? `this.${clickStartFields.get(node.id) ?? 'animationStart'}`
+			: 'this.animationStart';
 
 	const lines: string[] = [
 		'package net.bloom.client.ui.screens',
@@ -370,6 +399,8 @@ export function generateKotlinNanoVG(nodes: UINode[]): string {
 		' * State fields are public so a module/config can read and write them.',
 		' * Animations use System.currentTimeMillis(); call restartAnimations() when',
 		' * the screen opens to replay entrance effects.',
+		' * On-click animations rest until their trigger element is clicked,',
+		' * then play from their own start timestamp (see mouseClicked).',
 		' * Call render(...) from your screen/HUD hook and forward mouse/key events',
 		' * to mouseClicked / mouseDragged / mouseReleased / mouseScrolled / keyTyped.',
 		' */',
@@ -395,9 +426,32 @@ export function generateKotlinNanoVG(nodes: UINode[]): string {
 		...(animated
 			? [
 					'    private var animationStart = System.currentTimeMillis()',
+					...[...clickStartFields.values()].map(
+						(field) => `    private var ${field}: Long = -1L`
+					),
 					'',
 					'    fun restartAnimations() {',
 					'        this.animationStart = System.currentTimeMillis()',
+					...[...clickStartFields.values()].map((field) => `        this.${field} = -1L`),
+					'    }',
+					'',
+				]
+			: []),
+		...(hasClickTriggers
+			? [
+					'    private fun clickAnimationProgress(startMs: Long, delayMs: Int, durationMs: Int, loop: Boolean): Float {',
+					'        if (startMs < 0L) return 0f',
+					'        val elapsed = System.currentTimeMillis() - startMs - delayMs',
+					'        if (elapsed <= 0L) return 0f',
+					'        val raw = elapsed.toFloat() / durationMs.coerceAtLeast(1).toFloat()',
+					'        return if (loop) raw else raw.coerceIn(0f, 1f)',
+					'    }',
+					'',
+					'    private fun clickAnimationElapsed(startMs: Long, delayMs: Int, durationMs: Int, loop: Boolean): Float {',
+					'        if (startMs < 0L) return 0f',
+					'        val elapsed = (System.currentTimeMillis() - startMs - delayMs).toFloat()',
+					'        if (elapsed <= 0f) return 0f',
+					'        return if (loop) elapsed % durationMs.coerceAtLeast(1).toFloat() else elapsed.coerceAtMost(durationMs.toFloat())',
 					'    }',
 					'',
 				]
@@ -468,36 +522,51 @@ export function generateKotlinNanoVG(nodes: UINode[]): string {
 			const duration = Math.max(1, Math.round(animation.duration));
 			const delay = Math.max(0, Math.round(animation.delay));
 			const keyframed = hasAnimationTracks(animation);
+			const startExpr = animStartExprFor(node);
 			lines.push(
 				`${wrapperIndent}// Animation: ${keyframed ? 'keyframes' : animation.preset}, ${animation.trigger}, ${duration}ms`
 			);
 			lines.push(`${wrapperIndent}NanoVGUtils.save {`);
 			bodyLevel = level + 1;
 			const bp = indent(bodyLevel);
+			// Click animations rest at identity until fired. Their progress
+			// helpers return 0 while unfired, which would park the node at
+			// the first keyframe (e.g. opacity 0 for fade), so applying the
+			// transform/alpha is guarded and the node itself always renders.
+			const clickActiveVar =
+				animation.trigger === 'click' ? `${variable}Active` : null;
+			if (clickActiveVar) {
+				lines.push(`${bp}val ${clickActiveVar} = ${startExpr} >= 0L`);
+				lines.push(`${bp}if (${clickActiveVar}) {`);
+			}
+			const applyIndent = clickActiveVar ? indent(bodyLevel + 1) : bp;
 			const applied = keyframed
 				? keyframeAnimationLines(
 						animation,
 						variable,
-						bp,
+						applyIndent,
 						node.transform.x,
 						node.transform.y,
 						node.transform.width,
 						node.transform.height,
-						keyframeFields
+						keyframeFields,
+						startExpr
 					)
 				: (() => {
 						lines.push(
-							`${bp}val ${variable} = this.animationProgress(${delay}, ${duration}, ${loop})`
+							startExpr === 'this.animationStart'
+								? `${applyIndent}val ${variable} = this.animationProgress(${delay}, ${duration}, ${loop})`
+								: `${applyIndent}val ${variable} = this.clickAnimationProgress(${startExpr}, ${delay}, ${duration}, ${loop})`
 						);
 						lines.push(
-							`${bp}val ${variable}Ease = Easing.${EASING_ENUM[animation.easing]}.easing(${
+							`${applyIndent}val ${variable}Ease = Easing.${EASING_ENUM[animation.easing]}.easing(${
 								loop ? `this.pingPong(${variable})` : variable
 							})`
 						);
 						return animationLines(
 							animation,
 							variable,
-							bp,
+							applyIndent,
 							node.transform.x,
 							node.transform.y,
 							node.transform.width,
@@ -509,8 +578,15 @@ export function generateKotlinNanoVG(nodes: UINode[]): string {
 				const combined = parentAnimAlpha
 					? `${parentAnimAlpha} * (${applied.alphaExpr})`
 					: applied.alphaExpr;
-				lines.push(`${bp}NanoVGUtils.alpha(${combined})`);
-				childAnimAlpha = combined;
+				lines.push(`${applyIndent}NanoVGUtils.alpha(${combined})`);
+				childAnimAlpha = clickActiveVar
+					? parentAnimAlpha
+						? `${parentAnimAlpha} * (if (${clickActiveVar}) ${applied.alphaExpr} else 1f)`
+						: `(if (${clickActiveVar}) ${applied.alphaExpr} else 1f)`
+					: combined;
+			}
+			if (clickActiveVar) {
+				lines.push(`${bp}}`);
 			}
 		}
 
@@ -1307,6 +1383,31 @@ export function generateKotlinNanoVG(nodes: UINode[]): string {
 	lines.push('        if (button != 0) return false');
 	lines.push('        this.focusedInputId = null');
 	lines.push('        this.listeningKeybindId = null');
+	// On-click animations fire when their trigger element is clicked, even
+	// when that element is not itself a control or button. Checked before
+	// the controls so a trigger button still toggles and plays together.
+	if (clickBindings.length > 0) {
+		const nodeById = new Map<string, UINode>();
+		const indexNodes = (list: UINode[]) => {
+			for (const node of list) {
+				nodeById.set(node.id, node);
+				indexNodes(node.children);
+			}
+		};
+		indexNodes(nodes);
+		for (const [sourceId, fields] of clickStartsBySource) {
+			const source = nodeById.get(sourceId);
+			if (!source) continue;
+			const { x, y, width, height } = source.transform;
+			lines.push(
+				`        if (mouseX >= ${Math.round(x)} && mouseX <= ${Math.round(x + width)} && mouseY >= ${Math.round(y)} && mouseY <= ${Math.round(y + height)}) {`
+			);
+			for (const field of fields) {
+				lines.push(`            this.${field} = System.currentTimeMillis()`);
+			}
+			lines.push('        }');
+		}
+	}
 	for (const target of hitTargets) {
 		lines.push(`        if (${hitCondition(target, 'mouseX', 'mouseY')}) {`);
 		if (target.kind === 'action') {

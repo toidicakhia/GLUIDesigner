@@ -296,7 +296,7 @@ export type AnimationPreset =
 	| 'float'
 	| 'breathe';
 
-export type AnimationTrigger = 'enter' | 'loop';
+export type AnimationTrigger = 'enter' | 'loop' | 'click';
 
 export type AnimationEasing =
 	| 'linear'
@@ -349,6 +349,11 @@ export interface NodeAnimation {
 	distance: number;
 	/** Starting or peak scale for scale/pulse. */
 	scale: number;
+	/**
+	 * For `trigger: 'click'`, the node whose click starts this animation.
+	 * Absent means clicking this node itself (the PowerPoint default).
+	 */
+	triggerTargetId?: string;
 	/**
 	 * Unified keyframes. When present, each keyframe defines all transform
 	 * and opacity properties simultaneously at that timestamp.

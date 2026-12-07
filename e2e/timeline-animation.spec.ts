@@ -420,6 +420,97 @@ test.describe('Animation & Keyframe Timeline E2E', () => {
 		expect(Number(await rotationInput.inputValue())).not.toBe(0);
 	});
 
+	test('on-click animation plays from Preview when its own element is clicked', async ({ page }) => {
+		// Draw and animate a rectangle with a fade-in triggered by clicking itself.
+		await page.getByRole('button', { name: 'Rectangle tool' }).click();
+		const canvas = page.locator('canvas').first();
+		const box = (await canvas.boundingBox())!;
+		await page.mouse.move(box.x + 150, box.y + 150);
+		await page.mouse.down();
+		await page.mouse.move(box.x + 250, box.y + 220, { steps: 5 });
+		await page.mouse.up();
+		await page.getByRole('button', { name: 'Move tool' }).click();
+
+		const inspector = page.getByRole('complementary').last();
+		// Give the rectangle a distinctive fill so the Preview scan can find it
+		// regardless of fit/zoom (the default #2c2c2c blends with the backdrop).
+		const fillHex = inspector.getByRole('textbox', { name: 'Fill color hex value', exact: true });
+		await expect(fillHex).toBeVisible();
+		await fillHex.fill('#ff0000');
+		await fillHex.press('Enter');
+		await expect(fillHex).toHaveValue('#ff0000');
+
+		await inspector.getByRole('switch', { name: 'Enable animation' }).click();
+		await expect(inspector.getByLabel('Animation preset')).toBeVisible();
+		await inspector.getByLabel('Animation preset').selectOption('fade');
+		await inspector.getByRole('button', { name: 'On click', exact: true }).click();
+		await expect(inspector.getByLabel('Click trigger source')).toBeVisible();
+		await inspector.getByRole('spinbutton', { name: 'Animation duration' }).fill('2000');
+		await inspector.getByRole('spinbutton', { name: 'Animation duration' }).blur();
+
+		await page.getByRole('button', { name: 'Preview', exact: true }).click();
+		await expect(page.getByRole('button', { name: /Exit/ })).toBeVisible();
+		await page.waitForTimeout(150);
+
+		// In Preview the fitted screen is centred in the canvas. Scan the
+		// canvas for a filled pixel belonging to the rectangle instead of
+		// guessing its fitted position; hover then shows the pointer cursor.
+		const triggerPoint = await page.evaluate(() => {
+			const el = document.querySelector('canvas')!;
+			const rect = el.getBoundingClientRect();
+			const probe = document.createElement('canvas');
+			probe.width = el.width;
+			probe.height = el.height;
+			const ctx = probe.getContext('2d')!;
+			ctx.drawImage(el, 0, 0);
+			const data = ctx.getImageData(0, 0, el.width, el.height).data;
+			// The rectangle fill was set to pure red; workspace/UI are not.
+			for (let y = 0; y < el.height; y += 4) {
+				for (let x = 0; x < el.width; x += 4) {
+					const i = (y * el.width + x) * 4;
+					if (data[i] > 200 && data[i + 1] < 80 && data[i + 2] < 80) {
+						return {
+							x: rect.left + ((x + 2) / el.width) * rect.width,
+							y: rect.top + ((y + 2) / el.height) * rect.height,
+						};
+					}
+				}
+			}
+			return null;
+		});
+		expect(triggerPoint).not.toBeNull();
+		const triggerX = triggerPoint!.x;
+		const triggerY = triggerPoint!.y;
+		await page.mouse.move(triggerX, triggerY);
+		await expect(canvas).toHaveCSS('cursor', 'pointer');
+
+		const readTargetPixel = () =>
+			page.evaluate(
+				([x, y]) => {
+					const el = document.querySelector('canvas')!;
+					const rect = el.getBoundingClientRect();
+					const readCanvas = document.createElement('canvas');
+					readCanvas.width = el.width;
+					readCanvas.height = el.height;
+					const ctx = readCanvas.getContext('2d')!;
+					ctx.drawImage(el, 0, 0);
+					const px = Math.floor(((x - rect.left) / rect.width) * el.width);
+					const py = Math.floor(((y - rect.top) / rect.height) * el.height);
+					const data = ctx.getImageData(px, py, 1, 1).data;
+					return [data[0], data[1], data[2]] as const;
+				},
+				[triggerX, triggerY]
+			);
+		const before = await readTargetPixel();
+
+		await page.mouse.click(triggerX, triggerY);
+		// The 2000ms fade starts at opacity 0, so the clicked point fades out
+		// (the rectangle fill disappears and the background shows through).
+		await page.waitForTimeout(150);
+		const during = await readTargetPixel();
+		expect(during).not.toEqual(before);
+	});
+
 	test('Space with the timeline open plays animation without arming canvas pan', async ({ page }) => {
 		await page
 			.getByRole('contentinfo')

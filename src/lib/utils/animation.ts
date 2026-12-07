@@ -27,6 +27,7 @@ export const ANIMATION_PRESETS: AnimationOption<AnimationPreset>[] = [
 export const ANIMATION_TRIGGERS: AnimationOption<AnimationTrigger>[] = [
 	{ value: 'enter', label: 'Enter' },
 	{ value: 'loop', label: 'Loop' },
+	{ value: 'click', label: 'On click' },
 ];
 
 export const ANIMATION_EASINGS: AnimationOption<AnimationEasing>[] = [
@@ -507,6 +508,10 @@ export function sanitizeAnimation(raw: unknown): NodeAnimation | undefined {
 	const easing = String(raw.easing ?? '');
 	const direction = String(raw.direction ?? '');
 	const duration = Math.round(clamp(finiteOr(raw.duration, base.duration), 50, 60_000));
+	const triggerTargetId =
+		typeof raw.triggerTargetId === 'string' && raw.triggerTargetId.length > 0
+			? raw.triggerTargetId.slice(0, 128)
+			: undefined;
 	const animation: NodeAnimation = {
 		enabled: typeof raw.enabled === 'boolean' ? raw.enabled : base.enabled,
 		preset: PRESETS.has(preset) ? (preset as AnimationPreset) : base.preset,
@@ -519,6 +524,7 @@ export function sanitizeAnimation(raw: unknown): NodeAnimation | undefined {
 			: base.direction,
 		distance: clamp(finiteOr(raw.distance, base.distance), 0, 2000),
 		scale: clamp(finiteOr(raw.scale, base.scale), 0.05, 4),
+		...(triggerTargetId ? { triggerTargetId } : {}),
 	};
 	// `tracks` is authoritative: the editor edits per-property tracks directly.
 	// Preferring a stale `keyframes` mirror discarded those edits on reload.
@@ -621,6 +627,72 @@ function sanitizeAnimationTracks(
 function pingPong(value: number): number {
 	const wrapped = ((value % 1) + 1) % 1;
 	return 1 - Math.abs(wrapped * 2 - 1);
+}
+
+/** Node whose click starts a click-triggered animation (itself by default). */
+export function clickTriggerSourceId(nodeId: string, animation: NodeAnimation): string {
+	return animation.triggerTargetId?.trim() ? animation.triggerTargetId : nodeId;
+}
+
+export interface ClickTriggerBinding {
+	sourceId: string;
+	targetId: string;
+}
+
+/**
+ * Collects click-trigger bindings from a node tree in paint order (last
+ * painted source wins in hit order, so callers reverse or index as needed).
+ * Bindings whose source vanished are dropped; a missing or self target
+ * resolves to the animated node itself.
+ */
+export function collectClickTriggers(
+	nodes: Array<{ id: string; animation?: NodeAnimation; children: unknown[] }>
+): ClickTriggerBinding[] {
+	const ids = new Set<string>();
+	const walkIds = (list: Array<{ id: string; children: unknown[] }>) => {
+		for (const node of list) {
+			ids.add(node.id);
+			walkIds(node.children as Array<{ id: string; children: unknown[] }>);
+		}
+	};
+	walkIds(nodes);
+
+	const bindings: ClickTriggerBinding[] = [];
+	const walk = (list: Array<{ id: string; animation?: NodeAnimation; children: unknown[] }>) => {
+		for (const node of list) {
+			const animation = node.animation;
+			if (animation?.enabled && animation.trigger === 'click') {
+				const sourceId = clickTriggerSourceId(node.id, animation);
+				if (ids.has(sourceId)) bindings.push({ sourceId, targetId: node.id });
+			}
+			walk(node.children as Array<{ id: string; animation?: NodeAnimation; children: unknown[] }>);
+		}
+	};
+	walk(nodes);
+	return bindings;
+}
+
+/**
+ * Local animation time (ms since the animation's own start) for a node.
+ *
+ * - `click` animations run on their own clock: `startedAtMs` is when the
+ *   trigger last fired (null = not fired yet, so the node rests at its
+ *   authored state and reports inactive).
+ * - `enter`/`loop` animations share the global `timeMs` clock.
+ *
+ * `active` is false when the animation must rest at identity: disabled,
+ * preview inactive, or a click animation that has not been triggered.
+ */
+export function nodeAnimationTime(
+	animation: NodeAnimation,
+	timeMs: number,
+	active: boolean,
+	startedAtMs: number | null
+): { timeMs: number; active: boolean } {
+	if (!animation.enabled || !active) return { timeMs, active: false };
+	if (animation.trigger !== 'click') return { timeMs, active: true };
+	if (startedAtMs === null) return { timeMs, active: false };
+	return { timeMs: Math.max(0, timeMs - startedAtMs), active: true };
 }
 
 /**

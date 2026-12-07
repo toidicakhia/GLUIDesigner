@@ -261,6 +261,9 @@ function vanillaLosses(node: UINode): string[] {
 	}
 	if (node.animation?.enabled) {
 		losses.add('animation is not emitted (use the Kotlin/NanoVG target)');
+		if (node.animation.trigger === 'click') {
+			losses.add('on-click triggers are not emitted in Vanilla OpenGL');
+		}
 	}
 	if (node.clipContent && node.style.radius.some((value) => value > 0)) {
 		losses.add('rounded clipping becomes a rectangular scissor');

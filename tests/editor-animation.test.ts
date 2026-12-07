@@ -229,6 +229,48 @@ describe('Editor Store Animation & Keyframes', () => {
 		expect(lastKf?.time).toBe(200);
 	});
 
+	it('fires click triggers on their own clock and resets them', () => {
+		const button = editor.addNodeSmart('button');
+		const card = editor.addNodeSmart('panel');
+		editor.findNode(card.id)!.animation = createAnimation({
+			preset: 'scale',
+			trigger: 'click',
+			triggerTargetId: button.id,
+			duration: 600,
+		});
+
+		// Click animations do not extend the shared timeline.
+		expect(editor.animationDuration).toBe(1000);
+		expect(editor.clickTriggersBySource.get(button.id)).toEqual([card.id]);
+		expect(editor.hasClickTrigger(button.id)).toBe(true);
+		expect(editor.hasClickTrigger(card.id)).toBe(false);
+
+		editor.seekAnimation(300);
+		expect(editor.fireClickTriggers([button.id])).toBe(true);
+		expect(editor.clickTriggerStarts[card.id]).toBe(300);
+
+		// Firing again restarts the animation at the new playhead.
+		editor.seekAnimation(900);
+		editor.fireClickTriggers([button.id]);
+		expect(editor.clickTriggerStarts[card.id]).toBe(900);
+
+		editor.resetClickTriggers();
+		expect(editor.clickTriggerStarts).toEqual({});
+	});
+
+	it('falls back to self when the click trigger source is deleted', () => {
+		const button = editor.addNodeSmart('button');
+		const card = editor.addNodeSmart('panel');
+		editor.findNode(card.id)!.animation = createAnimation({
+			trigger: 'click',
+			triggerTargetId: button.id,
+		});
+
+		editor.removeNode(button.id);
+		expect(editor.findNode(card.id)?.animation?.triggerTargetId).toBeUndefined();
+		expect(editor.clickTriggersBySource.get(card.id)).toEqual([card.id]);
+	});
+
 	it('controls playback: play, pause, toggle, seek', () => {
 		const node = editor.addNodeSmart('panel');
 		editor.findNode(node.id)!.animation = createAnimation({ duration: 500 });

@@ -20,6 +20,8 @@ import { createNode } from '../utils/nodeFactory';
 import {
 	clampKeyframeTimes,
 	clampAnimationValue,
+	clickTriggerSourceId,
+	collectClickTriggers,
 	createKeyframeId,
 	hasAnimationTracks,
 	presetTracks,
@@ -125,18 +127,29 @@ class EditorState {
 	renameRequestId = $state<string | null>(null);
 	/** Current animation playhead, in milliseconds. */
 	playhead = $state(0);
+	/**
+	 * When each click-triggered animation last fired, keyed by animated node
+	 * id on the shared playhead clock. Absent = not fired yet. Editing the
+	 * document does not clear these; only entering preview or an explicit
+	 * reset does.
+	 */
+	clickTriggerStarts = $state<Record<string, number>>({});
 	/** Repeat editor playback instead of stopping at the last animation. */
 	loopPlayback = $state(false);
 	/** Timeline playback speed multiplier. */
 	animationSpeed = $state(1);
 
-	/** End of the longest enabled animation, including its delay. */
+	/**
+	 * End of the longest enabled timeline (enter/loop) animation, including
+	 * its delay. Click-triggered animations run on their own clock, so they
+	 * do not extend the shared timeline.
+	 */
 	animationDuration = $derived.by(() => {
 		let end = 0;
 		const visit = (list: UINode[]) => {
 			for (const node of list) {
 				if (!node.visible) continue;
-				if (node.animation?.enabled) {
+				if (node.animation?.enabled && node.animation.trigger !== 'click') {
 					end = Math.max(
 						end,
 						(node.animation.delay ?? 0) + (node.animation.duration ?? 0)
@@ -161,6 +174,17 @@ class EditorState {
 		};
 		visit(this.nodes);
 		return loop;
+	});
+
+	/** Click bindings indexed by the clicked (source) node id. */
+	clickTriggersBySource = $derived.by(() => {
+		const bySource = new Map<string, string[]>();
+		for (const binding of collectClickTriggers(this.nodes)) {
+			const targets = bySource.get(binding.sourceId);
+			if (targets) targets.push(binding.targetId);
+			else bySource.set(binding.sourceId, [binding.targetId]);
+		}
+		return bySource;
 	});
 
 	get animationActive(): boolean {
@@ -916,7 +940,54 @@ class EditorState {
 		this.previewMode = true;
 		this.timelineOpen = false;
 		this.selectedKeyframe = null;
+		this.clickTriggerStarts = {};
 		this.playAnimations(true);
+	}
+
+	/**
+	 * Fires every click-triggered animation bound to `sourceId` (the clicked
+	 * node, or one of its ancestors in the hit chain). Each target restarts
+	 * on its own clock at the current playhead. Returns true when at least
+	 * one animation fired.
+	 */
+	fireClickTriggers(sourceIds: string[]): boolean {
+		let fired = false;
+		for (const sourceId of sourceIds) {
+			for (const targetId of this.clickTriggersBySource.get(sourceId) ?? []) {
+				this.clickTriggerStarts = {
+					...this.clickTriggerStarts,
+					[targetId]: this.playhead,
+				};
+				fired = true;
+			}
+		}
+		return fired;
+	}
+
+	/** Whether a click on this node (or a click target inside it) starts anything. */
+	hasClickTrigger(sourceId: string): boolean {
+		if (this.clickTriggersBySource.has(sourceId)) return true;
+		const visit = (node: UINode): boolean =>
+			this.clickTriggersBySource.has(node.id) || node.children.some(visit);
+		const node = this.findNode(sourceId);
+		return node ? visit(node) : false;
+	}
+
+	/** Clears fired click animations back to their resting state. */
+	resetClickTriggers() {
+		if (Object.keys(this.clickTriggerStarts).length > 0) {
+			this.clickTriggerStarts = {};
+		}
+	}
+
+	/** Flattens a node tree into a name/id list for trigger-target pickers. */
+	flattenNodes(list: UINode[] = this.nodes, depth = 0): Array<{ id: string; label: string }> {
+		const out: Array<{ id: string; label: string }> = [];
+		for (const node of list) {
+			out.push({ id: node.id, label: `${'— '.repeat(depth)}${node.name || node.type}` });
+			out.push(...this.flattenNodes(node.children, depth + 1));
+		}
+		return out;
 	}
 
 	exitPreview() {
@@ -962,6 +1033,7 @@ class EditorState {
 
 	restartAnimations() {
 		this.playhead = 0;
+		this.clickTriggerStarts = {};
 		this.playAnimations(true);
 	}
 
@@ -1958,14 +2030,53 @@ class EditorState {
 		return node;
 	}
 
+	/**
+	 * After ids are removed, click animations pointing at a vanished trigger
+	 * source fall back to clicking the animated node itself. `removedIds`
+	 * should contain every removed id (subtree included).
+	 */
+	private repairClickTriggerTargets(removedIds: Set<string>) {
+		if (removedIds.size === 0) return;
+		const visit = (list: UINode[]) => {
+			for (const node of list) {
+				const animation = node.animation;
+				if (
+					animation?.trigger === 'click' &&
+					animation.triggerTargetId &&
+					removedIds.has(animation.triggerTargetId)
+				) {
+					delete animation.triggerTargetId;
+				}
+				visit(node.children);
+			}
+		};
+		visit(this.nodes);
+		for (const removedId of removedIds) {
+			if (removedId in this.clickTriggerStarts) {
+				const next = { ...this.clickTriggerStarts };
+				delete next[removedId];
+				this.clickTriggerStarts = next;
+			}
+		}
+	}
+
+	private collectSubtreeIds(node: UINode, into: Set<string>) {
+		into.add(node.id);
+		for (const child of node.children) this.collectSubtreeIds(child, into);
+	}
+
 	private removeNodeInternal(id: string, record = true): UINode | null {
 		const node = this.findNode(id);
 		if (!node || this.isNodeLocked(node)) return null;
 		const location = this.findSiblingList(id);
 		if (!location) return null;
 
+		const removedIds = new Set<string>();
+		this.collectSubtreeIds(node, removedIds);
+
 		if (record) this.recordHistory(true);
 		location.list.splice(location.index, 1);
+		this.repairClickTriggerTargets(removedIds);
 		// Descendants of the removed node may also have been selected.
 		this.selectedIds = this.selectedIds.filter(
 			(selected) => selected !== id && Boolean(this.findNode(selected))
@@ -2189,6 +2300,20 @@ class EditorState {
 		return rotation;
 	}
 
+	/** Clears trigger starts for a pasted/duplicated subtree (new ids). */
+	private clearSubtreeTriggerStarts(node: UINode) {
+		const ids = new Set<string>();
+		this.collectSubtreeIds(node, ids);
+		let next: Record<string, number> | null = null;
+		for (const id of ids) {
+			if (id in this.clickTriggerStarts) {
+				next ??= { ...this.clickTriggerStarts };
+				delete next[id];
+			}
+		}
+		if (next) this.clickTriggerStarts = next;
+	}
+
 	/** Duplicates every top-level selected node and selects the copies. */
 	duplicateSelected(offset = 15) {
 		const nodes = this.topLevelSelectedNodes().filter((node) => !this.isNodeLocked(node));
@@ -2199,6 +2324,7 @@ class EditorState {
 			const location = this.findParent(node.id);
 			const copy = JSON.parse(JSON.stringify(node)) as UINode;
 			regenerateNodeIds(copy);
+			this.clearSubtreeTriggerStarts(copy);
 			copy.name = `${copy.name} (Copy)`;
 			if (offset !== 0) this.offsetSubtree(copy, offset, offset);
 			if (location?.parent) {
@@ -2789,6 +2915,7 @@ class EditorState {
 
 		this.recordHistory(true);
 		for (const node of pasted) {
+			this.clearSubtreeTriggerStarts(node);
 			this.offsetSubtree(node, 12, 12);
 		}
 

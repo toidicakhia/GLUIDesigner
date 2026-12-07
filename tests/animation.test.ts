@@ -8,6 +8,9 @@ import {
 	sampleTrackValue,
 	sampleAnimationProperty,
 	animationTransform,
+	nodeAnimationTime,
+	collectClickTriggers,
+	clickTriggerSourceId,
 	clampKeyframeTimes,
 	sanitizeAnimation,
 	clampAnimationValue,
@@ -657,5 +660,100 @@ describe('Unified Keyframes & Conversion (Cách 2)', () => {
 		expect(anim.keyframes![0].time).toBe(0);
 		expect(anim.keyframes![1].time).toBe(80);
 		expect(anim.keyframes![2].time).toBe(150);
+	});
+});
+
+describe('On-click Triggers', () => {
+	it('presets generate non-looping tracks for the click trigger', () => {
+		const anim = createAnimation({ preset: 'fade', trigger: 'click', duration: 400 });
+		const tracks = presetTracks(anim);
+		// Click plays once like enter: fade goes 0 -> 1 and stays.
+		expect(tracks.opacity).toEqual([
+			expect.objectContaining({ time: 0, value: 0 }),
+			expect.objectContaining({ time: 400, value: 1 }),
+		]);
+	});
+
+	it('resolves the click source to self by default and to an explicit target', () => {
+		const self = createAnimation({ trigger: 'click' });
+		expect(clickTriggerSourceId('node-a', self)).toBe('node-a');
+
+		const other = createAnimation({ trigger: 'click', triggerTargetId: 'node-b' });
+		expect(clickTriggerSourceId('node-a', other)).toBe('node-b');
+	});
+
+	it('collects click bindings and drops sources that vanished', () => {
+		const nodes = [
+			{ id: 'btn', animation: undefined, children: [] },
+			{
+				id: 'card',
+				animation: createAnimation({ trigger: 'click', triggerTargetId: 'btn' }),
+				children: [],
+			},
+			{
+				id: 'ghost-target',
+				animation: createAnimation({ trigger: 'click', triggerTargetId: 'missing' }),
+				children: [],
+			},
+			{
+				id: 'plain',
+				animation: createAnimation({ trigger: 'enter' }),
+				children: [],
+			},
+		];
+		expect(collectClickTriggers(nodes)).toEqual([
+			{ sourceId: 'btn', targetId: 'card' },
+		]);
+	});
+
+	it('runs click animations on their own clock', () => {
+		const anim = createAnimation({ trigger: 'click', duration: 400 });
+
+		// Not fired yet: resting state, inactive.
+		expect(nodeAnimationTime(anim, 5000, true, null)).toEqual({
+			timeMs: 5000,
+			active: false,
+		});
+
+		// Fired at t=5000: local time is relative to the click.
+		expect(nodeAnimationTime(anim, 5200, true, 5000)).toEqual({
+			timeMs: 200,
+			active: true,
+		});
+
+		// Global preview off always rests, even after firing.
+		expect(nodeAnimationTime(anim, 5200, false, 5000).active).toBe(false);
+	});
+
+	it('keeps enter/loop animations on the global clock', () => {
+		const loopAnim = createAnimation({ trigger: 'loop' });
+		expect(nodeAnimationTime(loopAnim, 5000, true, null)).toEqual({
+			timeMs: 5000,
+			active: true,
+		});
+	});
+
+	it('sanitizeAnimation keeps a valid click trigger target', () => {
+		const anim = sanitizeAnimation({
+			enabled: true,
+			preset: 'fade',
+			trigger: 'click',
+			triggerTargetId: 'btn-1',
+			duration: 300,
+			delay: 0,
+			easing: 'easeOutCubic',
+			direction: 'up',
+			distance: 24,
+			scale: 0.92,
+		});
+		expect(anim?.trigger).toBe('click');
+		expect(anim?.triggerTargetId).toBe('btn-1');
+
+		const bad = sanitizeAnimation({
+			trigger: 'click',
+			triggerTargetId: 42,
+			duration: 300,
+		});
+		expect(bad?.triggerTargetId).toBeUndefined();
 	});
 });

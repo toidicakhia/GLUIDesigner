@@ -11,6 +11,7 @@
 		ANIMATION_TRIGGERS,
 		applyAnimationPreset,
 		clampKeyframeTimes,
+		clickTriggerSourceId,
 		createAnimation,
 		hasAnimationTracks,
 		isCustomAnimation,
@@ -104,6 +105,8 @@
 	const alignTarget = $derived(
 		selected && editor.findParent(selected.id)?.parent ? 'parent' : 'screen'
 	);
+	// All elements flattened for the click-trigger source picker.
+	const triggerSourceOptions = $derived(editor.flattenNodes());
 
 	const activeKeyframe = $derived.by(() => {
 		const kf = editor.selectedKeyframe;
@@ -1618,13 +1621,14 @@
 
 							<div class="space-y-1">
 								<span class="block text-[10px] text-muted-foreground">Trigger</span>
-								<div class="grid grid-cols-2 gap-0.5 rounded-md bg-muted p-0.5">
+								<div class="grid grid-cols-3 gap-0.5 rounded-md bg-muted p-0.5">
 									{#each ANIMATION_TRIGGERS as option (option.value)}
 										<button
 											onclick={() =>
 												updateAnimation((anim) => {
 													const wasPreset = !isCustomAnimation(anim);
 													anim.trigger = option.value;
+													if (option.value !== 'click') delete anim.triggerTargetId;
 													if (anim.tracks && wasPreset) {
 														anim.tracks = presetTracks(anim);
 													}
@@ -1637,6 +1641,50 @@
 									{/each}
 								</div>
 							</div>
+
+							{#if animation.trigger === 'click'}
+								{@const sourceId = clickTriggerSourceId(selected.id, animation)}
+								<label class="space-y-1">
+									<span class="block text-[10px] text-muted-foreground">Starts when clicked</span>
+									<div class="relative">
+										<select
+											value={sourceId}
+											onchange={(e) =>
+												updateAnimation((anim) => {
+													const target = e.currentTarget.value;
+													if (!target || target === selected.id) {
+														delete anim.triggerTargetId;
+													} else {
+														anim.triggerTargetId = target;
+													}
+												})}
+											class="select-field h-7 text-[11px]"
+											aria-label="Click trigger source"
+										>
+											{#each triggerSourceOptions as option (option.id)}
+												<option value={option.id}>{option.label}</option>
+											{/each}
+										</select>
+										<ChevronDown
+											class="pointer-events-none absolute right-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
+										/>
+									</div>
+									<span class="block text-[10px] leading-relaxed text-muted-foreground/70">
+										In Preview, clicking this element plays the animation. Pick
+										another element to play it from there instead.
+									</span>
+								</label>
+								{#if editor.previewMode && selected.id in editor.clickTriggerStarts}
+									<Button
+										variant="ghost"
+										size="xs"
+										class="h-6 text-[10px]"
+										onclick={() => editor.resetClickTriggers()}
+									>
+										Reset click animations
+									</Button>
+								{/if}
+							{/if}
 
 							<div class="grid grid-cols-2 gap-2">
 								<label class="space-y-1">

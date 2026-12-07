@@ -162,6 +162,51 @@ describe('Fidelity Analysis (fidelity.ts)', () => {
 		expect(issues.some((i) => i.losses.includes('rotation is not emitted'))).toBe(true);
 	});
 
+	it('emits on-click animation triggers in Kotlin and flags them for Vanilla', () => {
+		const button = createNode('rect');
+		button.name = 'TriggerBtn';
+		button.transform = { x: 10, y: 20, width: 100, height: 40, rotation: 0 };
+		const card = createNode('panel');
+		card.animation = {
+			enabled: true,
+			preset: 'scale',
+			trigger: 'click',
+			triggerTargetId: button.id,
+			duration: 600,
+			delay: 0,
+			easing: 'linear',
+			direction: 'up',
+			distance: 24,
+			scale: 1.2,
+		};
+
+		const kotlin = generateKotlinNanoVG([button, card]);
+		expect(kotlin).toContain('anim1ClickStart');
+		// Preset animations use clickAnimationProgress; keyframed ones use
+		// clickAnimationElapsed. This card has no tracks, so Progress.
+		expect(kotlin).toContain('clickAnimationProgress(this.anim1ClickStart');
+		expect(kotlin).toContain('mouseX >= 10 && mouseX <= 110 && mouseY >= 20 && mouseY <= 60');
+		expect(kotlin).toContain('this.anim1ClickStart = System.currentTimeMillis()');
+		expect(kotlin).toContain('this.anim1ClickStart = -1L');
+		// Until fired, the node must rest at identity instead of being parked
+		// at the animation's first keyframe, so the transform/alpha block is
+		// guarded by the click-start timestamp.
+		expect(kotlin).toContain('val anim1Active = this.anim1ClickStart >= 0L');
+		expect(kotlin).toContain('if (anim1Active) {');
+
+		const vanillaIssues = analyzeFidelity([card], 'vanilla');
+		expect(
+			vanillaIssues.some((i) =>
+				i.losses.includes('on-click triggers are not emitted in Vanilla OpenGL')
+			)
+		).toBe(true);
+
+		const kotlinIssues = analyzeFidelity([card], 'kotlin');
+		expect(
+			kotlinIssues.some((i) => i.losses.some((loss) => loss.includes('on-click')))
+		).toBe(false);
+	});
+
 	it('warns about reveal masks and feather in codegen fidelity', () => {
 		const masked = createNode('panel');
 		masked.style.mask = { enabled: true, shape: 'rect', inset: 10, feather: 8 };
